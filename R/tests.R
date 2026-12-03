@@ -37,6 +37,14 @@
 #'
 #' Satorra, A., & Bentler, P. M. (2010). Ensuring positiveness of the scaled
 #' difference chi-square test statistic. *Psychometrika, 75*, 243--248.
+#' @examples
+#' data(parabelief)
+#' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
+#' scalar <- mofia(mofia_model(parabelief, items = ub, moderators = "Male"))
+#' dif <- mofia(mofia_model(parabelief, items = ub, moderators = "Male",
+#'                          threshold_mod = "DevilPossession"))
+#' mofia_lrt(scalar, dif)
+#' mofia_lrt(scalar, dif, sb2010 = TRUE)
 #' @export
 mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "reduced", "exact"),
                       sb2010 = FALSE, check_nested = TRUE) {
@@ -133,14 +141,12 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
 #'   the tested parameters. The fit must have converged; otherwise the test is
 #'   refused.
 #' @examples
-#' \donttest{
 #' data(parabelief)
 #' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession",
 #'         "Sorcery", "HauntedPlaces")
 #' fit <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"),
 #'                          threshold_mod = "DevilPossession"))
 #' mofia_wald(fit, "^beta\\[DevilPossession,", regex = TRUE)
-#' }
 #' @export
 mofia_wald <- function(fit, params, se = c("MLR", "ML", "MLF"), information = c("default", "reduced", "exact"),
                        regex = FALSE) {

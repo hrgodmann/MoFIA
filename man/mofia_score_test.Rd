@@ -69,13 +69,11 @@ used.
 }
 
 \examples{
-\donttest{
 data(parabelief)
 ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession",
         "Sorcery", "HauntedPlaces")
 scalar <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male")))
 mofia_score_test(scalar, by = "item")
-}
 }
 \references{
 Boos, D. D. (1992). On generalized score tests. \emph{The American Statistician,

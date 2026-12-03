@@ -53,6 +53,15 @@ that the models are not nested or that a fit did not reach its maximum, and
 is an error. Scaled statistics are asymptotic mean corrections; their
 finite-sample calibration is not guaranteed.
 }
+\examples{
+data(parabelief)
+ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
+scalar <- mofia(mofia_model(parabelief, items = ub, moderators = "Male"))
+dif <- mofia(mofia_model(parabelief, items = ub, moderators = "Male",
+                         threshold_mod = "DevilPossession"))
+mofia_lrt(scalar, dif)
+mofia_lrt(scalar, dif, sb2010 = TRUE)
+}
 \references{
 Satorra, A., & Bentler, P. M. (2001). A scaled difference chi-square test
 statistic for moment structure analysis. \emph{Psychometrika, 66}, 507--514.

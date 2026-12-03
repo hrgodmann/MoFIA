@@ -22,13 +22,11 @@
 #'   and returned on their original scale. The simulated factor scores are
 #'   attached as attribute `"eta"`, the design matrix used as attribute `"X"`.
 #' @examples
-#' \donttest{
 #' data(parabelief)
 #' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
 #' fit <- mofia(mofia_model(parabelief, items = ub, moderators = "Male"))
 #' sim <- mofia_simulate(fit, seed = 1)
 #' head(sim)
-#' }
 #' @export
 mofia_simulate <- function(object, theta = NULL, newdata = NULL, X = NULL, link = NULL, seed = NULL) {
   model <- if (inherits(object, "mofia")) object$model else object

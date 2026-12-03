@@ -47,12 +47,10 @@ distribution (not conditional on a person's responses), or EAP factor
 scores for the fitted data.
 }
 \examples{
-\donttest{
 data(parabelief)
 ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
 fit <- mofia(mofia_model(parabelief, items = ub, moderators = "Male",
                          threshold_mod = "DevilPossession"))
 predict(fit, newdata = data.frame(Male = c(0, 1)))
 predict(fit, newdata = data.frame(Male = c(0, 1)), type = "prob")$DevilPossession
-}
 }

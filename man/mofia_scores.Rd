@@ -41,11 +41,9 @@ moderators at 0, under variance identification), so they include the
 moderated factor means and variances.
 }
 \examples{
-\donttest{
 data(parabelief)
 ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession",
         "Sorcery", "HauntedPlaces")
 fit <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male")))
 head(mofia_scores(fit))
-}
 }

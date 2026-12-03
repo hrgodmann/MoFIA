@@ -45,11 +45,9 @@ Draws item responses from a model at given parameter values, e.g. for power
 analyses or to check a model's estimation.
 }
 \examples{
-\donttest{
 data(parabelief)
 ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
 fit <- mofia(mofia_model(parabelief, items = ub, moderators = "Male"))
 sim <- mofia_simulate(fit, seed = 1)
 head(sim)
-}
 }

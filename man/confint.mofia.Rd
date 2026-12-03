@@ -31,3 +31,10 @@ is not available).
 \description{
 Wald intervals based on the chosen standard errors.
 }
+\examples{
+data(parabelief)
+ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
+fit <- mofia(mofia_model(parabelief, items = ub, moderators = "Male"))
+confint(fit)
+confint(fit, parm = 1:3, level = 0.90, se = "ML")
+}

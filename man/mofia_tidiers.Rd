@@ -35,3 +35,12 @@ A data frame.
 Parameter table and one-row model summary in the format of the broom
 package (available when the generics or broom package is loaded).
 }
+\examples{
+data(parabelief)
+ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
+fit <- mofia(mofia_model(parabelief, items = ub, moderators = "Male"))
+if (requireNamespace("generics", quietly = TRUE)) {
+  print(generics::tidy(fit, conf.int = TRUE))
+  print(generics::glance(fit))
+}
+}

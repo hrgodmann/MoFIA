@@ -12,8 +12,9 @@
 #   the nested invariance models.
 #
 # What you need
-#   1. MoFIA/MoFIA_Comp_results.RData  : saved at the end of MoFIA/MoFIA_Comp.R
-#   2. MPLUS/Model*_*.out              : the Mplus outputs of MPLUS/Model*_*.inp
+#   1. MoFIA_Comp_results.RData  : saved at the end of MoFIA/MoFIA_Comp.R
+#                                  (by default in the working directory)
+#   2. MPLUS/Model*_*.out        : the Mplus outputs of MPLUS/Model*_*.inp
 #
 # Note on precision
 #   Mplus prints results with 3 decimals. Differences of about 0.0005 in the
@@ -23,9 +24,11 @@
 
 library(MoFIA)   # needed for vcov(), mofia_lrt() on the saved fits
 
-############### Paths (adjust to your copy of the repository)
-comparisons_dir <- "/Users/henrikgodmann/Desktop/GitHub/MoFIA/inst/examples/comparisons"
-mofia_results   <- file.path(comparisons_dir, "MoFIA", "MoFIA_Comp_results.RData")
+############### Paths
+# The comparison files are installed with the package. In a copy of the source
+# repository, set comparisons_dir to its "inst/examples/comparisons" folder instead.
+comparisons_dir <- system.file("examples", "comparisons", package = "MoFIA")
+mofia_results   <- "MoFIA_Comp_results.RData"   # as saved by MoFIA/MoFIA_Comp.R
 mplus_dir       <- file.path(comparisons_dir, "MPLUS")
 
 
@@ -213,5 +216,5 @@ for (model_name in names(models)) {
 print(lr_tests)
 
 # To save both tables, uncomment:
-# write.csv(comparison, file.path(comparisons_dir, "comparison_models.csv"), row.names = FALSE)
-# write.csv(lr_tests,   file.path(comparisons_dir, "comparison_lr_tests.csv"), row.names = FALSE)
+# write.csv(comparison, "comparison_models.csv", row.names = FALSE)
+# write.csv(lr_tests,   "comparison_lr_tests.csv", row.names = FALSE)

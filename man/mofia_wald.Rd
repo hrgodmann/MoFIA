@@ -33,12 +33,10 @@ refused.
 Wald test that a set of parameters is zero
 }
 \examples{
-\donttest{
 data(parabelief)
 ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession",
         "Sorcery", "HauntedPlaces")
 fit <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"),
                          threshold_mod = "DevilPossession"))
 mofia_wald(fit, "^beta\\\\[DevilPossession,", regex = TRUE)
-}
 }

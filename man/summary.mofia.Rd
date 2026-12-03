@@ -30,3 +30,11 @@ a non-positive variance) are \code{NA}, as are their z statistics and p-values.
 Parameter estimates with standard errors, z statistics and p-values,
 grouped by parameter type.
 }
+\examples{
+data(parabelief)
+ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
+fit <- mofia(mofia_model(parabelief, items = ub, moderators = "Male"))
+summary(fit)
+s <- summary(fit, se = "ML")
+head(s$coefficients)
+}
