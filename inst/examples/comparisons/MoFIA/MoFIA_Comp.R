@@ -6,8 +6,16 @@
 
 library(MoFIA)
 
+############### Paths
+# The comparison files are installed with the package. In a copy of the source
+# repository, set comparisons_dir to its "inst/examples/comparisons" folder instead.
+comparisons_dir <- system.file("examples", "comparisons", package = "MoFIA")
+# The results are saved to this file, in the working directory (read by
+# ../compare_MoFIA_Mplus.R). Change it to save them elsewhere.
+results_file <- "MoFIA_Comp_results.RData"
+
 # Data Set 1 -- Two factors
-ParaNormal <- read.csv("/Users/henrikgodmann/Desktop/GitHub/MoFIA/inst/examples/comparisons/datasets/paranormal_beliefs_all_cleanedFull.csv")
+ParaNormal <- read.csv(file.path(comparisons_dir, "datasets", "paranormal_beliefs_all_cleanedFull.csv"))
 head(ParaNormal)
 # remove cases without any observed item response
 ParaNormal <- ParaNormal[rowSums(is.na(ParaNormal[,c(1:14)])) < 14,]
@@ -320,6 +328,6 @@ anova(fit_Model4_conf, fit_Model4_metric, fit_Model4_scalar, information = "redu
 
 
 # save the R workspace with all results (read by ../compare_MoFIA_Mplus.R)
-save.image(file = "/Users/henrikgodmann/Desktop/GitHub/MoFIA/inst/examples/comparisons/MoFIA/MoFIA_Comp_results.RData")
+save.image(file = results_file)
 
 

@@ -62,7 +62,6 @@ factor mean and variance of the reference person (all moderators at 0) are
 fixed, so the bands for the factors narrow to zero width there.
 }
 \examples{
-\donttest{
 data(parabelief)
 ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession",
         "Sorcery", "HauntedPlaces")
@@ -70,5 +69,4 @@ fit <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"),
                          threshold_mod = "DevilPossession"))
 plot(fit, "factors", moderator = "Age")
 plot(fit, "items", items = "DevilPossession", moderator = "Male")
-}
 }

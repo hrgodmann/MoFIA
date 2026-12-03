@@ -44,13 +44,11 @@
 #' Boos, D. D. (1992). On generalized score tests. *The American Statistician,
 #' 46*(4), 327--333.
 #' @examples
-#' \donttest{
 #' data(parabelief)
 #' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession",
 #'         "Sorcery", "HauntedPlaces")
 #' scalar <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male")))
 #' mofia_score_test(scalar, by = "item")
-#' }
 #' @details The fit must have converged (see [mofia()]); otherwise the test is
 #'   refused. Each test (parameter or item group) is checked for identification
 #'   given the fitted model and reported as `NA` if it is not identified, or if

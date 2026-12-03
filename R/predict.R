@@ -31,13 +31,11 @@
 #'   matrices are attached as attribute `"cov"` (persons x factors x factors,
 #'   the first dimension named like the rows).
 #' @examples
-#' \donttest{
 #' data(parabelief)
 #' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession",
 #'         "Sorcery", "HauntedPlaces")
 #' fit <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male")))
 #' head(mofia_scores(fit))
-#' }
 #' @export
 mofia_scores <- function(object) {
   if (!inherits(object, "mofia")) stop("'object' must be a fitted mofia object.")
@@ -169,14 +167,12 @@ mofia_scores <- function(object) {
 #'   original data (fitted cases, see [mofia_scores()]; `NULL` for models
 #'   created with MoFIA 0.1.0) or in `newdata`.
 #' @examples
-#' \donttest{
 #' data(parabelief)
 #' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
 #' fit <- mofia(mofia_model(parabelief, items = ub, moderators = "Male",
 #'                          threshold_mod = "DevilPossession"))
 #' predict(fit, newdata = data.frame(Male = c(0, 1)))
 #' predict(fit, newdata = data.frame(Male = c(0, 1)), type = "prob")$DevilPossession
-#' }
 #' @export
 predict.mofia <- function(object, newdata = NULL, type = c("expected", "prob", "scores"), nq = NULL, ...) {
   type <- match.arg(type)
@@ -220,6 +216,12 @@ fitted.mofia <- function(object, ...) predict.mofia(object, type = "expected")
 #' @param ... Not used.
 #' @return A matrix with lower and upper limits (`NA` where the standard error
 #'   is not available).
+#' @examples
+#' data(parabelief)
+#' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
+#' fit <- mofia(mofia_model(parabelief, items = ub, moderators = "Male"))
+#' confint(fit)
+#' confint(fit, parm = 1:3, level = 0.90, se = "ML")
 #' @export
 confint.mofia <- function(object, parm, level = 0.95, se = c("MLR", "ML", "MLF"),
                           information = c("default", "reduced", "exact"), ...) {
@@ -246,6 +248,14 @@ confint.mofia <- function(object, parm, level = 0.95, se = c("MLR", "ML", "MLF")
 #' @param se,information Standard-error type and information; see [vcov.mofia()].
 #' @param ... Not used.
 #' @return A data frame.
+#' @examples
+#' data(parabelief)
+#' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
+#' fit <- mofia(mofia_model(parabelief, items = ub, moderators = "Male"))
+#' if (requireNamespace("generics", quietly = TRUE)) {
+#'   print(generics::tidy(fit, conf.int = TRUE))
+#'   print(generics::glance(fit))
+#' }
 #' @name mofia_tidiers
 NULL
 

@@ -41,6 +41,15 @@ The scaled test can be negative-definite in small samples (scaling
 factor below 0); the p-value is then \code{NA} and \code{\link[=mofia_lrt]{mofia_lrt()}} with
 \code{sb2010 = TRUE} gives a strictly positive alternative.
 }
+\examples{
+data(parabelief)
+ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
+scalar <- mofia(mofia_model(parabelief, items = ub, moderators = "Male"))
+dif <- mofia(mofia_model(parabelief, items = ub, moderators = "Male",
+                         threshold_mod = "DevilPossession"))
+anova(scalar, dif)
+anova(scalar, dif, scaled = FALSE)
+}
 \references{
 Satorra, A., & Bentler, P. M. (2001). A scaled difference chi-square test
 statistic for moment structure analysis. \emph{Psychometrika, 66}, 507--514.

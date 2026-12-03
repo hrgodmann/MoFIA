@@ -30,3 +30,11 @@ positive definite).
 \description{
 Covariance matrix of the estimates
 }
+\examples{
+data(parabelief)
+ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
+fit <- mofia(mofia_model(parabelief, items = ub, moderators = "Male"))
+V <- vcov(fit)
+sqrt(diag(V))
+sqrt(diag(vcov(fit, se = "ML")))
+}

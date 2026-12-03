@@ -35,7 +35,6 @@
 #' @param ... Further graphical parameters passed to [graphics::plot()].
 #' @return Invisibly, a data frame with the plotted values.
 #' @examples
-#' \donttest{
 #' data(parabelief)
 #' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession",
 #'         "Sorcery", "HauntedPlaces")
@@ -43,7 +42,6 @@
 #'                          threshold_mod = "DevilPossession"))
 #' plot(fit, "factors", moderator = "Age")
 #' plot(fit, "items", items = "DevilPossession", moderator = "Male")
-#' }
 #' @export
 plot.mofia <- function(x, type = c("factors", "loadings", "items"), moderator = NULL, items = NULL,
                        values = NULL, at = list(), level = 0.95, se = c("MLR", "ML", "MLF"), ...) {

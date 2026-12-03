@@ -22,6 +22,13 @@
 #' @return A covariance matrix. An error is raised when it is not available
 #'   (no standard errors computed, or an information matrix that is not
 #'   positive definite).
+#' @examples
+#' data(parabelief)
+#' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
+#' fit <- mofia(mofia_model(parabelief, items = ub, moderators = "Male"))
+#' V <- vcov(fit)
+#' sqrt(diag(V))
+#' sqrt(diag(vcov(fit, se = "ML")))
 #' @export
 vcov.mofia <- function(object, se = c("MLR", "ML", "MLF"), information = c("default", "reduced", "exact"), ...) {
   se <- match.arg(se)
@@ -80,6 +87,13 @@ print.mofia <- function(x, digits = 3, ...) {
 #'   data frame with columns `estimate`, `se`, `z`, `p` and `type`. Standard
 #'   errors that are not available (no positive-definite information matrix, or
 #'   a non-positive variance) are `NA`, as are their z statistics and p-values.
+#' @examples
+#' data(parabelief)
+#' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
+#' fit <- mofia(mofia_model(parabelief, items = ub, moderators = "Male"))
+#' summary(fit)
+#' s <- summary(fit, se = "ML")
+#' head(s$coefficients)
 #' @export
 summary.mofia <- function(object, se = c("MLR", "ML", "MLF"), information = c("default", "reduced", "exact"), ...) {
   se <- match.arg(se)
@@ -155,6 +169,14 @@ print.summary.mofia <- function(x, digits = 3, ...) {
 #' Satorra, A., & Bentler, P. M. (2001). A scaled difference chi-square test
 #' statistic for moment structure analysis. *Psychometrika, 66*, 507--514.
 #' \doi{10.1007/BF02296192}
+#' @examples
+#' data(parabelief)
+#' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
+#' scalar <- mofia(mofia_model(parabelief, items = ub, moderators = "Male"))
+#' dif <- mofia(mofia_model(parabelief, items = ub, moderators = "Male",
+#'                          threshold_mod = "DevilPossession"))
+#' anova(scalar, dif)
+#' anova(scalar, dif, scaled = FALSE)
 #' @export
 anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "reduced", "exact")) {
   fits <- c(list(object), list(...))
