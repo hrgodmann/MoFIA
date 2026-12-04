@@ -50,7 +50,6 @@ Useful links:
 
 Authors:
 \itemize{
-  \item Dylan Molenaar
   \item Julius M. Pfadt
 }
 

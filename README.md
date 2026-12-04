@@ -103,13 +103,13 @@ the data.
 If you use MoFIA in published work, please cite it. `citation("MoFIA")` gives
 the reference for the installed version:
 
-Godmann, H., Molenaar, D., & Pfadt, J. M. (2026). MoFIA: Moderated Factor and
-Item Analysis. R package version 0.1.1. <https://github.com/hrgodmann/MoFIA>
+Godmann, H., & Pfadt, J. M. (2026). MoFIA: Moderated Factor and Item Analysis.
+R package version 0.1.1. <https://github.com/hrgodmann/MoFIA>
 
 ```bibtex
 @Manual{MoFIA,
   title = {{MoFIA}: Moderated Factor and Item Analysis},
-  author = {Henrik Godmann and Dylan Molenaar and Julius M. Pfadt},
+  author = {Henrik Godmann and Julius M. Pfadt},
   year = {2026},
   note = {R package version 0.1.1},
   url = {https://github.com/hrgodmann/MoFIA},
