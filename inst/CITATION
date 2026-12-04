@@ -7,11 +7,11 @@ year <- if (is.null(year)) NULL else substr(year, 1, 4)
 bibentry(
   bibtype = "Manual",
   title = "{MoFIA}: Moderated Factor and Item Analysis",
-  author = c(person("Henrik", "Godmann"), person("Dylan", "Molenaar"), person("Julius M.", "Pfadt")),
+  author = c(person("Henrik", "Godmann"), person("Julius M.", "Pfadt")),
   year = year,
   note = paste("R package version", meta$Version),
   url = "https://github.com/hrgodmann/MoFIA",
-  textVersion = paste0("Godmann, H., Molenaar, D., & Pfadt, J. M. (", if (is.null(year)) "n.d." else year,
+  textVersion = paste0("Godmann, H., & Pfadt, J. M. (", if (is.null(year)) "n.d." else year,
                        "). MoFIA: Moderated Factor and Item Analysis. ",
                        "R package version ", meta$Version, ". https://github.com/hrgodmann/MoFIA")
 )
