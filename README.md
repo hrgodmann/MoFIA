@@ -78,6 +78,16 @@ plot(metric, "items", moderator = "Male", items = "DevilPossession")
 
 See `vignette("MoFIA")` for a walk-through.
 
+## Comparison with Mplus
+
+The folder `inst/examples/comparisons` (installed at
+`system.file("examples", "comparisons", package = "MoFIA")`) fits 12 models
+with MoFIA and with Mplus: four model specifications for three data sets with
+ordinal and continuous items, each as configural, metric and scalar model. A
+script compares the log-likelihoods, estimates, standard errors and scaled
+likelihood-ratio tests of the two programs. The README in that folder describes
+the models and data and how to rerun the comparison.
+
 ## Data
 
 The example data `parabelief` are a subset of the data of Hoogeveen, S.,

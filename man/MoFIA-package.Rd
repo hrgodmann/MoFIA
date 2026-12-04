@@ -46,7 +46,7 @@ Useful links:
 
 }
 \author{
-\strong{Maintainer}: Henrik Godmann \email{hrgodmann@gmail.com}
+\strong{Maintainer}: Henrik Godmann \email{hrgodmann@gmail.com} (\href{https://orcid.org/0009-0003-6410-4765}{ORCID})
 
 Authors:
 \itemize{
