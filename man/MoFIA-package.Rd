@@ -48,5 +48,11 @@ Useful links:
 \author{
 \strong{Maintainer}: Henrik Godmann \email{hrgodmann@gmail.com}
 
+Authors:
+\itemize{
+  \item Dylan Molenaar
+  \item Julius M. Pfadt
+}
+
 }
 \keyword{internal}

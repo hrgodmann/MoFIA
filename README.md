@@ -48,11 +48,6 @@ a common scale.
 remotes::install_github("hrgodmann/MoFIA")
 ```
 
-While the GitHub repository is private, `install_github()` needs credentials
-with read access to it (a GitHub personal access token in the environment
-variable `GITHUB_PAT`, which `remotes` uses by default, or its `auth_token`
-argument). Without access, install from a local copy of the source, e.g.
-`remotes::install_local("path/to/MoFIA")` or `R CMD INSTALL path/to/MoFIA`.
 For reproducible results, install a fixed version (`ref = "<commit or tag>"`).
 
 A C++ compiler is needed (Rtools on Windows, the Xcode command line tools on
@@ -102,6 +97,24 @@ the data.
 * Bauer, D. J. (2017). A more general model for testing measurement invariance
   and differential item functioning. *Psychological Methods, 22*(3), 507–526.
   <https://doi.org/10.1037/met0000077>
+
+## Citation
+
+If you use MoFIA in published work, please cite it. `citation("MoFIA")` gives
+the reference for the installed version:
+
+Godmann, H., Molenaar, D., & Pfadt, J. M. (2026). MoFIA: Moderated Factor and
+Item Analysis. R package version 0.1.1. <https://github.com/hrgodmann/MoFIA>
+
+```bibtex
+@Manual{MoFIA,
+  title = {{MoFIA}: Moderated Factor and Item Analysis},
+  author = {Henrik Godmann and Dylan Molenaar and Julius M. Pfadt},
+  year = {2026},
+  note = {R package version 0.1.1},
+  url = {https://github.com/hrgodmann/MoFIA},
+}
+```
 
 ## License
 
