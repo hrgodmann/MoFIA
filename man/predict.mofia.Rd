@@ -10,6 +10,7 @@
   newdata = NULL,
   type = c("expected", "prob", "scores"),
   nq = NULL,
+  method = c("EAP", "WLE"),
   ...
 )
 
@@ -22,12 +23,15 @@
 original scale). Default: the fitted data.}
 
 \item{type}{\code{"expected"} (expected item scores, in the items' original
-coding), \code{"prob"} (category probabilities) or \code{"scores"} (EAP factor
-scores for the fitted data; see \code{\link[=mofia_scores]{mofia_scores()}}).}
+coding), \code{"prob"} (category probabilities) or \code{"scores"} (factor scores
+for the fitted data; see \code{\link[=mofia_scores]{mofia_scores()}}).}
 
 \item{nq}{Not used (kept for compatibility). Each item's linear predictor is
 normal given the moderators, so probit probabilities are exact and logit
 probabilities use an accurate one-dimensional rule.}
+
+\item{method}{For \code{type = "scores"}: \code{"EAP"} (default) or \code{"WLE"} (see
+\code{\link[=mofia_scores]{mofia_scores()}}).}
 
 \item{...}{Not used.}
 }

@@ -1,5 +1,18 @@
 # MoFIA (development version)
 
+## Factor scores
+
+* `mofia_scores()` and `predict(type = "scores")` gain `method = c("EAP", "WLE")`.
+  `"WLE"` gives Warm's weighted likelihood estimates, which use no prior: the
+  moderators enter only through the person's (DIF-corrected) item parameters,
+  and the scores stay finite when every categorical item is answered in its
+  lowest or highest category. With only continuous items they are Bartlett
+  scores (closed form). Standard errors are 1/sqrt(test information). WLE
+  scores need each item to load on one factor and are not available for models
+  with a residual correlation. EAP stays the default, and its results are
+  unchanged. The help explains how the two kinds of score behave in later
+  analyses (Skrondal & Laake, 2001).
+
 ## Residual correlations
 
 * `mofia_model()` gains `rescor = list(items = c("i", "j"), sign = 1)`: a

@@ -4,16 +4,19 @@
 \alias{mofia_scores}
 \title{Factor scores}
 \usage{
-mofia_scores(object)
+mofia_scores(object, method = c("EAP", "WLE"))
 }
 \arguments{
 \item{object}{A fitted \code{mofia} object.}
+
+\item{method}{\code{"EAP"} (default) or \code{"WLE"}.}
 }
 \value{
 A data frame with one row per fitted case (in the order of the
-fitted data) and, per factor, its EAP score and posterior SD
-(\verb{<factor>_sd}). Cases removed by \code{\link[=mofia_model]{mofia_model()}} (missing moderator
-values, no observed response) have no row. The row names are those of the
+fitted data) and, per factor, its score and its standard error
+(\verb{<factor>_sd}: the posterior SD for EAP, \eqn{1/\sqrt{I}} for WLE).
+Cases removed by \code{\link[=mofia_model]{mofia_model()}} (missing moderator values, no observed
+response) have no row. The row names are those of the
 fitted rows of the original data, and attribute \code{"row_index"} gives their
 positions in it (\code{model$cases}), so scores can be matched to the data by
 index rather than by position. Start from a full-length column of \code{NA}
@@ -27,23 +30,72 @@ data$score[attr(s, "row_index")] <- s$eta
 For models created with MoFIA 0.1.0, which did not record the original
 positions, \code{"row_index"} is \code{NULL} (unknown) and the row names are those
 kept in the model, if any. For several factors, the posterior covariance
-matrices are attached as attribute \code{"cov"} (persons x factors x factors,
-the first dimension named like the rows).
+matrices of EAP scores are attached as attribute \code{"cov"} (persons x
+factors x factors, the first dimension named like the rows).
 }
 \description{
-Expected a posteriori (EAP) factor scores: the posterior mean of each
-person's factor values given their responses and moderator values, with the
-posterior standard deviation as its standard error. The posterior is taken
-at the estimated parameters, so the SD does not include the uncertainty of
-the parameter estimates. Scores are on the scale
-of the model's factors (mean 0 and variance 1 for a person with all
-moderators at 0, under variance identification), so they include the
-moderated factor means and variances.
+Factor scores for the fitted cases: expected a posteriori (EAP) scores, the
+default, or Warm's weighted likelihood estimates (WLE).
 }
+\details{
+\strong{EAP} scores are the posterior mean of each person's factor values given
+their responses and moderator values, with the posterior standard deviation
+as their standard error. The prior is the moderated factor distribution, so
+EAP scores include the moderated factor means and variances: each score is
+pulled towards the mean predicted for the person's moderator values, the more
+so the less informative the responses. For a person who gives the lowest (or
+highest) answer to every categorical item, the score is determined by the
+moderators. The posterior is taken at the estimated parameters, so the SD
+does not include the uncertainty of the parameter estimates.
+
+\strong{WLE} scores (Warm, 1989) use no prior. They solve Warm's weighted
+likelihood equation for the person's responses at the person's moderated item
+parameters, so the moderators enter only through these (DIF-corrected)
+parameters, and persons with the same responses and item parameters get the
+same score. Unlike the maximum-likelihood estimate, the WLE is finite when
+every categorical item is answered in its lowest (or highest) category, and
+it removes the first-order bias of the maximum-likelihood estimate. With only
+continuous items it is the maximum-likelihood (Bartlett) score, computed in
+closed form. Its standard error is \eqn{1/\sqrt{I}}, with \eqn{I} the test
+information at the estimate, a large-sample approximation that is poor with
+few items or extreme response patterns. WLE scores need each item to load on
+one factor (the likelihood given the factors then separates by factor) and
+are not available for models with a residual correlation. If the WLE
+equation has several roots (rare), the one with the largest weighted
+likelihood \eqn{L\sqrt{I}} is returned, and their rows are listed in
+attribute \code{"multiple_roots"}.
+
+Both kinds of score are on the scale of the model's factors (mean 0 and
+variance 1 for a person with all moderators at 0, under variance
+identification).
+}
+\section{Using the scores in later analyses}{
+
+Factor scores are estimates, and analyses that treat them as data are
+approximate. For linear factor models, Skrondal and Laake (2001) recommend
+regression (EAP-type) scores when the scores are predictors and Bartlett
+scores when they are outcomes; with categorical items these results hold only
+approximately. EAP scores used as outcomes are shrunk towards their prior
+mean: regressed on the moderators, they reproduce the model's moderated
+factor means rather than add evidence, and the effects of other variables are
+attenuated. WLE scores avoid this shrinkage, but with few categorical items or
+many responses in the lowest or highest category they are not unbiased either.
+The most reliable way to relate a factor to a covariate is to include the
+covariate in the model as a moderator of the factor mean.
+}
+
 \examples{
 data(parabelief)
 ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession",
         "Sorcery", "HauntedPlaces")
 fit <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male")))
 head(mofia_scores(fit))
+head(mofia_scores(fit, method = "WLE"))
+}
+\references{
+Skrondal, A., & Laake, P. (2001). Regression among factor scores.
+\emph{Psychometrika, 66}(4), 563--575. \doi{10.1007/BF02296196}
+
+Warm, T. A. (1989). Weighted likelihood estimation of ability in item
+response theory. \emph{Psychometrika, 54}(3), 427--450. \doi{10.1007/BF02294627}
 }
