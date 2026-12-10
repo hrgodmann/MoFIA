@@ -103,7 +103,8 @@
     cp <- .cat_logp(hi - a, lo - a, link)
     lp <- cp$logp; lp[!obs, ] <- 0
     logLq <- logLq + lp
-    if (scores) keep[[j]] <- list(lam = lam, rlo = cp$rlo, rhi = cp$rhi, obs = obs, yy = yy)
+    if (scores) keep[[j]] <- c(list(lam = lam, rlo = cp$rlo, rhi = cp$rhi, obs = obs, yy = yy),
+                               if (!is.null(spec$rescor) && spec$loadings[j, spec$rescor$factor]) list(u = hi - a, v = lo - a))
   }
   lw <- logLq + LW
   mx <- apply(lw, 1, max); lli <- mx + log(rowSums(exp(lw - mx)))
@@ -165,14 +166,14 @@
     rho <- st$rho[, 1]; s1 <- st$s[, 1]; s2 <- st$s[, 2]
     ds[, 2] <- rowSums(post * A[[2]] * (rho * Z[[1]] + sq * Z[[2]]))
     dr <- rowSums(post * A[[2]] * s2 * (Z[[1]] - rho / sq * Z[[2]]))   # d l / d rho
+    if (!is.null(spec$rescor)) dr[] <- 0     # the correlation with the residual factor is fixed at 0
     if (spec$cov_param == "fisherz") {
       du <- dr * (1 - rho^2)
       S[, pt$block == "r0"] <- du
       for (c in which(pt$block == "r1")) S[, c] <- X[, pt$mod[c]] * du
     } else {
-      ds[, 1] <- ds[, 1] - dr * rho / s1
-      ds[, 2] <- ds[, 2] - dr * rho / s2
-      dc <- dr / (s1 * s2)
+      if (is.null(spec$rescor)) { ds[, 1] <- ds[, 1] - dr * rho / s1; ds[, 2] <- ds[, 2] - dr * rho / s2 }
+      dc <- if (is.null(spec$rescor)) dr / (s1 * s2) else 0 * dr
       S[, pt$block == "r0"] <- dc
       for (c in which(pt$block == "r1")) S[, c] <- X[, pt$mod[c]] * dc
     }
@@ -181,6 +182,25 @@
     d <- pt$factor[c]; S[, c] <- X[, pt$mod[c]] * ds[, d] * st$s[, d] / 2
   }
   for (c in which(pt$block == "delta0")) { d <- pt$factor[c]; S[, c] <- ds[, d] * st$s[, d] / 2 }
+  if (any(pt$block == "psi")) {             # residual correlation: QZ = E[z_rc^2 (A_rc^2 + H_rc)] (see mofia_core.cpp)
+    rc <- spec$rescor$factor; kap <- if (link == "logit") function(x) -tanh(x / 2) else function(x) -x
+    if (all(st$s[, rc] >= .psi_switch)) {
+      for (c in which(pt$block == "psi")) S[, c] <- .psi_score(ds[, rc], st$s[, rc], NULL)
+    } else {
+    H <- matrix(0, N, M)
+    for (j in seq_len(P)) if (spec$loadings[j, rc]) {
+      k <- keep[[j]]; lr <- k$lam[[rc]]
+      h <- if (isTRUE(k$cont)) matrix(-1 / k$th, N, M) else {
+        g <- k$rlo - k$rhi
+        ifelse(is.finite(k$u), k$rhi * kap(k$u), 0) - ifelse(is.finite(k$v), k$rlo * kap(k$v), 0) - g^2
+      }
+      h[!k$obs, ] <- 0
+      H <- H + lr^2 * h
+    }
+    QZ <- rowSums(post * Z[[rc]]^2 * (A[[rc]]^2 + H))
+    for (c in which(pt$block == "psi")) S[, c] <- .psi_score(ds[, rc], st$s[, rc], QZ)
+    }
+  }
   attr(out, "scores") <- S
   # derivatives w.r.t. the person-specific factor (residual) variances and the
   # factor covariance, each holding the others fixed (the model's person-level parameters):
@@ -190,8 +210,9 @@
   } else {
     ds1r <- rowSums(post * A[[1]] * Z[[1]])
     ds2r <- rowSums(post * A[[2]] * (rho * Z[[1]] + sq * Z[[2]]))
-    W <- cbind(logvf1 = (ds1r - dr * rho / s1) * s1 / 2, logvf2 = (ds2r - dr * rho / s2) * s2 / 2,
-               cov = dr / (s1 * s2))
+    W <- if (is.null(spec$rescor)) cbind(logvf1 = (ds1r - dr * rho / s1) * s1 / 2, logvf2 = (ds2r - dr * rho / s2) * s2 / 2,
+                                         cov = dr / (s1 * s2))
+         else cbind(logvf1 = ds1r * s1 / 2, logvf2 = ds2r * s2 / 2, cov = 0 * dr)
   }
   attr(out, "phi_scores") <- W
   attr(out, "resvar_scores") <- PH
@@ -377,7 +398,8 @@
     Yi, NU, LAM, as.integer(as.vector(spec$loadings)), unlist(pr$tau, use.names = FALSE), as.integer(tau_off),
     st$mu, CL, nodes$T, nodes$logw, ad, if (ad) adapt$m else matrix(0, 0, D), if (ad) adapt$Lc else matrix(0, 0, Tn),
     if (link == "logit") 0L else 1L, scores, return_post, .mofia_threads(),
-    YC, RV, as.integer(cont))
+    YC, RV, as.integer(cont),
+    if (!scores || is.null(spec$rescor) || all(st$s[, spec$rescor$factor] >= .psi_switch)) -1L else as.integer(spec$rescor$factor - 1L))
   if (res$bad > 0) return(-Inf)
   out <- if (per_person) res$ll else sum(res$ll)
   if (return_post) attr(out, "adapt") <- .adapt_compat(list(m = res$PM, Lc = .chol_cov_batch(res$PC, D)), D)
@@ -409,15 +431,17 @@
   W <- matrix(0, N, D + max(0, D * (D - 1) / 2))
   if (D >= 2) {
     pairs <- st$pairs; np <- nrow(pairs); s_ <- st$s; rho <- st$rho
+    rcp <- if (is.null(spec$rescor)) rep(FALSE, np) else (pairs[, 1] == spec$rescor$factor | pairs[, 2] == spec$rescor$factor)
     drho <- matrix(0, N, np)                               # d l / d rho_p holding s fixed
     for (p in seq_len(np)) {
+      if (rcp[p]) next                                     # fixed zero correlation with the residual factor
       dL <- .chol_dir_batch(st$Lr, pairs[p, ], D, N)
       drho[, p] <- Reduce(`+`, lapply(2:D, function(d) s_[, d] * Reduce(`+`, lapply(seq_len(d), function(e) dL[[d]][[e]] * MZ(d, e)))))
     }
     # d l / d s_d holding the covariances fixed (rho_ab = cov_ab / (s_a s_b))
     ds_cov <- ds
-    for (p in seq_len(np)) for (d in pairs[p, ]) ds_cov[, d] <- ds_cov[, d] - drho[, p] * rho[, p] / s_[, d]
-    dc <- drho / (s_[, pairs[, 1], drop = FALSE] * s_[, pairs[, 2], drop = FALSE])
+    for (p in which(!rcp)) for (d in pairs[p, ]) ds_cov[, d] <- ds_cov[, d] - drho[, p] * rho[, p] / s_[, d]
+    dc <- drho / (s_[, pairs[, 1], drop = FALSE] * s_[, pairs[, 2], drop = FALSE]); dc[, rcp] <- 0
     pp <- pt$pair
     if (spec$cov_param == "fisherz") {
       du <- drho * (1 - rho^2)
@@ -433,9 +457,28 @@
   } else { W[, 1] <- ds[, 1] * st$s[, 1] / 2; colnames(W) <- "logvf1" }
   for (c in which(pt$block == "delta")) { d <- pt$factor[c]; S[, c] <- X[, pt$mod[c]] * ds[, d] * st$s[, d] / 2 }
   for (c in which(pt$block == "delta0")) { d <- pt$factor[c]; S[, c] <- ds[, d] * st$s[, d] / 2 }
+  for (c in which(pt$block == "psi")) S[, c] <- .psi_score(ds[, pt$factor[c]], st$s[, pt$factor[c]], res$QZ)
   attr(out, "scores") <- S
   attr(out, "phi_scores") <- W
   attr(out, "resvar_scores") <- res$PH
+  out
+}
+
+# Score for psi (variance of the residual factor on its natural scale). For psi > 0 the chain rule
+# through s = sqrt(psi), d l / d psi = (d l / d s) / (2 s), is the exact derivative of the quadrature likelihood.
+# At psi = 0 it is 0/0; there the exact limit is E[z_rc^2 (A_rc^2 + H_rc)] / 2 (QZ from the engine). The limit
+# relies on the quadrature rule being symmetric in the residual coordinate (the likelihood is then even in s). It is
+# used only at psi = 0, where the adapted rule is symmetric exactly (.adapt_rc_prior); with psi free, an optimization
+# run cannot take psi below a quarter of the value its rule was adapted at (> 2.5e-11), and psi = 0 is reached only
+# by fixing it there (see .mofia_optimize). The switch is at s = 1e-6 (psi = 1e-12).
+.psi_switch <- 1e-6
+.psi_score <- function(ds, s, QZ) {
+  out <- ds / (2 * s)
+  small <- s < .psi_switch
+  if (any(small)) {
+    if (length(QZ) != length(s)) stop("psi score at psi = 0 needs the engine's second-order term (QZ).")
+    out[small] <- QZ[small] / 2
+  }
   out
 }
 
@@ -496,6 +539,7 @@
     pp <- if (is.null(pt$pair)) rep(1L, nrow(pt)) else pt$pair
     for (p in seq_len(nrow(pairs))) {
       a <- pairs[p, 1]; b <- pairs[p, 2]
+      if (!is.null(spec$rescor) && spec$rescor$factor %in% c(a, b)) next   # fixed zero correlation: no curvature
       u <- pr$r0[p] + drop(X %*% pr$r1[p, ]); t <- tanh(u)
       eh <- exp((drop(X %*% (pr$Dl[a, ] + pr$Dl[b, ])) + pr$Dl0[a] + pr$Dl0[b]) / 2)
       cuu <- -2 * t * (1 - t^2) * eh; cuh <- (1 - t^2) * eh; chh <- t * eh
@@ -520,6 +564,23 @@
   if (D <= 2 && is.null(a$L11)) { a$L11 <- a$Lc[, 1]; if (D == 2) { a$L21 <- a$Lc[, 2]; a$L22 <- a$Lc[, 3] } }
   a
 }
+
+# At psi = 0 the pair items do not depend on the residual coordinate, so its posterior is its N(0, 1) prior,
+# independent of the substantive factors. The adaptation reproduces this up to rounding; it is set exactly, so that
+# the rule is symmetric in this coordinate and the score at the bound (QZ / 2, see .psi_score) is exact.
+.adapt_rc_prior <- function(adapt, spec) {
+  if (is.null(adapt) || is.null(spec$rescor)) return(adapt)
+  D <- spec$D; rc <- spec$rescor$factor
+  a <- .adapt_compat(adapt, D); m <- a$m; Lc <- a$Lc
+  idx <- vapply(seq_len(rc), function(e) .lt_index(rc, e), 1)
+  m[, rc] <- 0; Lc[, idx[-rc]] <- 0; Lc[, idx[rc]] <- 1
+  out <- .adapt_compat(list(m = m, Lc = Lc), D)
+  attr(out, "converged") <- attr(adapt, "converged")
+  out
+}
+
+# Values of psi below this are treated as the bound 0 by the optimizer (.mofia_optimize): 100 * .psi_switch^2.
+.psi_tiny <- 1e-10
 
 # ---- adaptive quadrature -------------------------------------------------------
 # Nodes are centred and scaled per person at the posterior of the factors. With only
@@ -561,6 +622,7 @@
   }
   if (!converged && is.finite(ll_old) && is.finite(ll) && abs(ll - ll_old) < 1e-6) converged <- TRUE
   if (!is.null(adapt)) attr(adapt, "converged") <- converged
+  if (!is.null(spec$rescor) && theta[spec$par$block == "psi"] <= 0) adapt <- .adapt_rc_prior(adapt, spec)
   adapt
 }
 

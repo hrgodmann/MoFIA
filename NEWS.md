@@ -1,3 +1,73 @@
+# MoFIA (development version)
+
+## Residual correlations
+
+* `mofia_model()` gains `rescor = list(items = c("i", "j"), sign = 1)`: a
+  residual correlation between two categorical items as part of the model
+  definition. It is a residual factor `.rc1` with loadings fixed at 1 and the
+  sign, correlations 0 with the other factors, no moderation, and variance
+  `psi[.rc1]` ≥ 0 estimated on its natural scale; `psi = 0` is the model
+  without the pair.
+* Identification is guaranteed under a checked support: both items load on
+  the same factor only, that factor has at least two further items that load
+  on it only, and some cases observe both items and two such items together.
+  Violations are errors of class `"mofia_rescor_error"` (with a `reason`);
+  fewer than 50 such cases give a warning of class `"mofia_rescor_warning"`.
+* A fit at the bound `psi = 0` (the model without the pair) is checked as a
+  constrained maximum: `psi` is held fixed, and no ascent into `psi > 0` may be
+  left (a non-positive score, or a positive one whose remaining gain
+  `g^2 / (2I)`, with a positive forward-difference curvature `I`, is below
+  `1e-6`). The other parameters' information, standard errors and Newton
+  decrement are computed without `psi`. Such a fit counts as a verified
+  maximum (`mofia_rescor()` status `"boundary"`) only with `se = TRUE` and a
+  positive definite information matrix; otherwise its status is
+  `"boundary_unverified"`, and `mofia_lrt()` and `anova()` refuse it. At
+  `psi = 0` the score is computed as its exact limit (a second-order term from
+  the likelihood engine).
+* The optimizer keeps `psi` either free, above a quarter of the value at which
+  the quadrature was adapted, or held at 0: when it pushes `psi` to that
+  temporary floor, the other parameters are fitted with `psi = 0`, and the
+  bound is the solution if no ascent into `psi > 0` remains and it is not lower
+  than the free point the trial started from (by more than `1e-6`); otherwise
+  `psi` stays free or leaves the bound with a Newton step. Whenever the bound is
+  returned and nothing else already makes the fit not converged, every positive
+  `psi` accepted during the optimization (and one found higher on a coarser
+  rule) is evaluated with the other parameters held at the bound's, and the
+  quadrature check also requires no ascent at 0 with its finer rule; if either
+  fails, the model is refitted with the finer rule, or the bound is reported as
+  not verified. At `psi = 0` the residual coordinate's adapted rule is its
+  standard normal prior, so the score there is exact. A free `psi` is not
+  estimated below `1e-10`. The transitions are recorded in
+  `$optimizer$psi_trials`; if the optimization stops with a trial of the bound
+  unfinished, the bound is kept unless lower by more than `1e-6`. A fit is
+  reported as not converged (`$optimizer$incomplete`, with a warning) when a
+  trial was unfinished, `psi` stopped at a lower bound of the optimizer, the
+  maximum appears to lie between 0 and `1e-10` (0 is returned unless lower by
+  more than `1e-6`), no step can follow ascent at 0, or the bound cannot be
+  verified. A start value with `psi[.rc1] < 0` is an error.
+* `mofia_rescor()` reports the residual correlation `rho = sign * psi / (v + psi)`
+  (conditional on the substantive factors and moderators), whether it is at
+  the bound, and whether it is poorly determined. No standard error, test or
+  interval is reported for it. `summary()` and `tidy()` report it as one row
+  `rho[item1,item2]` without standard error; `confint()` and `mofia_wald()`
+  give none for `psi[.rc1]`.
+* Factor scores, plots, score-test candidates, `mofia_drop()` and
+  likelihood-ratio comparisons handle the residual factor: it is integrated
+  over but not reported, rebuilt models keep the pair, and models with
+  different pairs are not compared.
+* `mofia_lrt()` and `anova()` take the free parameters' traces for the
+  Satorra-Bentler scaling, so comparing two fits at the bound equals comparing
+  the models without the pair. For models with a pair, `mofia_lrt()` reports
+  which fits are at the bound (`psi_at_bound`). Equivalent specifications (the
+  pair in either order) are comparable.
+* The quadrature check, when it reaches its limit after a refit, now confirms
+  the last rule with one evaluation at the next finer rule and warns only if
+  the log-likelihood changes by more than `accuracy`. Before, it warned
+  without checking.
+* Models without a residual correlation are unchanged, except that the
+  quadrature check above no longer warns when the finer rule confirms the
+  accuracy.
+
 # MoFIA 0.1.1
 
 ## Continuous items with a residual variance near zero

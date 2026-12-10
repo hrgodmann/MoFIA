@@ -55,9 +55,10 @@ nobs.mofia <- function(object, ...) object$nobs
 print.mofia <- function(x, digits = 3, ...) {
   m <- x$model; nc <- sum(m$cont)
   cat("Moderated factor model fitted by marginal maximum likelihood (MoFIA)\n")
-  cat(sprintf("  %d item(s) (%s), %d factor(s), moderators: %s\n", m$P,
+  cat(sprintf("  %d item(s) (%s), %d factor(s)%s, moderators: %s\n", m$P,
               paste(c(if (m$P - nc) sprintf("%d categorical", m$P - nc), if (nc) sprintf("%d continuous", nc)), collapse = ", "),
-              m$D, if (m$Q) paste(m$moderators, collapse = ", ") else "none"))
+              m$D - !is.null(m$rescor), if (!is.null(m$rescor)) " and a residual factor" else "",
+              if (m$Q) paste(m$moderators, collapse = ", ") else "none"))
   cat(sprintf("  N = %d, %d parameters%s, %d^%d adaptive quadrature nodes%s\n", x$nobs, x$npar,
               if (m$P > nc) paste0(", ", x$link, " link") else "", x$nq, m$D,
               if (nc == m$P) " (exact for continuous items)"
@@ -71,7 +72,23 @@ print.mofia <- function(x, digits = 3, ...) {
               if (status == "saddle") ": saddle point (information matrix not positive definite)"
               else if (status == "singular") ": information matrix singular (model not identified by these data)"
               else if (is.finite(x$newton_decrement)) sprintf(" (Newton decrement %.1e)", x$newton_decrement) else ""))
+  if (!is.null(x$rescor)) .print_rescor(x$rescor, digits)
   invisible(x)
+}
+
+.print_rescor <- function(r, digits = 3) {
+  cat(sprintf("  Residual correlation of %s and %s (declared sign %s): rho = %s\n", r$items[1], r$items[2],
+              if (r$sign > 0) "+" else "-", formatC(r$rho, digits = digits, format = "f")))
+  if (r$status == "boundary")
+    cat("    Estimate at the lower bound in the declared direction. The data may support little dependence in this\n",
+        "    direction, or the sign may be reversed.\n", sep = "")
+  if (r$status == "boundary_unverified")
+    cat("    The residual-factor variance is at its bound 0, but the fit is not a verified maximum (not converged, or\n",
+        "    no positive definite information); the estimate is not interpretable.\n", sep = "")
+  if (isTRUE(r$poorly_determined))
+    cat(sprintf("    rho is poorly determined by these data, for example because the other items on %s relate weakly to it.\n", r$factor))
+  if (r$status == "interior" && is.na(r$poorly_determined))
+    cat("    Its precision was not assessed (no standard errors).\n")
 }
 
 #' Summarize a fitted moderated factor model
@@ -87,6 +104,9 @@ print.mofia <- function(x, digits = 3, ...) {
 #'   data frame with columns `estimate`, `se`, `z`, `p` and `type`. Standard
 #'   errors that are not available (no positive-definite information matrix, or
 #'   a non-positive variance) are `NA`, as are their z statistics and p-values.
+#'   With a residual correlation, its row is the correlation \eqn{\rho}
+#'   (`rho[item1,item2]`, type `"rescor"`, without standard error, z or p; see
+#'   [mofia_rescor()]); the variance of the residual factor stays in [coef()].
 #' @examples
 #' data(parabelief)
 #' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
@@ -100,9 +120,16 @@ summary.mofia <- function(object, se = c("MLR", "ML", "MLF"), information = c("d
   th <- object$coefficients
   V <- if (is.null(object$vcov)) NULL else tryCatch(vcov(object, se, information), error = function(e) NULL)
   s <- if (is.null(V)) rep(NA_real_, length(th)) else .se_from_vcov(V)
+  s[object$model$par$block == "psi"] <- NA_real_     # no Wald inference on a variance at its bound (see mofia_rescor())
   z <- th / s
   tab <- data.frame(estimate = th, se = s, z = z, p = 2 * stats::pnorm(-abs(z)),
                     type = object$model$par$block, row.names = names(th), stringsAsFactors = FALSE)
+  k <- which(tab$type == "psi")
+  if (length(k)) {                                   # report the residual correlation, not its factor's variance
+    r <- object[["rescor"]] %||% .rescor_result(object)
+    rn <- rownames(tab); rn[k] <- sprintf("rho[%s,%s]", r$items[1], r$items[2]); rownames(tab) <- rn
+    tab$estimate[k] <- r$rho; tab$type[k] <- "rescor"
+  }
   structure(list(coefficients = tab, fit = object, se_type = se,
                  information = if (se == "MLF") NA else .info_choice(object, information)),
             class = "summary.mofia")
@@ -119,13 +146,14 @@ print.summary.mofia <- function(x, digits = 3, ...) {
     cat("WARNING: the fit has not converged. Estimates and standard errors refer to an unfinished solution;",
         "do not use them for inference.\n")
   if (is.null(x$fit$vcov)) cat("Standard errors not available: ", x$fit$se_note %||% "fitted with se = FALSE", ".\n", sep = "")
-  else if (anyNA(x$coefficients$se)) cat("Some standard errors are not available (non-positive variance estimates).\n")
+  else if (anyNA(x$coefficients$se[x$coefficients$type != "rescor"]))
+    cat("Some standard errors are not available (non-positive variance estimates).\n")
   groups <- list(tau = "Thresholds", nu0 = "Intercepts", lambda0 = "Loadings (baseline)",
                  lambda1 = "Loading moderation", beta = "Threshold/intercept moderation (DIF)",
                  omega0 = "Log residual variances (baseline)", omega = "Residual-variance moderation",
                  gamma = "Factor-mean moderation", delta0 = "Log factor variances (baseline)",
                  delta = "Factor-variance moderation", r0 = "Factor correlations (baseline)",
-                 r1 = "Factor-correlation moderation")
+                 r1 = "Factor-correlation moderation")      # rescor: the residual correlation is shown in the header
   if (identical(x$fit$model$cov_param, "linear")) { groups$r0 <- "Factor covariances (baseline)"; groups$r1 <- "Factor-covariance moderation" }
   tab <- x$coefficients
   for (b in names(groups)) {
@@ -206,6 +234,59 @@ anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "
     if (scaled) out$Scaling[i] <- tst$cd
   }
   if (!scaled) out$Scaling <- NULL
+  bnd <- nm[vapply(fits, function(f) length(f$at_bound) > 0, TRUE)]
   structure(out, heading = c(if (scaled) "Scaled likelihood-ratio tests (Satorra-Bentler 2001, MLR)\n"
-                             else "Likelihood-ratio tests\n"), class = c("anova", "data.frame"))
+                             else "Likelihood-ratio tests\n",
+                             if (length(bnd)) paste0("Residual-correlation variance at its bound 0 in: ", paste(bnd, collapse = ", "),
+                                                     " (a data-selected event; see ?mofia_lrt)\n")),
+            class = c("anova", "data.frame"))
+}
+
+#' Residual correlation of a fitted model
+#'
+#' The residual correlation between two items modelled with `rescor` in
+#' [mofia_model()]: the correlation of the items' latent-response residuals,
+#' conditional on the substantive factors and moderators, with the residual
+#' factor integrated out, \eqn{\rho = s\,\psi/(v + \psi)}.
+#'
+#' Only the estimate is reported, without a standard error, test or interval:
+#' near 0 a Wald standard error is misleading (an interval on the log-variance
+#' scale undercovers and never contains 0), and the residual correlation is part
+#' of the model definition rather than a hypothesis tested by the model. If the
+#' pair was chosen from the same data (for example from residual correlations),
+#' later inference treats that choice as fixed. \eqn{\rho} is the model's
+#' latent-response residual correlation, not an observed-minus-implied
+#' (descriptive) residual correlation.
+#'
+#' @param fit A fitted `mofia` object with a residual correlation.
+#' @return A one-row data frame with `item1`, `item2`, `factor`, `sign`, `rho`,
+#'   `status` and `poorly_determined`. `status` is `"interior"`, `"boundary"`
+#'   (the variance of the residual factor is at its bound 0, so that
+#'   \eqn{\hat\rho = 0}, at a verified constrained maximum) or
+#'   `"boundary_unverified"` (at the bound, but the fit has not converged, was
+#'   fitted with `se = FALSE`, or has no positive definite information; such a
+#'   point can be a saddle, and [mofia_lrt()] and [anova()] refuse it). At the bound the data show no
+#'   dependence in the declared direction: there may be little dependence, the
+#'   sign may be reversed, or a small positive dependence may end there by
+#'   sampling variation. `poorly_determined` is `TRUE` when the estimate's
+#'   internal standard error exceeds 0.10, and `NA` when it could not be
+#'   assessed (no standard errors). The internal standard error is attached as
+#'   attribute `"se"` (for checks, not for inference).
+#' @seealso [mofia_model()] (section *Residual correlation*)
+#' @examples
+#' data(parabelief)
+#' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession",
+#'         "Sorcery", "HauntedPlaces")
+#' fit <- mofia(mofia_model(parabelief, items = ub,
+#'                          rescor = list(items = c("Sorcery", "DevilPossession"), sign = 1)))
+#' mofia_rescor(fit)
+#' @export
+mofia_rescor <- function(fit) {
+  if (!inherits(fit, "mofia")) stop("'fit' must be a fitted mofia object.")
+  r <- fit$rescor
+  if (is.null(r)) stop("The model has no residual correlation (see 'rescor' in mofia_model()).", call. = FALSE)
+  out <- data.frame(item1 = r$items[1], item2 = r$items[2], factor = r$factor, sign = r$sign, rho = r$rho,
+                    status = r$status, poorly_determined = r$poorly_determined, stringsAsFactors = FALSE)
+  attr(out, "se") <- r$se
+  out
 }

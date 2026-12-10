@@ -18,6 +18,10 @@
 //   variances), DMU = E[A_d], MZ = E[A_d z_e] (column d*D + e), where
 //   g = d log p / d a and A_d = sum_j lambda_jd g_j, expectations over the
 //   posterior node weights.
+//   With rc_dim >= 0 (the residual factor of a residual correlation, variance psi on its
+//   natural scale), QZ = E[z_rc^2 (A_rc^2 + H_rc)] with H_rc = sum_j lambda_j,rc^2 h_j and h = d2 log p / d a2:
+//   the exact derivative of the quadrature likelihood w.r.t. psi at psi = 0 is QZ / 2 (where the chain rule
+//   through s = sqrt(psi) is 0/0). Nothing is computed for rc_dim < 0.
 #include <Rcpp.h>
 #include <cmath>
 #include <vector>
@@ -79,6 +83,9 @@ static inline bool cat_prob(double u, double v, int link, double &p, double &log
   return false;
 }
 
+// f'(x) / f(x): logit -tanh(x / 2), probit -x (finite x)
+static inline double kappa_(double x, int link) { return link == 0 ? -std::tanh(0.5 * x) : -x; }
+
 // [[Rcpp::export]]
 List mofia_core_cpp(IntegerMatrix Y, NumericMatrix NU, NumericMatrix LAM, IntegerVector loadflag,
                     NumericVector tau_flat, IntegerVector tau_off,
@@ -86,13 +93,15 @@ List mofia_core_cpp(IntegerMatrix Y, NumericMatrix NU, NumericMatrix LAM, Intege
                     NumericMatrix Tn, NumericVector logw,
                     bool adaptive, NumericMatrix AM, NumericMatrix ALC,
                     int link, bool want_scores, bool want_post, int nthreads,
-                    NumericMatrix YC, NumericMatrix RV, IntegerVector cont) {
+                    NumericMatrix YC, NumericMatrix RV, IntegerVector cont, int rc_dim) {
   const int N = Y.nrow(), P = Y.ncol(), D = MU.ncol(), M = Tn.nrow(), T = D * (D + 1) / 2;
   NumericVector ll(N);
   NumericMatrix PM(want_post ? N : 0, D), PC(want_post ? N : 0, T);
   NumericMatrix PG(want_scores ? N : 0, P), PGE(want_scores ? N : 0, P * D),
                 DLO(want_scores ? N : 0, P), DHI(want_scores ? N : 0, P), PH(want_scores ? N : 0, P),
                 DMU(want_scores ? N : 0, D), MZ(want_scores ? N : 0, D * D);
+  const bool want_rc = want_scores && rc_dim >= 0 && rc_dim < D;
+  NumericVector QZ(want_rc ? N : 0);
   int bad = 0;
   const int *y = Y.begin(), *toff = tau_off.begin(), *lf = loadflag.begin(), *ct = cont.begin();
   const double *nu = NU.begin(), *lam = LAM.begin(), *mu = MU.begin(), *cl = CL.begin(), *tn = Tn.begin(),
@@ -106,9 +115,10 @@ List mofia_core_cpp(IntegerMatrix Y, NumericMatrix NU, NumericMatrix LAM, Intege
 #endif
   {
     std::vector<double> z(M * D), lwv(M), E(M * D), logL(M), post(M), prodv(M), la(D), t(D);
-    std::vector<double> gb, lob, hib, hcb, A;
+    std::vector<double> gb, lob, hib, hcb, A, hb, Hrc;
     if (want_scores) { gb.assign(P * M, 0.0); lob.assign(P * M, 0.0); hib.assign(P * M, 0.0);
                        hcb.assign(P * M, 0.0); A.assign(D * M, 0.0); }
+    if (want_rc) { hb.assign(P * M, 0.0); Hrc.assign(M, 0.0); }
 #ifdef _OPENMP
     #pragma omp for schedule(static)
 #endif
@@ -151,6 +161,7 @@ List mofia_core_cpp(IntegerMatrix Y, NumericMatrix NU, NumericMatrix LAM, Intege
             logL[q] += lc - r * r / (2.0 * th);
             if (want_scores) { gb[j * M + q] = r / th; hcb[j * M + q] = -0.5 + r * r / (2.0 * th);
                                lob[j * M + q] = 0.0; hib[j * M + q] = 0.0; }
+            if (want_rc) hb[j * M + q] = -1.0 / th;
           }
           continue;
         }
@@ -167,6 +178,10 @@ List mofia_core_cpp(IntegerMatrix Y, NumericMatrix NU, NumericMatrix LAM, Intege
             if (prodv[q] < 1e-250) { logL[q] += std::log(prodv[q]); prodv[q] = 1.0; }
           } else logL[q] += logp;
           if (want_scores) { gb[j * M + q] = rlo - rhi; lob[j * M + q] = -rlo; hib[j * M + q] = rhi; }
+          if (want_rc && lf[j + P * rc_dim]) {         // h = d2 log p / d a2 = rhi k(u) - rlo k(v) - g^2
+            const double u = hi - a, v = lo - a, g = rlo - rhi;
+            hb[j * M + q] = (R_FINITE(u) ? rhi * kappa_(u, link) : 0.0) - (R_FINITE(v) ? rlo * kappa_(v, link) : 0.0) - g * g;
+          }
         }
       }
       for (int q = 0; q < M; ++q) logL[q] += std::log(prodv[q]);
@@ -192,6 +207,7 @@ List mofia_core_cpp(IntegerMatrix Y, NumericMatrix NU, NumericMatrix LAM, Intege
       }
       if (want_scores) {
         std::fill(A.begin(), A.end(), 0.0);
+        if (want_rc) std::fill(Hrc.begin(), Hrc.end(), 0.0);
         for (int j = 0; j < P; ++j) {
           if (ct[j]) { if (ISNAN(yc[i + (size_t)N * j])) continue; }
           else { int yy = y[i + (size_t)N * j]; if (yy == NA_INTEGER) continue; }
@@ -202,6 +218,7 @@ List mofia_core_cpp(IntegerMatrix Y, NumericMatrix NU, NumericMatrix LAM, Intege
             spg += wq * g; sdlo += wq * lob[j * M + q]; sdhi += wq * hib[j * M + q];
             if (ct[j]) sph += wq * hcb[j * M + q];
             for (int d = 0; d < D; ++d) A[q + (size_t)M * d] += la[d] * g;
+            if (want_rc && lf[j + P * rc_dim]) Hrc[q] += la[rc_dim] * la[rc_dim] * hb[j * M + q];
           }
           PG(i, j) = spg; DLO(i, j) = sdlo; DHI(i, j) = sdhi; if (ct[j]) PH(i, j) = sph;
           for (int d = 0; d < D; ++d) if (lf[j + P * d]) {
@@ -217,12 +234,18 @@ List mofia_core_cpp(IntegerMatrix Y, NumericMatrix NU, NumericMatrix LAM, Intege
             MZ(i, d * D + e) = s;
           }
         }
+        if (want_rc) {
+          double s = 0;
+          for (int q = 0; q < M; ++q) { const double zr = z[q + (size_t)M * rc_dim], ar = A[q + (size_t)M * rc_dim];
+                                        s += post[q] * zr * zr * (ar * ar + Hrc[q]); }
+          QZ[i] = s;
+        }
       }
     }
   }
   return List::create(_["ll"] = ll, _["bad"] = bad, _["PM"] = PM, _["PC"] = PC,
                       _["PG"] = PG, _["PGE"] = PGE, _["DLO"] = DLO, _["DHI"] = DHI, _["PH"] = PH,
-                      _["DMU"] = DMU, _["MZ"] = MZ);
+                      _["DMU"] = DMU, _["MZ"] = MZ, _["QZ"] = QZ);
 }
 
 // [[Rcpp::export]]

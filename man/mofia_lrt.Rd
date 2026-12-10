@@ -34,7 +34,9 @@ identification).}
 }
 \value{
 A data frame with the test statistic, degrees of freedom, scaling
-factors and p-value.
+factors and p-value. For models with a residual correlation, column
+\code{psi_at_bound} names the fits whose residual-factor variance is at its
+bound 0 (\code{"none"}, \code{"fit0"}, \code{"fit1"} or \code{"both"}).
 }
 \description{
 Compares a restricted model \code{fit0} with a more general model \code{fit1}. With
@@ -52,6 +54,17 @@ reason. A clearly negative likelihood-ratio statistic (below -0.01) means
 that the models are not nested or that a fit did not reach its maximum, and
 is an error. Scaled statistics are asymptotic mean corrections; their
 finite-sample calibration is not guaranteed.
+
+With a residual correlation (\code{\link[=mofia_model]{mofia_model()}}, \code{rescor}), both models need
+the same pair and sign, and a fit at the bound must be a verified maximum
+(\code{\link[=mofia_rescor]{mofia_rescor()}} status \code{"boundary"}, which needs \code{se = TRUE}). A variance
+at its bound is held fixed: the scaling
+factors use the traces over the free parameters, so a comparison of two
+fits at the bound equals the comparison of the models without the pair,
+while the degrees of freedom stay those of the nested models. Whether the
+residual variance ends at the bound depends on the data, so p-values of
+comparisons with a fit at the bound are conditional on a data-selected
+event; their calibration is checked by simulation, not guaranteed here.
 }
 \examples{
 data(parabelief)

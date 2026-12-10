@@ -11,8 +11,8 @@ Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
 // mofia_core_cpp
-List mofia_core_cpp(IntegerMatrix Y, NumericMatrix NU, NumericMatrix LAM, IntegerVector loadflag, NumericVector tau_flat, IntegerVector tau_off, NumericMatrix MU, NumericMatrix CL, NumericMatrix Tn, NumericVector logw, bool adaptive, NumericMatrix AM, NumericMatrix ALC, int link, bool want_scores, bool want_post, int nthreads, NumericMatrix YC, NumericMatrix RV, IntegerVector cont);
-RcppExport SEXP _MoFIA_mofia_core_cpp(SEXP YSEXP, SEXP NUSEXP, SEXP LAMSEXP, SEXP loadflagSEXP, SEXP tau_flatSEXP, SEXP tau_offSEXP, SEXP MUSEXP, SEXP CLSEXP, SEXP TnSEXP, SEXP logwSEXP, SEXP adaptiveSEXP, SEXP AMSEXP, SEXP ALCSEXP, SEXP linkSEXP, SEXP want_scoresSEXP, SEXP want_postSEXP, SEXP nthreadsSEXP, SEXP YCSEXP, SEXP RVSEXP, SEXP contSEXP) {
+List mofia_core_cpp(IntegerMatrix Y, NumericMatrix NU, NumericMatrix LAM, IntegerVector loadflag, NumericVector tau_flat, IntegerVector tau_off, NumericMatrix MU, NumericMatrix CL, NumericMatrix Tn, NumericVector logw, bool adaptive, NumericMatrix AM, NumericMatrix ALC, int link, bool want_scores, bool want_post, int nthreads, NumericMatrix YC, NumericMatrix RV, IntegerVector cont, int rc_dim);
+RcppExport SEXP _MoFIA_mofia_core_cpp(SEXP YSEXP, SEXP NUSEXP, SEXP LAMSEXP, SEXP loadflagSEXP, SEXP tau_flatSEXP, SEXP tau_offSEXP, SEXP MUSEXP, SEXP CLSEXP, SEXP TnSEXP, SEXP logwSEXP, SEXP adaptiveSEXP, SEXP AMSEXP, SEXP ALCSEXP, SEXP linkSEXP, SEXP want_scoresSEXP, SEXP want_postSEXP, SEXP nthreadsSEXP, SEXP YCSEXP, SEXP RVSEXP, SEXP contSEXP, SEXP rc_dimSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -36,7 +36,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< NumericMatrix >::type YC(YCSEXP);
     Rcpp::traits::input_parameter< NumericMatrix >::type RV(RVSEXP);
     Rcpp::traits::input_parameter< IntegerVector >::type cont(contSEXP);
-    rcpp_result_gen = Rcpp::wrap(mofia_core_cpp(Y, NU, LAM, loadflag, tau_flat, tau_off, MU, CL, Tn, logw, adaptive, AM, ALC, link, want_scores, want_post, nthreads, YC, RV, cont));
+    Rcpp::traits::input_parameter< int >::type rc_dim(rc_dimSEXP);
+    rcpp_result_gen = Rcpp::wrap(mofia_core_cpp(Y, NU, LAM, loadflag, tau_flat, tau_off, MU, CL, Tn, logw, adaptive, AM, ALC, link, want_scores, want_post, nthreads, YC, RV, cont, rc_dim));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -52,7 +53,7 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
-    {"_MoFIA_mofia_core_cpp", (DL_FUNC) &_MoFIA_mofia_core_cpp, 20},
+    {"_MoFIA_mofia_core_cpp", (DL_FUNC) &_MoFIA_mofia_core_cpp, 21},
     {"_MoFIA_mofia_openmp_threads", (DL_FUNC) &_MoFIA_mofia_openmp_threads, 0},
     {NULL, NULL, 0}
 };

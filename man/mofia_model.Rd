@@ -22,7 +22,8 @@ mofia_model(
   resvar_mod = NULL,
   standardize = FALSE,
   sparse = 5,
-  experimental_cor = FALSE
+  experimental_cor = FALSE,
+  rescor = NULL
 )
 }
 \arguments{
@@ -88,7 +89,13 @@ many responses (0 = never). Categories never chosen are always reported.}
 \item{experimental_cor}{With three or more factors, moderated correlations
 are refused unless \code{TRUE}: independent pairwise Fisher-z correlations do
 not guarantee a positive-definite correlation matrix for all moderator
-values, and this case is not methodologically established.}
+values, and this case is not methodologically established. The residual
+factor of \code{rescor} does not count (its correlations are fixed at 0).}
+
+\item{rescor}{A residual correlation between two items:
+\code{list(items = c("i", "j"), sign = 1)} with \code{sign} 1 (positive, default) or
+-1 (negative). One pair, categorical items, variance identification; see
+\emph{Residual correlation}.}
 }
 \value{
 An object of class \code{mofia_model}. Among its components:
@@ -98,6 +105,9 @@ An object of class \code{mofia_model}. Among its components:
 \code{n_input} (rows of \code{data}), \code{excluded_moderator} and
 \code{excluded_response} (positions of the cases removed for missing
 moderator values and for having no observed item response).}
+\item{\code{rescor}}{For a residual correlation: the items, the sign, the factor
+(\code{on}), the pure anchors and the number of cases that observe both items
+and two pure anchors (\code{n_quartet}); otherwise \code{NULL}.}
 \item{\code{identification_issues}}{A data frame (columns \code{factor},
 \code{parameter}, \code{moderators}, \code{status}, \code{message}) of the patterns that are
 identified only weakly (\code{status} \code{"identified_by_loading_moderation"}
@@ -206,7 +216,43 @@ continuous items; \code{gamma[factor,moderator]} factor-mean moderation;
 \code{delta0[factor]} baseline log factor variance (marker identification only);
 \code{delta[factor,moderator]} factor-variance moderation; \code{zcor0[f1,f2]},
 \code{zcor1[f1,f2,moderator]} Fisher-z factor correlation (or \code{cov0}, \code{cov1} for
-the linear covariance).
+the linear covariance); \code{psi[.rc1]} the variance of the residual factor of a
+residual correlation (see \emph{Residual correlation}).
+}
+
+\section{Residual correlation}{
+
+\code{rescor = list(items = c("i", "j"), sign = 1)} adds a residual correlation
+between two categorical items as part of the model definition. It is
+represented by a residual factor \code{.rc1} with loadings fixed at 1 (item i) and
+\code{sign} (item j), mean 0, correlations 0 with all other factors, no moderation
+and variance \eqn{\psi \ge 0}, estimated on its natural scale
+(\code{psi[.rc1]}; \eqn{\psi = 0} is the model without the pair). The residual
+correlation of the two items' latent responses, conditional on the substantive
+factors and moderators (with \code{.rc1} integrated out), is
+\deqn{\rho = s\,\psi / (v + \psi),}
+with \eqn{s} the declared sign and \eqn{v} the variance of the link's error
+(\eqn{\pi^2/3} for logit, 1 for probit); see \code{\link[=mofia_rescor]{mofia_rescor()}}. The loadings
+and thresholds of i and j are conditional on \code{.rc1}. The sign is part of the
+specification: the estimate is 0 if the data show no dependence in the
+declared direction.
+
+\code{mofia_model()} checks a support under which the residual correlation is
+identified (given an identified model without the pair and anchors that are
+related to the factor): both items are categorical and load on the same
+factor F only; F has at least two further items that load on F only ("pure
+anchors"; other items of F may cross-load); and some cases observe both items
+and the same two pure anchors together (the count reported is the largest
+over pairs of pure anchors). The rule is sufficient, not necessary: some
+models outside it are identified, but with fewer items, cross-loading anchors
+or never-observed combinations a model can be unidentified even with complete
+data, so they are refused. Violations are errors of class
+\code{"mofia_rescor_error"} (field \code{reason}); fewer than 50 such cases give a
+warning of class \code{"mofia_rescor_warning"}. Identification is not precision:
+with weakly related anchors the estimate can be poorly determined, which
+\code{\link[=mofia_rescor]{mofia_rescor()}} flags. Choosing the pair from the same data (for example
+from observed-minus-implied residual correlations, which are descriptive and
+not the same quantity) makes later inference conditional on that choice.
 }
 
 \examples{

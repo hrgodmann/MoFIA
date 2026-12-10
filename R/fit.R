@@ -38,9 +38,47 @@
 #' With categorical items, after fitting, the log-likelihood at
 #' the estimates is recomputed with a finer rule; if it changes by more than
 #' `accuracy`, the model is refitted with the finer rule (up to three times, with
-#' a warning if the check still fails). Very discriminating categorical items
-#' can need many more nodes than the default. The nodes used and the check are
-#' stored in `$nq` and `$quadrature`.
+#' a warning if the check still fails). Where the next finer rule would exceed
+#' the cap for the number of dimensions, no further refit is made; after a
+#' refit, the last rule is still checked against it by one evaluation, and a
+#' warning is given only if that check fails. Very discriminating categorical
+#' items can need many more nodes than the default. The nodes used and the check
+#' are stored in `$nq` and `$quadrature`. With a residual correlation, the
+#' variance of the residual factor is, during the optimization, either free or
+#' held at its bound 0. While it is free, an optimization run cannot take it
+#' below a quarter of the value at which the quadrature was adapted (the next
+#' outer iteration re-adapts there). When the optimizer pushes it to that
+#' temporary floor, the bound is tried: the other parameters are fitted with the
+#' variance held at 0 (the model without the pair). There the residual
+#' coordinate does not enter the likelihood, its adapted rule is its standard
+#' normal prior, and the score of the variance at 0 is exact. The bound is the
+#' solution if that score leaves no ascent into positive values (see
+#' *Convergence*) and the log-likelihood is not lower than at the free point
+#' the trial started from by more than `1e-6`; otherwise the variance stays
+#' free (leaving the bound with a Newton step), and the bound is tried again
+#' only when the variance reaches `1e-10`, below which it is not estimated.
+#' Earlier iterates may have a higher log-likelihood, by up to the tolerance of
+#' the outer loop per step, as in any fit (the solution is a fixed point of the
+#' adapted quadrature). But the score at 0 is that of the prior rule, and on a
+#' coarse rule the likelihood can still rise into positive values. So whenever
+#' the optimization returns the bound and nothing else already makes the fit
+#' not converged (also when it stops there at its iteration limit), every
+#' positive variance accepted during the optimization, and one found higher on
+#' a coarser rule, is evaluated with the other parameters held at their values
+#' at the bound; if one is higher by more than `1e-6`, and with categorical
+#' items also if the finer rule of the quadrature check shows ascent at 0, the
+#' model is refitted with the finer rule. If that is not possible (the cap, the
+#' third refit, or `accuracy = NULL`), the bound is reported as not verified. A
+#' trial may lower the log-likelihood until it is resolved; the transitions are
+#' recorded in `$optimizer$psi_trials`. If the optimization stops (after 20
+#' outer iterations, or when no iteration improves) with a trial unfinished,
+#' the bound is kept unless its log-likelihood is lower than the free point's
+#' by more than `1e-6`. The fit is reported as not converged, with a warning
+#' and the reason in `$optimizer$incomplete`, if a trial was unfinished, if the
+#' variance stopped at a lower bound of the optimizer, if the maximum appears
+#' to lie between 0 and `1e-10` (0 is returned unless its log-likelihood is
+#' lower than at `1e-10` by more than `1e-6`), if the score at 0 shows ascent
+#' that no step can follow, or if the bound is not verified (above).
 #'
 #' @section Convergence:
 #' A fit counts as converged when the information matrix at the solution is
@@ -77,6 +115,25 @@
 #' maximizes the exact log-likelihood.
 #' These actions are recorded in `$optimizer$monotone`. A fit that stopped this
 #' way is usually not at a maximum, which `status` and `converged` then show.
+#'
+#' With a residual correlation ([mofia_model()], `rescor`), the variance
+#' \eqn{\psi} of the residual factor is bounded below by 0, and \eqn{\psi = 0}
+#' is the model without the pair. A solution at the bound is checked as a
+#' constrained maximum: there \eqn{\psi} is held fixed, and no ascent may be
+#' left into \eqn{\psi > 0}: its score \eqn{g} is not positive, or it is
+#' positive but so small that the gain still available in that direction,
+#' \eqn{g^2 / (2I)} with \eqn{I} the forward-difference curvature (which must be
+#' positive), is below `1e-6`, the tolerance of the Newton decrement. The
+#' gradient, the Newton decrement, the information matrix and the standard
+#' errors refer to the other parameters; the covariance matrices have zero rows
+#' and columns for `psi[.rc1]`. The other parameters' standard errors are then
+#' those of the model without the pair. Only with `se = TRUE`, when the
+#' information matrix of the other parameters is positive definite, is such a
+#' solution verified as a maximum ([mofia_rescor()] status `"boundary"`;
+#' otherwise `"boundary_unverified"`, which likelihood-ratio tests refuse). At
+#' \eqn{\psi = 0} the score is computed as its
+#' exact limit (half the expected second derivative in the residual
+#' direction), where the chain rule through \eqn{\sqrt{\psi}} would be 0/0.
 #'
 #' Estimation fails, and `mofia()` stops with an error of class
 #' `"mofia_estimation_error"` (message "Estimation failed: ..."), when the
@@ -132,8 +189,21 @@
 #'   re-adapted log-likelihood at its start and end, the number of step
 #'   `halvings` (`NA` if it was undone) and the resulting `loglik`; and, only
 #'   if there were any, `exact_outer`, the number of outer iterations in which
-#'   the adaptation was recomputed at every evaluation), `model`, `link` and
-#'   `nq`.
+#'   the adaptation was recomputed at every evaluation; with a residual
+#'   correlation, `psi_trials`, one row per transition between a free variance
+#'   and the bound (node count, outer iteration, action, variance and
+#'   re-adapted log-likelihood; a row records the point the action starts
+#'   from, i.e. the free point for `"floor; try psi = 0"` and the bound for a
+#'   `"return"`, except that a `"leave"` row records the point the variance
+#'   moves to, an `"accepted"` or `"kept"` row the point kept, a `"check"`
+#'   row the visited variance found higher at the bound's other parameters,
+#'   and a `"finer rule"` row, with `outer` `NA`, the bound with the rule of
+#'   the quadrature check), and
+#'   `incomplete`, why its optimization did not finish, if it did not),
+#'   `model`, `link`,
+#'   `nq`, `at_bound` (names of parameters at a bound: `psi[.rc1]` when a
+#'   residual correlation's variance is 0) and, with a residual correlation,
+#'   `rescor` (see [mofia_rescor()]).
 #' @seealso [mofia_model()], [summary.mofia()], [anova.mofia()],
 #'   [mofia_wald()], [mofia_simulate()]
 #' @references
@@ -171,6 +241,10 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
   if (!is.null(start)) {
     if (is.null(names(start))) stop("'start' must be a named vector.")
     keep <- intersect(names(start), names(st)); st[keep] <- start[keep]
+    k <- model$par$block == "psi"
+    if (any(k) && !(is.finite(st[k]) && st[k] >= 0))
+      stop("The start value of psi[.rc1] (the variance of the residual factor) must be finite and non-negative.",
+           call. = FALSE)
   }
   ctrl <- utils::modifyList(list(eval.max = 3000, iter.max = 2000, rel.tol = 1e-10), control)
   t0 <- proc.time()[[3]]
@@ -187,11 +261,24 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
   if (starts > 1 && lls[best] - lls[1] > 1e-3)
     message(sprintf("Random start %d reached a higher log-likelihood than the default start (+%.4f).", best, lls[best] - lls[1]))
   theta <- run$theta; adapt <- run$adapt; opt <- run$opt; outer <- run$outer; mono <- run$monotone; n_exact <- run$exact_outer
+  incomplete <- run$incomplete; trials <- run$psi_trials      # residual correlation only (see .mofia_optimize)
+  conflict <- run$bound_check; bound_fine <- NULL             # boundary checks of a solution at psi = 0 (below)
 
   # quadrature accuracy: recompute the log-likelihood at the estimates with a finer rule;
   # if it changes by more than 'accuracy', refit with the finer rule (up to 3 times).
   # Models with only continuous items use exact adaptation and need no check.
+  # With psi at its bound 0, the finer rule must also leave no ascent into psi > 0 (a coarse rule can get the sign of
+  # the score at 0 wrong while its log-likelihood agrees), and no psi > 0 visited on the fitted rule may be higher with
+  # the other parameters held ($bound_check of .mofia_optimize); otherwise the model is refitted with the finer rule
+  # too, and if that is not possible the bound is reported as not verified.
   quad <- NULL
+  check_bound <- function(nodes_f, adapt_f, llf) {
+    ok <- .bound_finer(theta, model, link, nodes_f, adapt_f)
+    if (!ok) trials <<- rbind(trials, data.frame(nq = nodes_f$nq, outer = NA_integer_, action = "psi = 0: ascent with the finer rule",
+                                                 psi = 0, loglik = llf))
+    bound_fine <<- if (ok) NULL else c(nq, nodes_f$nq)
+    ok
+  }
   if (!is.null(accuracy) && !cont_only) {
     quad <- data.frame(nq = integer(0), logLik = numeric(0))
     for (ref in 0:3) {
@@ -199,26 +286,47 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
       ll0 <- as.numeric(.mofia_ll(theta, model, link, nodes, adapt = adapt))
       nqf <- .nq_next(nq, model$D)
       if (nqf > .nq_cap(model$D)) {
-        if (ref > 0) warning(sprintf("The quadrature check reached its limit (%d nodes per factor); the log-likelihood may still be inaccurate.", nq), call. = FALSE)
+        # beyond the cap no further refit; after a refit, the current rule is still checked against the next one
+        # by a single evaluation, and only a change larger than 'accuracy' is reported
+        if (ref > 0) {
+          nodes_f <- .mofia_nodes(nqf, model$D); adapt_f <- .mofia_adapt(theta, model, link, nodes_f, adapt)
+          llf <- as.numeric(.mofia_ll(theta, model, link, nodes_f, adapt = adapt_f))
+          quad <- rbind(quad[quad$nq != nq, ], data.frame(nq = c(nq, nqf), logLik = c(ll0, llf)))
+          if (!(is.finite(llf) && is.finite(ll0) && abs(llf - ll0) <= accuracy))
+            warning(sprintf(paste0("The quadrature check reached its limit (%d nodes per factor; the log-likelihood changes by ",
+                                   "%.3g with %d nodes); the log-likelihood may still be inaccurate."), nq, llf - ll0, nqf), call. = FALSE)
+          check_bound(nodes_f, adapt_f, llf)
+        }
         break
       }
-      nodes_f <- .mofia_nodes(nqf, model$D)
-      llf <- as.numeric(.mofia_ll(theta, model, link, nodes_f, adapt = .mofia_adapt(theta, model, link, nodes_f, adapt)))
+      nodes_f <- .mofia_nodes(nqf, model$D); adapt_f <- .mofia_adapt(theta, model, link, nodes_f, adapt)
+      llf <- as.numeric(.mofia_ll(theta, model, link, nodes_f, adapt = adapt_f))
       quad <- rbind(quad[quad$nq != nq, ], data.frame(nq = c(nq, nqf), logLik = c(ll0, llf)))
-      if (is.finite(llf) && is.finite(ll0) && abs(llf - ll0) <= accuracy) break
+      ok <- is.finite(llf) && is.finite(ll0) && abs(llf - ll0) <= accuracy
+      bf <- check_bound(nodes_f, adapt_f, llf)
+      if (ok && bf && is.null(conflict)) break
       if (ref == 3) {
-        warning(sprintf(paste0("The log-likelihood still changes by %.3g between %d and %d quadrature nodes per factor; ",
-                               "results may be inaccurate (increase nq)."), llf - ll0, nq, nqf), call. = FALSE)
+        if (!ok)
+          warning(sprintf(paste0("The log-likelihood still changes by %.3g between %d and %d quadrature nodes per factor; ",
+                                 "results may be inaccurate (increase nq)."), llf - ll0, nq, nqf), call. = FALSE)
         break
       }
-      if (verbose) message(sprintf("quadrature check: log-likelihood changes by %.3g with %d nodes; refitting with %d", llf - ll0, nqf, nqf))
+      if (verbose) message(if (!ok) sprintf("quadrature check: log-likelihood changes by %.3g with %d nodes; refitting with %d", llf - ll0, nqf, nqf)
+                           else sprintf("quadrature check: psi = 0 is not verified with %d nodes; refitting with %d", nq, nqf))
       nq <- nqf; nodes <- nodes_f
-      run <- .mofia_optimize(model, link, nodes, theta, ctrl, verbose, tol)
+      run <- .mofia_optimize(model, link, nodes, theta, ctrl, verbose, tol, probe = conflict$psi)
       theta <- run$theta; adapt <- run$adapt; opt <- run$opt; outer <- outer + run$outer; mono <- rbind(mono, run$monotone)
-      n_exact <- n_exact + run$exact_outer
+      n_exact <- n_exact + run$exact_outer; incomplete <- run$incomplete; trials <- rbind(trials, run$psi_trials)
+      conflict <- run$bound_check
     }
     rownames(quad) <- NULL
   }
+  if (!is.null(conflict))
+    incomplete <- c(incomplete, sprintf(paste0("psi = %.3g, visited, is higher than psi = 0 by %.2g with the other parameters ",
+                                               "held (%d nodes per factor)"), conflict$psi, conflict$gain, nq))
+  if (!is.null(bound_fine))
+    incomplete <- c(incomplete, sprintf("the score of psi at 0 shows ascent with %d nodes per factor, the finer rule that checks the fit with %d",
+                                        bound_fine[2], bound_fine[1]))
   adapt <- .mofia_adapt(theta, model, link, nodes, adapt)
   if (!isTRUE(attr(adapt, "converged")))
     warning("The adaptive quadrature did not settle at the solution; the log-likelihood may be inaccurate ",
@@ -227,17 +335,28 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
   if (!is.finite(ll)) .estimation_error("Estimation failed: the log-likelihood is not finite at the solution.")
   if (cont_only) .check_closed_form(as.numeric(ll), theta, model)
   g <- colSums(attr(ll, "scores"))
+  fixed <- .psi_at_bound(theta, model)      # psi = 0 is a bound: held fixed, and no ascent may be left into psi > 0
+  kkt <- .bound_ok(theta, model, link, nodes, adapt, g)
   fit <- list(coefficients = theta, loglik = as.numeric(ll), npar = length(theta), nobs = model$N,
-              gradient = g, max_abs_grad = max(abs(g)), converged = max(abs(g)) < 1e-3,
+              gradient = g, max_abs_grad = max(abs(g[!fixed])), converged = max(abs(g[!fixed])) < 1e-3 && kkt,
+              at_bound = names(theta)[fixed],
               newton_decrement = NA_real_, optimizer = c(list(convergence = opt$convergence, message = opt$message,
               iterations = opt$iterations, outer_iterations = outer), if (!is.null(mono)) list(monotone = mono),
-              if (n_exact > 0) list(exact_outer = n_exact)),
+              if (n_exact > 0) list(exact_outer = n_exact), if (!is.null(trials)) list(psi_trials = trials),
+              if (!is.null(incomplete)) list(incomplete = incomplete)),
               link = link, nq = nq, quadrature = quad, adapt = adapt, time = unname(proc.time()[[3]] - t0), threads = thr,
               starts = if (starts > 1) data.frame(start = seq_len(starts), logLik = lls) else NULL,
               model = model, call = call)
   class(fit) <- "mofia"
   if (se) fit <- .mofia_se(fit)
-  if (!isTRUE(fit$converged) && identical(fit$status %||% "ok", "ok"))
+  if (!is.null(incomplete)) {          # the optimization of psi did not finish: not a verified maximum
+    fit$converged <- FALSE
+    warning(sprintf(paste0("The optimization of the residual correlation did not finish (%s); the estimates are not a ",
+                           "verified maximum. Try other starting values (starts > 1) or more quadrature nodes."),
+                    paste(incomplete, collapse = "; ")), call. = FALSE)
+  }
+  if (!is.null(model$rescor)) fit$rescor <- .rescor_result(fit)
+  if (is.null(incomplete) && !isTRUE(fit$converged) && identical(fit$status %||% "ok", "ok"))
     warning("The model may not have converged (max |gradient| = ", signif(fit$max_abs_grad, 3),
             if (is.finite(fit$newton_decrement)) paste0(", Newton decrement = ", signif(fit$newton_decrement, 3)), ").",
             call. = FALSE)
@@ -279,10 +398,51 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
 # is recomputed at every evaluation, so that nlminb maximizes the exact log-likelihood;
 # $exact_outer counts them. Without either, the iterations, the stopping rule and the result
 # are those of the plain loop.
-.mofia_optimize <- function(model, link, nodes, start, ctrl, verbose, tol) {
+#
+# With a residual correlation, psi (>= 0) is either free or held at its bound 0. A free psi is kept above a quarter
+# of the value the run's rule was adapted at, and never below .psi_tiny (1e-10, above the score switch 1e-12): the
+# rule, shifted and correlated in the residual coordinate, is then only evaluated where the likelihood is smooth in
+# psi, and the score (d l / d s) / (2 s) is the exact derivative of the objective (a frozen asymmetric rule near
+# psi = 0 would add a sqrt(psi) term). When a run ends with psi at that temporary floor, the bound is tried: psi is
+# set to 0 and the other parameters are fitted with it held there (the model without the pair), where the rule is
+# exactly symmetric in the residual coordinate (.adapt_rc_prior) and the score of psi at 0 is exact. Once they
+# settle, the bound is compared with the free point it was tried from: if it is lower (by more than 1e-6, the gain
+# tolerance of the convergence check), the loop returns to that point; otherwise it is the solution if no ascent
+# into psi > 0 is left (.psi_kkt), and if there is ascent psi leaves the bound with a Newton step (halved until it
+# does not lower the log-likelihood by more than 'tol'). The comparison is with the point the trial started from,
+# whose other parameters it re-fits; earlier iterates may be higher jointly, by up to 'tol' per accepted step, as in
+# any fit (the solution is a fixed point of the adapted rule). Whenever psi = 0 is returned without an incomplete
+# reason (settled, or at the iteration limit or after an undone iteration), every psi > 0 accepted on this rule (and
+# 'probe') is evaluated with the other parameters held at the zero's; a higher one (by more than
+# 1e-6) is returned in $bound_check, and mofia() then refits with a finer rule or reports the bound as not verified
+# (the score at 0 is that of the prior rule, and a coarse rule can miss ascent that the re-adapted likelihood shows).
+# After a trial was rejected or left, psi stays free; a floor reached again
+# lowers the floor, and only at the absolute floor .psi_tiny is the bound tried once more; if psi reaches it again,
+# the maximum lies between 0 and .psi_tiny, and the higher of psi = .psi_tiny and the last settled psi = 0 is kept.
+# A run that ends at a floor never stops the loop.
+# The loop is monotone (as above) in its accepted steps; a trial of the bound may lower the re-adapted
+# log-likelihood until it is resolved. Every way out of the loop (its stopping rule, the iteration limit, an
+# iteration that cannot be improved or undone) first resolves an unfinished trial by keeping the higher of the two
+# points; the point, its adaptation, its log-likelihood, its nlminb result and whether it is at a floor move together.
+# If the loop ends with a trial unfinished, psi at a floor (also a start at .psi_tiny that no iteration could move),
+# the maximum between 0 and .psi_tiny, or ascent at 0 that no step can follow, $incomplete says why, and mofia()
+# reports the fit as not converged. Transitions are recorded in $psi_trials. For a fit with a pair, $loglik and
+# $adapt belong to the returned point (re-adapted there).
+.mofia_optimize <- function(model, link, nodes, start, ctrl, verbose, tol, probe = NULL) {
   raw <- .to_raw(start, model); ll_prev <- -Inf; mono <- NULL; opt_ok <- NULL; ctrl_run <- ctrl; n_exact <- 0L
+  rc <- !is.null(model$rescor); kp <- which(model$par$block == "psi")
+  # residual correlation (see above): the pending trial's free point, the last point where the other parameters
+  # settled with psi = 0, whether a trial was rejected or left, whether the current free point is at the floor of
+  # its run, whether the loop stopped by its own rule, the transitions
+  tried <- NULL; zero <- NULL; tried_from <- Inf; left <- FALSE; retried <- FALSE; at_floor <- FALSE; settled <- FALSE
+  trials <- NULL; unresolved <- FALSE; no_step <- FALSE
+  visited <- numeric(0); bound_check <- NULL      # values of psi > 0 accepted on this rule; a higher one at psi = 0
+  note <- function(outer, action, r, l)
+    trials <<- rbind(trials, data.frame(nq = nodes$nq, outer = outer, action = action, psi = unname(r[kp]), loglik = l))
+  if (rc && raw[kp] < .psi_tiny) raw[kp] <- 0
   ad_next <- .mofia_adapt(.to_nat(raw, model), model, link, nodes, NULL)
   ll_start <- as.numeric(.mofia_ll(.to_nat(raw, model), model, link, nodes, adapt = ad_next))
+  if (rc && raw[kp] > 0) visited <- raw[kp]
   for (outer in seq_len(20)) {
     adapt <- ad_next
     exact <- all(model$cont) && (!is.null(mono) || .concentrated(adapt, model$D)); n_exact <- n_exact + exact
@@ -299,7 +459,12 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
     }
     fn <- function(r) { v <- -eval_at(r)$v; if (!is.finite(v)) 1e100 else v }
     gr <- function(r) eval_at(r)$g
-    opt <- stats::nlminb(raw, fn, gr, control = ctrl_run)
+    lo <- rep(-Inf, length(raw)); up <- rep(Inf, length(raw))
+    if (rc) {
+      if (raw[kp] <= 0) lo[kp] <- up[kp] <- 0       # held at the bound: the model without the pair
+      else lo[kp] <- max(raw[kp] / 4, .psi_tiny)    # free: a quarter of the value the rule was adapted at
+    }
+    opt <- stats::nlminb(raw, fn, gr, control = ctrl_run, lower = lo, upper = up)
     # re-adapted at the end point (also the adaptation the next iteration starts from)
     ad_next <- .mofia_adapt(.to_nat(opt$par, model), model, link, nodes, adapt)
     ll_end <- as.numeric(.mofia_ll(.to_nat(opt$par, model), model, link, nodes, adapt = ad_next))
@@ -318,6 +483,8 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
       if (!ok) {                                       # undone: keep raw and its adaptation
         if (!is.null(opt_ok)) opt <- opt_ok
         ad_next <- adapt
+        # a free psi kept at the lower bound of the run that could not move it (e.g. a start at .psi_tiny) is at a floor
+        if (rc && raw[kp] > 0 && raw[kp] <= lo[kp] * (1 + 1e-6)) at_floor <- TRUE
         if (ctrl_run$iter.max <= 2) break
         ctrl_run$iter.max <- max(2, ctrl_run$iter.max %/% 10); ll_prev <- -Inf; next
       }
@@ -325,12 +492,109 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
     }
     raw <- opt$par; ll_start <- ll_end; opt_ok <- opt
     if (verbose) message(sprintf("outer %d: logLik %.6f (%d iterations)", outer, -opt$objective, opt$iterations))
-    if (abs(-opt$objective - ll_prev) < 1e-8) break
+    if (rc) {
+      if (raw[kp] > 0) visited <- c(visited, raw[kp])
+      at_floor <- raw[kp] > 0 && raw[kp] <= lo[kp] * (1 + 1e-6)
+      if (at_floor) {
+        absolute <- lo[kp] <= .psi_tiny * (1 + 1e-6)
+        if (!left || (absolute && !retried && tried_from > .psi_tiny * (1 + 1e-6))) {
+          # psi was pushed down to its temporary floor: try the bound, i.e. fit the other parameters with psi = 0
+          if (left) retried <- TRUE
+          tried <- list(raw = raw, adapt = ad_next, ll = ll_start, opt = opt); tried_from <- raw[kp]
+          note(outer, "floor; try psi = 0", raw, ll_start)
+          raw[kp] <- 0; ll_prev <- -Inf
+          ad_next <- .mofia_adapt(.to_nat(raw, model), model, link, nodes, ad_next)
+          ll_start <- as.numeric(.mofia_ll(.to_nat(raw, model), model, link, nodes, adapt = ad_next))
+          if (verbose) message(sprintf("outer %d: psi at its temporary floor; trying psi = 0 (logLik %.6f)", outer, ll_start))
+          next
+        }
+        if (absolute) { unresolved <- TRUE; break }   # between 0 and .psi_tiny, not resolved (reported below)
+        ll_prev <- -Inf; next                    # a temporary floor is not a solution: continue below it
+      }
+      if (raw[kp] <= 0 && abs(-opt$objective - ll_prev) < 1e-8) {
+        # the other parameters have settled with psi = 0
+        zero <- list(raw = raw, adapt = ad_next, ll = ll_start, opt = opt)
+        if (!is.null(tried) && ll_start < tried$ll - 1e-6) {
+          # lower than the free point the bound was tried from: return there and keep psi free
+          note(outer, "psi = 0 lower; return", raw, ll_start)
+          raw <- tried$raw; ad_next <- tried$adapt; ll_start <- tried$ll; opt <- opt_ok <- tried$opt; tried <- NULL
+          left <- TRUE; at_floor <- TRUE; ll_prev <- -Inf
+          if (verbose) message(sprintf("outer %d: psi = 0 is lower; psi stays free", outer))
+          next
+        }
+        tried <- NULL
+        th <- .to_nat(raw, model)
+        v <- .mofia_ll(th, model, link, nodes, scores = TRUE, adapt = ad_next)
+        kk <- .psi_kkt(th, model, link, nodes, ad_next, colSums(attr(v, "scores")))
+        if (kk$ok) { note(outer, "psi = 0 accepted", raw, ll_start); settled <- TRUE; break }
+        # ascent into psi > 0: leave the bound with a Newton step, halved (not below 4 .psi_tiny) until it does not
+        # lower the re-adapted log-likelihood by more than tol, and keep psi free
+        p <- if (is.finite(kk$I) && kk$I > 0) kk$g / kk$I else unname(.mofia_start(model, link)[kp])
+        ok <- FALSE
+        for (q in unique(pmax(p / 2^(0:10), 4 * .psi_tiny))) {
+          r <- raw; r[kp] <- q
+          a <- .mofia_adapt(.to_nat(r, model), model, link, nodes, ad_next)
+          l <- as.numeric(.mofia_ll(.to_nat(r, model), model, link, nodes, adapt = a))
+          if (isTRUE(l >= ll_start - tol)) { ok <- TRUE; break }
+        }
+        if (!ok) { note(outer, "psi = 0: ascent, but no step helps", raw, ll_start); no_step <- TRUE; break }
+        note(outer, "psi = 0: ascent; leave", r, l); visited <- c(visited, q)
+        if (verbose) message(sprintf("outer %d: score of psi at 0 is %.4g; psi leaves the bound at %.4g", outer, kk$g, r[kp]))
+        raw <- r; ad_next <- a; ll_start <- l; left <- TRUE; ll_prev <- -Inf
+        next
+      }
+    }
+    if (abs(-opt$objective - ll_prev) < 1e-8) { settled <- TRUE; break }
     ll_prev <- -opt$objective
   }
+  incomplete <- NULL
+  if (rc) {
+    if (!is.null(tried)) {                       # a trial of the bound left unfinished: keep the higher point
+      if (ll_start < tried$ll - 1e-6) {
+        note(outer, "unfinished; psi = 0 lower; return", raw, ll_start)
+        raw <- tried$raw; ad_next <- tried$adapt; ll_start <- tried$ll; opt <- tried$opt; at_floor <- TRUE
+      } else note(outer, "unfinished; psi = 0 kept", raw, ll_start)
+      incomplete <- "a trial of psi = 0 was not finished"
+    }
+    if (unresolved) {
+      # psi at .psi_tiny after a trial was rejected or the bound left, so the other parameters have settled with
+      # psi = 0 before ('zero'): keep the higher of the two ends (psi = 0 unless lower by more than 1e-6)
+      d <- if (is.null(zero)) -Inf else zero$ll - ll_start
+      if (d >= -1e-6) {
+        note(outer, "unresolved; psi = 0 kept", zero$raw, zero$ll)
+        raw <- zero$raw; ad_next <- zero$adapt; ll_start <- zero$ll; opt <- zero$opt; at_floor <- FALSE
+      } else note(outer, sprintf("unresolved; psi = %g kept", .psi_tiny), raw, ll_start)
+      incomplete <- c(incomplete, sprintf(paste0("the maximum in psi appears to lie between 0 and %g, where psi is not ",
+                                                 "estimated; of the two ends, psi = %s is returned (log-likelihood %+.3g ",
+                                                 "relative to the other)"), .psi_tiny, if (raw[kp] > 0) format(.psi_tiny) else "0",
+                                          if (raw[kp] > 0) -d else d))
+    } else if (!settled && raw[kp] > 0 && at_floor)
+      incomplete <- c(incomplete, sprintf("psi stopped at a lower bound of the optimizer (psi = %g), not at a solution", raw[kp]))
+    if (no_step)
+      incomplete <- c(incomplete, "the score of psi at 0 shows ascent, but no step off the bound raised the log-likelihood")
+    if (raw[kp] <= 0 && is.null(incomplete)) {
+      # psi = 0 is returned and may be certified by mofia() (settled here, or the loop ended there: the iteration
+      # limit, an undone iteration). Its score is that of the prior rule, and on a coarse rule the re-adapted
+      # likelihood can still rise into psi > 0. So every psi > 0 accepted on this rule (and 'probe', found higher on a
+      # coarser one) is evaluated with the other parameters held at this zero's: if one is higher by more than 1e-6,
+      # the bound is not verified on this rule ($bound_check; mofia() refits with a finer one or reports it)
+      for (q in unique(c(probe, visited))) {
+        r <- raw; r[kp] <- q
+        l <- as.numeric(.mofia_ll(.to_nat(r, model), model, link, nodes,
+                                  adapt = .mofia_adapt(.to_nat(r, model), model, link, nodes, ad_next)))
+        if (is.finite(l) && l > ll_start + 1e-6 && (is.null(bound_check) || l - ll_start > bound_check$gain))
+          bound_check <- list(psi = q, gain = l - ll_start, loglik = l)
+      }
+      if (!is.null(bound_check)) {
+        r <- raw; r[kp] <- bound_check$psi
+        note(outer, "check: a visited psi is higher at psi = 0's other parameters", r, bound_check$loglik)
+      }
+    }
+  }
   theta <- .to_nat(raw, model); names(theta) <- model$par$name
-  list(theta = theta, loglik = if (is.null(mono) && !n_exact) -opt$objective else ll_start, adapt = adapt, opt = opt,
-       outer = outer, monotone = mono, exact_outer = n_exact)
+  list(theta = theta, loglik = if (rc) ll_start else if (is.null(mono) && !n_exact) -opt$objective else ll_start,
+       adapt = if (rc) ad_next else adapt, opt = opt, outer = outer, monotone = mono, exact_outer = n_exact,
+       incomplete = incomplete, psi_trials = trials, bound_check = bound_check)
 }
 
 # Is some person's posterior concentrated, with a standard deviation (Cholesky pivot) of at
@@ -355,6 +619,7 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
   mod <- b %in% c("lambda1", "beta", "gamma", "delta", "omega", "r1")
   th[mod] <- stats::rnorm(sum(mod), 0, 0.1)
   th[b == "delta0"] <- stats::rnorm(sum(b == "delta0"), 0, 0.2)
+  if (!is.null(model$rescor)) { k <- b == "psi"; th[k] <- max(theta[k], 1e-3) * exp(stats::rnorm(sum(k), 0, 0.5)) }
   th[b == "r0"] <- stats::rnorm(sum(b == "r0"), 0.3, 0.2)
   th[b %in% c("nu0", "omega0")] <- th[b %in% c("nu0", "omega0")] + stats::rnorm(sum(b %in% c("nu0", "omega0")), 0, 0.1)
   th
@@ -473,8 +738,17 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
     if (.ll_ok(v)) colSums(attr(v, "scores")) else NULL
   }
   np <- length(theta); h <- .fd_steps(theta, model); H <- matrix(0, np, np); bad <- integer(0)
-  for (k in seq_len(np)) {
+  # psi at its bound (0) is held fixed: no information, standard error or Newton step in its direction; within a
+  # step of the bound, a forward difference (the likelihood is undefined for psi < 0)
+  fixed <- .psi_at_bound(theta, model); free <- which(!fixed); g0 <- NULL
+  for (k in free) {
     e <- replace(numeric(np), k, h[k])
+    if (model$par$block[k] == "psi" && theta[k] - h[k] < 0) {
+      if (is.null(g0)) g0 <- gfun(theta)
+      gp <- gfun(theta + e)
+      if (is.null(gp) || is.null(g0)) { bad <- c(bad, k); next }
+      H[, k] <- (gp - g0) / h[k]; next
+    }
     gp <- gfun(theta + e); gm <- gfun(theta - e)
     if (is.null(gp) || is.null(gm)) { bad <- c(bad, k); next }
     H[, k] <- (gp - gm) / (2 * h[k])
@@ -483,11 +757,17 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
     .se_failed(fit, sprintf("the log-likelihood is not finite within a finite-difference step of the estimates of %s",
                             paste(sprintf("%s (%.6g)", names(theta)[bad], theta[bad]), collapse = ", ")))
   H <- (H + t(H)) / 2
-  dn <- list(names(theta), names(theta))
+  dn_all <- list(names(theta), names(theta))
+  W <- attr(ll, "phi_scores"); attr(W, "resvar") <- attr(ll, "resvar_scores")
+  Cc <- .constraint_curvature(theta, model, W)
+  # everything below on the free parameters; padded back with zero rows/columns for a parameter at its bound
+  H <- H[free, free, drop = FALSE]; S <- S[, free, drop = FALSE]; Cc <- Cc[free, free, drop = FALSE]
+  dn <- list(names(theta)[free], names(theta)[free]); np_free <- length(free)
+  pad <- function(V) { if (is.null(V)) return(NULL); if (np_free == np) return(V)
+                       F <- matrix(0, np, np, dimnames = dn_all); F[free, free] <- V; F }
   B <- crossprod(S); dimnames(B) <- dn
   I_exact <- -H
-  W <- attr(ll, "phi_scores"); attr(W, "resvar") <- attr(ll, "resvar_scores")
-  I_red <- -H + .constraint_curvature(theta, model, W)
+  I_red <- -H + Cc
   g <- colSums(S)
 
   # curvature: a maximum needs a positive-definite information matrix. The decision
@@ -501,7 +781,7 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
   pd <- identical(ex$status, "ok")
   fit$status <- ex$status
   if (check && !pd) {
-    fit$converged <- FALSE; fit$vcov <- NULL; fit$scaling <- NULL; fit$newton_decrement <- NA_real_
+    fit$converged <- FALSE; fit$vcov <- NULL; fit$scaling <- NULL; fit$npar_free <- NULL; fit$newton_decrement <- NA_real_
     fit$se_note <- if (fit$status == "saddle")
       sprintf("the solution is a saddle point, not a maximum (smallest eigenvalue of the scaled information matrix %.3g)", ex$eigen[["min"]])
     else sprintf(paste0("the information matrix is singular (smallest eigenvalue of the scaled information matrix %.3g, ",
@@ -519,16 +799,63 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
     Ci <- e$Cinv; V <- Ci %*% (B / outer(e$s, e$s)) %*% Ci; V <- (V + t(V)) / 2 / outer(e$s, e$s)
     dimnames(V) <- dn; V
   }
-  trace_AB <- function(e) if (is.null(e$inverse)) NA_real_ else sum(e$Cinv * (B / outer(e$s, e$s))) / np
+  trace_AB <- function(e) if (is.null(e$inverse)) NA_real_ else sum(e$Cinv * (B / outer(e$s, e$s))) / np_free
   red <- .info_inverse(I_red, scale = sqrt(abs(diag(I_exact))))
-  fit$vcov <- list(exact = list(ML = ex$inverse, MLR = sandwich(ex)),
-                   reduced = if (is.null(red$inverse)) NULL else list(ML = red$inverse, MLR = sandwich(red)),
-                   MLF = .info_inverse(B)$inverse)
+  fit$vcov <- list(exact = list(ML = pad(ex$inverse), MLR = pad(sandwich(ex))),
+                   reduced = if (is.null(red$inverse)) NULL else list(ML = pad(red$inverse), MLR = pad(sandwich(red))),
+                   MLF = pad(.info_inverse(B)$inverse))
   fit$scaling <- c(exact = trace_AB(ex), reduced = trace_AB(red))
+  fit$npar_free <- np_free                   # scaling * npar_free = trace over the free parameters (for SB tests)
   fit$information <- "exact"
   fit$newton_decrement <- if (is.null(ex$inverse)) NA_real_ else { gs <- g / ex$s; 0.5 * sum(gs * (ex$Cinv %*% gs)) }
-  fit$converged <- pd && is.finite(fit$newton_decrement) && fit$newton_decrement < 1e-6
+  kkt <- .bound_ok(theta, model, link, nodes, adapt, colSums(attr(ll, "scores")))   # no ascent into psi > 0
+  fit$converged <- pd && is.finite(fit$newton_decrement) && fit$newton_decrement < 1e-6 && kkt
   fit
+}
+
+# the residual-factor variance psi at its lower bound 0
+.psi_at_bound <- function(theta, model) model$par$block == "psi" & theta <= 0
+
+# At the bound psi = 0, the maximum may leave no ascent into psi > 0: a non-positive score, or a positive score so
+# small that the gain still available in the psi direction, g^2 / (2 I) with I the (forward-difference) curvature,
+# is below the tolerance of the Newton decrement (1e-6). TRUE when no parameter is at the bound.
+.bound_ok <- function(theta, model, link, nodes, adapt, g, tol = 1e-6) .psi_kkt(theta, model, link, nodes, adapt, g, tol)$ok
+# the same check with another (finer) rule and its adaptation at theta (TRUE when no parameter is at the bound)
+.bound_finer <- function(theta, model, link, nodes, adapt) {
+  if (!any(.psi_at_bound(theta, model))) return(TRUE)
+  v <- .mofia_ll(theta, model, link, nodes, scores = TRUE, adapt = adapt)
+  .ll_ok(v) && .bound_ok(theta, model, link, nodes, adapt, colSums(attr(v, "scores")))
+}
+# the same check, with the score g of psi at 0 and the curvature I (NA if not needed)
+.psi_kkt <- function(theta, model, link, nodes, adapt, g, tol = 1e-6) {
+  k <- which(.psi_at_bound(theta, model))
+  if (!length(k)) return(list(ok = TRUE, g = NA_real_, I = NA_real_))
+  gk <- unname(g[k])
+  if (gk <= 0) return(list(ok = TRUE, g = gk, I = NA_real_))
+  h <- .fd_steps(theta, model)[k]; th <- theta; th[k] <- h
+  v <- .mofia_ll(th, model, link, nodes, scores = TRUE, adapt = adapt)
+  if (!.ll_ok(v)) return(list(ok = FALSE, g = gk, I = NA_real_))
+  I <- unname(-(colSums(attr(v, "scores"))[k] - gk) / h)
+  list(ok = is.finite(I) && I > 0 && gk^2 / (2 * I) < tol, g = gk, I = I)
+}
+
+# Above this internal standard error of the residual correlation (exact ML information), the estimate is
+# flagged as poorly determined (plan D20; threshold fixed in validation E3).
+.rescor_se_note <- 0.10
+
+# the residual correlation of a fit: estimate, boundary status and the poorly-determined flag
+.rescor_result <- function(fit) {
+  rc <- fit$model$rescor; k <- which(fit$model$par$block == "psi")
+  psi <- unname(fit$coefficients[k]); v <- if (fit$link == "logit") pi^2 / 3 else 1
+  bound <- psi <= 0; se <- NA_real_
+  V <- fit$vcov$exact$ML
+  if (!bound && !is.null(V) && is.finite(V[k, k]) && V[k, k] > 0) se <- sqrt(V[k, k]) * v / (v + psi)^2
+  # a boundary solution counts as such only when it is a verified constrained maximum (converged, with a positive
+  # definite information matrix of the free parameters); otherwise the bound is merely where the optimizer stopped
+  verified <- isTRUE(fit$converged) && identical(fit$status, "ok")
+  list(items = rc$items, sign = rc$sign, factor = rc$on, rho = rc$sign * psi / (v + psi), psi = psi,
+       status = if (!bound) "interior" else if (verified) "boundary" else "boundary_unverified",
+       poorly_determined = if (bound) FALSE else if (is.finite(se)) se > .rescor_se_note else NA, se = se)
 }
 
 # ---- reparameterisation (ordered thresholds) -------------------------------------
@@ -575,5 +902,6 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
     theta[pt$block == "lambda0" & pt$item %in% j] <- sqrt(v / 2)
   }
   if (spec$D >= 2) theta[pt$block == "r0"] <- 0.3
+  if (!is.null(spec$rescor)) theta[pt$block == "psi"] <- 0.2 * (if (link == "logit") pi^2 / 3 else 1)
   theta
 }
