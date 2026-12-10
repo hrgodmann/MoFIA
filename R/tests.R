@@ -15,7 +15,14 @@
 #' @param sb2010 Also report the strictly positive Satorra-Bentler (2010)
 #'   version, which evaluates the scaling factor of `fit1` at the estimates of
 #'   `fit0` (one extra information computation). Requires models nested by
-#'   parameter names (the same identification).
+#'   parameter names (the same identification). Its correction is derived under
+#'   the restricted model: when that model fits much worse, the information of
+#'   `fit1` at `fit0`'s estimates (a point far from `fit1`'s maximum) can be
+#'   poorly conditioned, its scaling factor then differs strongly from that of
+#'   the 2001 test, and the 2010 statistic can be very conservative. Use it
+#'   mainly when the 2001 scaling `cd` is not positive; a warning is given when
+#'   the two scaling factors of `fit1` differ by more than a factor of 1.5 (a
+#'   heuristic threshold).
 #' @param check_nested Stop if the parameter names of `fit0` are not a subset of
 #'   those of `fit1`? Set to `FALSE` only for models that are nested in a way
 #'   the names cannot show (e.g. the same model under marker and variance
@@ -97,6 +104,15 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
     s10 <- .scaling_at(fit1, th10)
     c10 <- s10[["scaling"]][[info]] %||% NA_real_
     cd10 <- (f0 * c0 - s10$df * c10) / (p0 - p1)
+    if (!is.finite(c10))
+      warning(sprintf(paste0("The Satorra-Bentler (2010) test is not available: the information of the larger model ",
+                             "at the restricted estimates is %s."), s10$status %||% "not available"), call. = FALSE)
+    else if (is.finite(c1) && c1 > 0 && (c10 / c1 > 1.5 || c10 / c1 < 1 / 1.5))
+      warning(sprintf(paste0("The scaling factor of the larger model at the restricted estimates (%.3g, ",
+                             "Satorra-Bentler 2010) differs strongly from that at its own estimates (%.3g, 2001). ",
+                             "This happens when the restricted model fits much worse; the 2010 statistic is then ",
+                             "unreliable and can be very conservative. Prefer the 2001 statistic when its scaling cd ",
+                             "is positive (here %.3g)."), c10, c1, cd), call. = FALSE)
     out <- rbind(out, data.frame(test = "Satorra-Bentler (2010)", LR = LR, df = df, c0 = c0, c1 = c10,
                                  cd = cd10, statistic = LR / cd10))
   }
@@ -153,6 +169,10 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
   for (k in 1:2) if (identical(fits[[k]][["rescor"]][["status"]], "boundary_unverified"))
     stop(sprintf(paste0("'%s' has its residual correlation at the bound (psi = 0), but that solution is not verified as ",
                         "a maximum (see ?mofia_rescor); refit it with se = TRUE."), nm[k]), call. = FALSE)
+  for (k in 1:2) if (!is.null(fits[[k]]$separation))
+    warning(sprintf(paste0("'%s' has separation (%s): estimates that diverge, so the asymptotic distribution of the ",
+                           "test is not valid."), nm[k],
+                    paste(unique(fits[[k]]$separation$parameters), collapse = "; ")), call. = FALSE)
   if (!identical(fit0$nq, fit1$nq))
     warning(sprintf("'%s' and '%s' use different numbers of quadrature nodes; their log-likelihoods differ slightly in accuracy.",
                     nm[1], nm[2]), call. = FALSE)
@@ -164,8 +184,8 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
   nodes <- .mofia_nodes(fit$nq, fit$model$D)
   pseudo <- fit; pseudo$coefficients <- theta; pseudo$optimizer <- NULL   # not fit's optimizer result
   pseudo$adapt <- .mofia_adapt(theta, fit$model, fit$link, nodes)
-  se <- .mofia_se(pseudo)
-  list(scaling = se[["scaling"]], df = se[["npar_free"]] %||% length(theta))   # [[ ]]: no partial matching
+  se <- suppressWarnings(.mofia_se(pseudo))           # a status other than "ok" is reported by mofia_lrt()
+  list(scaling = se[["scaling"]], df = se[["npar_free"]] %||% length(theta), status = se[["status"]])
 }
 
 #' Wald test that a set of parameters is zero
@@ -198,6 +218,11 @@ mofia_wald <- function(fit, params, se = c("MLR", "ML", "MLF"), information = c(
   if (anyNA(idx)) stop("Unknown parameter(s): ", paste(params[is.na(idx)], collapse = ", "))
   if (any(fit$model$par$block[idx] == "psi"))
     stop("No Wald test of the residual-factor variance: under no residual correlation it is at its bound 0.", call. = FALSE)
+  sep <- intersect(nms[idx], trimws(unlist(strsplit(fit$separation$parameters %||% character(0), ", ",
+                                                     fixed = TRUE))))
+  if (length(sep))
+    warning(sprintf("Separation: %s diverge (no finite estimate); the Wald test of them is not valid.",
+                    paste(sep, collapse = ", ")), call. = FALSE)
   V <- vcov(fit, se, information)
   th <- fit$coefficients[idx]
   Vs <- V[idx, idx, drop = FALSE]

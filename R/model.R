@@ -200,6 +200,12 @@
 #'       patterns (`status` `"not_identified"`), to the error (class
 #'       `"mofia_identification_error"`), so that callers can handle them
 #'       without parsing messages.}
+#'     \item{`separation`}{Groups of a binary moderator in which a categorical
+#'       item whose thresholds or loadings depend on that moderator has all its
+#'       responses in its lowest or in its highest category (separation: the
+#'       moderation effect has no finite estimate); a data frame (`item`,
+#'       `moderator`, `evidence`, `parameters`, `source`), `NULL` if there are
+#'       none. [mofia()] reports it with a warning.}
 #'   }
 #' @seealso [mofia()], [mofia_drop()]
 #' @examples
@@ -411,7 +417,9 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
   .check_moderators(X)
   sub <- if (is.null(rc)) seq_len(D) else setdiff(seq_len(D), rc$factor)      # substantive factors
   id_issues <- .check_identification(loadings[, sub, drop = FALSE], lm[, sub, , drop = FALSE], tm,
-                                     mean_mod[sub, , drop = FALSE], var_mod[sub, , drop = FALSE], X, identification, cov_param)
+                                     mean_mod[sub, , drop = FALSE], var_mod[sub, , drop = FALSE], X, identification,
+                                     cov_param, pairs[!rc_pair, , drop = FALSE], cor_mod[!rc_pair, , drop = FALSE])
+  separation <- .separation_groups(Y, X, cont, tm, lm, items, moderators, factors)   # reported by mofia()
 
   # ---- parameter table ----
   rows <- list()
@@ -457,7 +465,7 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
                  cor_mod = cor_mod, pairs = pairs, npair = npair, cov_param = cov_param,
                  identification = identification, markers = mk_idx, cont = cont, resvar_mod = rm_,
                  experimental_cor = isTRUE(experimental_cor), design = des$design, moddata = moddata, par = pt,
-                 cases = cases, identification_issues = id_issues, rescor = rc),
+                 cases = cases, identification_issues = id_issues, rescor = rc, separation = separation),
             class = "mofia_model")
 }
 
@@ -598,14 +606,22 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
 #    saturated sets of binary moderators and their interactions, or x and I(x^2)
 #    both in the threshold moderation. If x'c lies in every span but some product
 #    does not, the mean is identified only through the loading moderation (only if
-#    those loading effects are not zero): warning. Checked per factor; a shift that
-#    needs coordinated changes of several factors' means at particular loading
-#    values (cross-loadings) is left to the information-matrix check in mofia().
+#    those loading effects are not zero): warning. Checked per factor here, and jointly
+#    below.
 #  * scale: if the factor variance and all loadings of the factor depend on the same
-#    moderator, a larger factor SD equals smaller loadings (exactly so for a binary
-#    moderator when nothing else on the factor is moderated; otherwise, e.g. for a
-#    continuous moderator, the model is identified only through the different
-#    functional forms, exp() vs linear, if at all).
+#    moderator, a larger factor SD equals smaller loadings. Rescaling the factor by
+#    k(x) = exp(g x_q) (absorbed by the variance moderation) is offset exactly when every
+#    item's loading lambda(x) / k(x), the factor mean mu(x) k(x) and, with linear
+#    covariances, every covariance cov(x) k(x) of the factor stay in the spans of their
+#    moderation over the observed moderator values (.scale_alias): e.g. a binary moderator,
+#    or a saturated design of binary moderators and their interactions, that moderates all
+#    of these (error). Otherwise, e.g. for a continuous moderator, the model is identified
+#    only through the different functional forms, exp() vs linear, if at all (warning).
+#  * means jointly: a shift of several factors' means can be offset although no single
+#    factor's can, e.g. when the only item whose threshold is not moderated loads on two
+#    factors. The changes sum_d lambda_jd(x) c_d(x) of the items' linear predictors are
+#    checked jointly for shifts the thresholds/intercepts cannot absorb (.joint_mean_alias;
+#    error).
 #
 # Exact aliases are errors (class "mofia_identification_error"), the others
 # warnings (class "mofia_identification_warning"); both carry the data frame
@@ -614,7 +630,8 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
 # proof of global identification; mofia() additionally checks the information matrix.
 .mofia_state <- new.env(parent = emptyenv())   # internal switches (not user options)
 
-.check_identification <- function(loadings, lm, tm, mean_mod, var_mod, X, identification, cov_param) {
+.check_identification <- function(loadings, lm, tm, mean_mod, var_mod, X, identification, cov_param,
+                                  pairs = matrix(integer(0), 0, 2), cor_mod = matrix(FALSE, 0, ncol(X))) {
   D <- ncol(loadings); Q <- ncol(X)
   none <- .identification_issues()
   if (!Q || isFALSE(.mofia_state$check_identification)) return(invisible(none))
@@ -645,19 +662,37 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
             "(weakly if they are small)"), factors[d], .quote_mods(mods[lin])))
       }
     }
-    # scale
-    for (q in seq_len(Q)) {
-      if (var_mod[d, q] && all(lm[on_d, d, q])) {
-        ex <- binary[q] && !any(lm[on_d, d, -q]) && !any(mean_mod[d, -q]) && (D == 1 || cov_param == "fisherz")
-        if (ex) add(d, "variance", q, "not_identified", sprintf(paste0(
-          "the variance of factor '%s' and the loadings of all its items depend on the binary moderator '%s', ",
-          "and a larger factor SD is offset exactly by smaller loadings"), factors[d], mods[q]))
-        else add(d, "variance", q, "identified_by_functional_form", sprintf(paste0(
-          "the variance of factor '%s' and the loadings of all its items depend on '%s'; this is identified ",
-          "only through the functional form of the moderation (exponential variance vs linear loadings), ",
-          "if at all"), factors[d], mods[q]))
-      }
+    # scale (exact aliases of one factor reported together)
+    cand <- which(var_mod[d, ] & vapply(seq_len(Q), function(q) all(lm[on_d, d, q]), TRUE))
+    ex <- cand[vapply(cand, function(q) .scale_alias(X, d, q, on_d, lm, mean_mod, pairs, cor_mod, cov_param), TRUE)]
+    if (length(ex)) {
+      one_binary <- length(ex) == 1 && binary[ex]
+      add(d, "variance", ex, "not_identified", sprintf(paste0(
+        "the variance of factor '%s' and the loadings of all its items depend on %s, ",
+        "and a larger factor SD for some values of %s is offset exactly by smaller loadings%s"), factors[d],
+        if (one_binary) sprintf("the binary moderator '%s'", mods[ex]) else .quote_mods(mods[ex]),
+        if (length(ex) == 1) "it" else "them",
+        if (any(lm[on_d, d, -ex]) || any(mean_mod[d, ]) || (D > 1 && cov_param == "linear"))
+          paste0(" (the moderation of the factor's other parameters absorbs the rescaling as well, e.g. in a ",
+                 "saturated design)")
+        else ""))
     }
+    for (q in setdiff(cand, ex))
+      add(d, "variance", q, "identified_by_functional_form", sprintf(paste0(
+        "the variance of factor '%s' and the loadings of all its items depend on '%s'; this is identified ",
+        "only through the functional form of the moderation (exponential variance vs linear loadings), ",
+        "if at all"), factors[d], mods[q]))
+  }
+  # means jointly (only if no single factor's mean is already an exact alias)
+  if (!any(vapply(iss, function(i) i$status == "not_identified" && i$parameter == "mean", TRUE))) {
+    ja <- .joint_mean_alias(X, loadings, lm, tm, mean_mod)
+    if (!is.null(ja))
+      iss[[length(iss) + 1]] <- .identification_issues(paste(factors[ja$factors], collapse = ", "), "mean",
+        paste(mods[ja$mods], collapse = ", "), "not_identified", sprintf(paste0(
+          "the means of factors %s depend on %s, and a joint shift of these means is offset exactly by shifts of ",
+          "their items' thresholds/intercepts (the items whose thresholds/intercepts do not depend on it cannot pin ",
+          "down each factor's shift, e.g. an item loading on several factors)"),
+          paste(sprintf("'%s'", factors[ja$factors]), collapse = " and "), .quote_mods(mods[ja$mods])))
   }
   issues <- if (length(iss)) do.call(rbind, iss) else none
   rownames(issues) <- NULL
@@ -736,6 +771,104 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
   if (!length(null)) return(integer(0))
   v <- abs(sv$v[, null, drop = FALSE])
   Md[apply(v, 1, max) > 1e-6]
+}
+
+# Separation in the data: moderator groups in which a categorical item has all its responses in its lowest or in its
+# highest category, while the item's thresholds or loadings depend on that moderator. The moderation effect then has
+# no finite maximum-likelihood estimate (it diverges). Binary moderators only (two values, e.g. a dummy of a factor);
+# separation along a continuous moderator is found after fitting (.separation_fit). NULL if there is none.
+.separation_groups <- function(Y, X, cont, tm, lm, items, moderators, factors) {
+  out <- NULL
+  for (q in seq_len(ncol(X))) {
+    vals <- sort(unique(X[, q])); if (length(vals) != 2) next
+    for (j in which(!cont)) {
+      fl <- which(lm[j, , q]); if (!tm[j, q] && !length(fl)) next
+      K <- max(Y[, j], na.rm = TRUE) + 1
+      for (v in vals) {
+        y <- Y[X[, q] == v & !is.na(Y[, j]), j]; if (!length(y)) next
+        ext <- if (all(y == 0)) "lowest" else if (all(y == K - 1)) "highest" else next
+        par <- c(if (tm[j, q]) sprintf("beta[%s,%s]", items[j], moderators[q]),
+                 sprintf("lambda1[%s,%s,%s]", items[j], factors[fl], moderators[q]))
+        out <- rbind(out, data.frame(item = items[j], moderator = moderators[q],
+                                     evidence = sprintf("all %d responses with %s = %s in the %s category", length(y),
+                                                        moderators[q], format(v), ext),
+                                     parameters = paste(par, collapse = ", "), source = "data",
+                                     stringsAsFactors = FALSE))
+      }
+    }
+  }
+  out
+}
+
+# deterministic values without special structure for the generic rank checks below (no random-number side effects)
+.generic <- function(n, k = 1) { x <- sin(seq_len(n) * 12.9898 + k * 78.233) * 43758.5453; x - floor(x) - 0.5 }
+
+# Is the vector y (over the observed moderator cells) in the column span of B? Relative to its norm.
+.in_span <- function(y, B, tol = 1e-8) {
+  ny <- sqrt(sum(y^2)); if (ny == 0) return(TRUE)
+  if (!ncol(B)) return(FALSE)
+  sqrt(sum(qr.resid(qr(B), y)^2)) <= tol * ny
+}
+
+# Scale alias (see .check_identification): is a rescaling of factor d by k(x) = exp(g x_q) offset exactly, for generic
+# parameter values, by the loadings of all its items, its mean and (linear parameterization) its covariances? Over the
+# distinct observed moderator rows. The log-variance and the mean have no free intercept (x = 0 is the reference), so
+# k(0) = 1 and the mean stays in the span of its moderators alone; loadings and covariances have an intercept. Columns
+# are scaled (not centred) first, which changes no span.
+.scale_alias <- function(X, d, q, on_d, lm, mean_mod, pairs, cor_mod, cov_param) {
+  Xc <- unique(X); sdv <- apply(Xc, 2, stats::sd); sdv[!is.finite(sdv) | sdv == 0] <- 1
+  Xc <- sweep(Xc, 2, sdv, "/"); one <- rep(1, nrow(Xc))
+  k <- exp(0.4 * Xc[, q] * (1 + abs(.generic(1, 5))))
+  for (j in on_d) {
+    B <- cbind(one, Xc[, lm[j, d, ], drop = FALSE])
+    lam <- drop(B %*% (c(1, rep(0, ncol(B) - 1)) + 0.3 * .generic(ncol(B), 10 + j)))
+    if (!.in_span(lam / k, B)) return(FALSE)
+  }
+  Md <- which(mean_mod[d, ])
+  if (length(Md)) {
+    B <- Xc[, Md, drop = FALSE]; mu <- drop(B %*% (0.5 + .generic(ncol(B), 20)))
+    if (!.in_span(mu * k, B)) return(FALSE)
+  }
+  if (cov_param == "linear") for (p in which(pairs[, 1] == d | pairs[, 2] == d)) {
+    B <- cbind(one, Xc[, cor_mod[p, ], drop = FALSE])
+    cv <- drop(B %*% (c(0.3, rep(0, ncol(B) - 1)) + .generic(ncol(B), 30 + p)))
+    if (!.in_span(cv * k, B)) return(FALSE)
+  }
+  TRUE
+}
+
+# Joint mean alias (see .check_identification): shifts c_dm of the moderated factor means (columns (d, m) with
+# mean_mod[d, m]) change item j's linear predictor by sum_dm lambda_jd(x) x_m c_dm, with generic loadings
+# lambda_jd(x) = lambda0 + x' lambda1 over the item's loading moderators; item j absorbs the part in the span of 1 and
+# its threshold/intercept moderators. If the stacked unabsorbed parts have a null space, a joint shift is offset
+# exactly: returns the factors and moderators involved (NULL if none). The moderators are scaled but not centred
+# (centring would change lambda_jd(x) x_m by a multiple of lambda_jd(x), which need not be absorbed).
+.joint_mean_alias <- function(X, loadings, lm, tm, mean_mod, tol = 1e-8) {
+  cols <- which(mean_mod, arr.ind = TRUE); if (!nrow(cols)) return(NULL)
+  cols <- cols[order(cols[, 1], cols[, 2]), , drop = FALSE]
+  Xc <- unique(X); sdv <- apply(Xc, 2, stats::sd); sdv[!is.finite(sdv) | sdv == 0] <- 1
+  Xc <- sweep(Xc, 2, sdv, "/"); one <- rep(1, nrow(Xc))
+  M <- NULL
+  for (j in seq_len(nrow(loadings))) {
+    if (!any(loadings[j, cols[, 1]])) next
+    qj <- qr(cbind(one, Xc[, tm[j, ], drop = FALSE]))
+    blk <- vapply(seq_len(nrow(cols)), function(c) {
+      d <- cols[c, 1]; m <- cols[c, 2]; if (!loadings[j, d]) return(numeric(nrow(Xc)))
+      B <- cbind(one, Xc[, lm[j, d, ], drop = FALSE])
+      lam <- drop(B %*% (c(1, rep(0, ncol(B) - 1)) + 0.3 * .generic(ncol(B), 40 + 7 * j + d)))
+      qr.resid(qj, lam * Xc[, m])
+    }, numeric(nrow(Xc)))
+    M <- rbind(M, matrix(blk, nrow(Xc)))
+  }
+  if (is.null(M)) return(NULL)
+  nrm <- sqrt(colSums(M^2))
+  if (any(nrm == 0)) { z <- which(nrm == 0)[1]; return(list(factors = cols[z, 1], mods = cols[z, 2])) }
+  sv <- svd(sweep(M, 2, nrm, "/"), nu = 0)
+  d <- c(sv$d, rep(0, ncol(M) - length(sv$d)))
+  null <- which(d <= tol * max(d))
+  if (!length(null)) return(NULL)
+  v <- abs(sv$v[, null, drop = FALSE]); inv <- apply(v, 1, max) > 1e-6
+  list(factors = sort(unique(cols[inv, 1])), mods = sort(unique(cols[inv, 2])))
 }
 
 `%||%` <- function(a, b) if (is.null(a)) b else a
@@ -857,7 +990,7 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
   mf <- stats::model.frame(tt, data, na.action = stats::na.pass)
   # the model frame's terms carry 'predvars': data-dependent transformations such as
   # scale() or poly() are re-applied to new data with the training values
-  tt <- stats::terms(mf)
+  tt <- .fix_predvars(stats::terms(mf), mf)
   mm <- stats::model.matrix(tt, mf)
   xlev <- stats::.getXlevels(tt, mf); contr <- attr(mm, "contrasts")
   mm <- mm[, colnames(mm) != "(Intercept)", drop = FALSE]
@@ -869,12 +1002,44 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
                      vars = vars, info = info, scaling = scaling))
 }
 
+# stats::makepredictcall() keeps the training centre and scale of scale() in 'predvars' only for calls written
+# 'scale(...)' (stats:::makepredictcall.default compares the name); a qualified call such as base::scale(...) would be
+# recomputed from new data, as in predict.lm(). A workaround for that R limitation: such calls get the training
+# values, taken from the attributes of their model-frame column, as makepredictcall() does for scale().
+.fix_predvars <- function(tt, mf) {
+  pv <- attr(tt, "predvars"); if (is.null(pv)) return(tt)
+  is_scale <- function(f) tryCatch(identical(eval(f, baseenv()), base::scale), error = function(e) FALSE)
+  for (i in seq_along(pv)[-1]) {
+    e <- pv[[i]]
+    if (!is.call(e) || identical(e[[1]], as.name("scale")) || !is_scale(e[[1]]) || !is.null(e$center)) next
+    v <- mf[[i - 1]]
+    if (!is.null(z <- attr(v, "scaled:center"))) e$center <- z
+    if (!is.null(z <- attr(v, "scaled:scale"))) e$scale <- z
+    pv[[i]] <- e
+  }
+  attr(tt, "predvars") <- pv
+  tt
+}
+
 # moderator matrix for new data (raw variables on their original scale)
 .design_X <- function(model, newdata) {
   d <- model$design
   newdata <- as.data.frame(newdata)
   miss <- setdiff(d$vars, names(newdata))
   if (length(miss)) stop("'newdata' lacks the moderator variable(s): ", paste(miss, collapse = ", "))
+  # each moderator variable of the same kind as in the fitted data (a number given as text would otherwise become a
+  # factor, and a factor given as numbers a single numeric column), and finite
+  for (v in d$vars) {
+    x <- newdata[[v]]; typ <- d$info[[v]]$type %||% NA_character_
+    if (typ %in% c("binary", "continuous") && !(is.numeric(x) || is.logical(x)))
+      stop(sprintf("Moderator '%s' is numeric in the fitted data but of class '%s' in 'newdata'.", v, class(x)[1]),
+           call. = FALSE)
+    if (identical(typ, "factor") && is.numeric(x))
+      stop(sprintf("Moderator '%s' is a factor in the fitted data; give it as a factor or as text in 'newdata'.", v),
+           call. = FALSE)
+    if (is.numeric(x) && any(is.infinite(x)))
+      stop(sprintf("Moderator values in 'newdata' must be finite; '%s' has infinite values.", v), call. = FALSE)
+  }
   for (v in names(d$scaling)) newdata[[v]] <- (newdata[[v]] - d$scaling[[v]][["mean"]]) / d$scaling[[v]][["sd"]]
   if (d$type == "columns") {
     X <- as.matrix(newdata[, model$moderators, drop = FALSE])

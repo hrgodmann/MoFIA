@@ -1,5 +1,42 @@
 # MoFIA (development version)
 
+## What fits, tests and predictions report
+
+* Models that are not identified are refused in more cases
+  (`"mofia_identification_error"`). The variance-vs-loadings check now covers
+  every design in which the moderation of a factor's loadings, mean and (with
+  `cov_param = "linear"`) covariances absorbs a rescaling of the factor, e.g. a
+  saturated design of binary moderators and their interactions (`~ g * z`), or
+  linear moderated covariances; before, only a single binary moderator with
+  nothing else moderated was refused. Factor means are also checked jointly,
+  which refuses e.g. an only anchor item that loads on two factors whose means
+  are moderated.
+* The status of a fit separates "singular" from "saddle" more reliably: relative
+  eigenvalues of the scaled information matrix within `1e-5` of zero count as
+  zero (finite-difference noise had made unidentified models "saddle" points,
+  or even "ok"), and a clearly negative eigenvalue is a saddle only if the
+  log-likelihood rises along it. A singular fit's message says that more
+  starting values cannot help. A fit whose residual variance of a continuous
+  item is practically 0 (a Heywood case, a maximum at the boundary) is named as
+  such (`$heywood`) instead of being called a saddle point.
+* Separation is reported: a categorical item with all its responses in its
+  lowest or highest category within a group of a binary moderator that moderates
+  it, or whose fitted threshold shift spans more than 15 logit (9 probit) units,
+  gets a warning and an entry in `$separation` of the model and the fit, a note
+  in `print()`, and warnings in Wald, likelihood-ratio and score tests that
+  involve it. Before, such fits were reported as converged without a warning.
+* `anova()` stops for models not nested by parameter names, as `mofia_lrt()`
+  does; `check_nested = FALSE` gives the previous behaviour (a warning).
+* `mofia_lrt(sb2010 = TRUE)` warns when the scaling factor at the restricted
+  estimates differs from the 2001 one by more than a factor of 1.5 (the 2010
+  statistic is then unreliable, typically very conservative) or cannot be
+  computed; the help says when to use it.
+* `predict()` and `plot()`: a moderator formula with `base::scale()` keeps the
+  training centre and scale (R's `makepredictcall()` recognises only an
+  unqualified `scale()`; models created before need to be rebuilt); a moderator
+  of a different kind in `newdata` than in the fitted data (e.g. numbers as
+  text) and non-finite moderator values are errors.
+
 ## Factor scores
 
 * `mofia_scores()` and `predict(type = "scores")` gain `method = c("EAP", "WLE")`.

@@ -80,8 +80,14 @@ the quadrature check), and
 \code{incomplete}, why its optimization did not finish, if it did not),
 \code{model}, \code{link},
 \code{nq}, \code{at_bound} (names of parameters at a bound: \code{psi[.rc1]} when a
-residual correlation's variance is 0) and, with a residual correlation,
-\code{rescor} (see \code{\link[=mofia_rescor]{mofia_rescor()}}).
+residual correlation's variance is 0), with a residual correlation,
+\code{rescor} (see \code{\link[=mofia_rescor]{mofia_rescor()}}), and, if a moderation effect of a
+categorical item has no finite estimate, \code{separation}: the separation
+found in the data (see \code{\link[=mofia_model]{mofia_model()}}) and after fitting (a moderated
+threshold shift spanning more than 15 logit or 9 probit units over the
+fitted cases), with a warning. Such estimates diverge; their standard
+errors are not meaningful, and Wald, likelihood-ratio and score tests that
+involve the fit warn.
 }
 \description{
 Estimates a moderated (nonlinear) factor model by marginal maximum
@@ -176,11 +182,22 @@ log-likelihood gain still available from one more Newton step
 positive definite, the fit is marked as not converged, \code{status} is
 \code{"saddle"} or \code{"singular"}, and standard errors and tests are not reported.
 Positive definiteness is judged on the information matrix scaled to unit
-diagonal (smallest eigenvalue relative to the largest, tolerance \code{1e-8}), so
-that it does not depend on the units of the parameters (e.g. a moderator in
-years and its square); the covariance matrices are transformed back to the
-parameters' units. Scaling removes differences in units, not near linear
-dependence among the parameters. With \code{se = FALSE} only the gradient is
+diagonal (smallest eigenvalue relative to the largest), so that it does not
+depend on the units of the parameters (e.g. a moderator in years and its
+square); the covariance matrices are transformed back to the parameters'
+units. Scaling removes differences in units, not near linear dependence
+among the parameters. The information matrix is a finite-difference
+derivative at the point where the optimizer stopped, so a direction in which
+the model is not identified does not give an exactly zero eigenvalue:
+relative eigenvalues within \code{1e-5} of zero count as zero (\code{"singular"}: the
+model is not identified, or not identified by these data; more starting
+values cannot help). A clearly negative eigenvalue is a \code{"saddle"} only if the
+log-likelihood rises along its direction (evaluated at a few steps);
+otherwise the fit is \code{"singular"} as well. A fit whose information matrix is
+not positive definite because a continuous item's residual variance is
+practically 0 (below \code{1e-6} of the item's variance for every case: a Heywood
+case, a maximum at the boundary) is \code{"singular"}, with that item named in
+the warning and in \verb{$heywood}. With \code{se = FALSE} only the gradient is
 checked (maximum absolute gradient below \code{1e-3}, which does depend on units),
 and \code{status} is \code{NULL}.
 

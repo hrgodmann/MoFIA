@@ -89,11 +89,22 @@
 #' positive definite, the fit is marked as not converged, `status` is
 #' `"saddle"` or `"singular"`, and standard errors and tests are not reported.
 #' Positive definiteness is judged on the information matrix scaled to unit
-#' diagonal (smallest eigenvalue relative to the largest, tolerance `1e-8`), so
-#' that it does not depend on the units of the parameters (e.g. a moderator in
-#' years and its square); the covariance matrices are transformed back to the
-#' parameters' units. Scaling removes differences in units, not near linear
-#' dependence among the parameters. With `se = FALSE` only the gradient is
+#' diagonal (smallest eigenvalue relative to the largest), so that it does not
+#' depend on the units of the parameters (e.g. a moderator in years and its
+#' square); the covariance matrices are transformed back to the parameters'
+#' units. Scaling removes differences in units, not near linear dependence
+#' among the parameters. The information matrix is a finite-difference
+#' derivative at the point where the optimizer stopped, so a direction in which
+#' the model is not identified does not give an exactly zero eigenvalue:
+#' relative eigenvalues within `1e-5` of zero count as zero (`"singular"`: the
+#' model is not identified, or not identified by these data; more starting
+#' values cannot help). A clearly negative eigenvalue is a `"saddle"` only if the
+#' log-likelihood rises along its direction (evaluated at a few steps);
+#' otherwise the fit is `"singular"` as well. A fit whose information matrix is
+#' not positive definite because a continuous item's residual variance is
+#' practically 0 (below `1e-6` of the item's variance for every case: a Heywood
+#' case, a maximum at the boundary) is `"singular"`, with that item named in
+#' the warning and in `$heywood`. With `se = FALSE` only the gradient is
 #' checked (maximum absolute gradient below `1e-3`, which does depend on units),
 #' and `status` is `NULL`.
 #'
@@ -202,8 +213,14 @@
 #'   `incomplete`, why its optimization did not finish, if it did not),
 #'   `model`, `link`,
 #'   `nq`, `at_bound` (names of parameters at a bound: `psi[.rc1]` when a
-#'   residual correlation's variance is 0) and, with a residual correlation,
-#'   `rescor` (see [mofia_rescor()]).
+#'   residual correlation's variance is 0), with a residual correlation,
+#'   `rescor` (see [mofia_rescor()]), and, if a moderation effect of a
+#'   categorical item has no finite estimate, `separation`: the separation
+#'   found in the data (see [mofia_model()]) and after fitting (a moderated
+#'   threshold shift spanning more than 15 logit or 9 probit units over the
+#'   fitted cases), with a warning. Such estimates diverge; their standard
+#'   errors are not meaningful, and Wald, likelihood-ratio and score tests that
+#'   involve the fit warn.
 #' @seealso [mofia_model()], [summary.mofia()], [anova.mofia()],
 #'   [mofia_wald()], [mofia_simulate()]
 #' @references
@@ -356,11 +373,41 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
                     paste(incomplete, collapse = "; ")), call. = FALSE)
   }
   if (!is.null(model$rescor)) fit$rescor <- .rescor_result(fit)
+  sep <- rbind(model$separation, .separation_fit(fit))
+  if (!is.null(sep)) {
+    fit$separation <- sep
+    warning(sprintf(paste0("Separation: %s. These moderation effects have no finite estimate (they diverge): their ",
+                           "estimates and standard errors are not meaningful, and tests involving them are not valid. ",
+                           "Remove that moderation, or combine groups or categories."),
+                    paste(sprintf("item '%s' by '%s' (%s; %s)", sep$item, sep$moderator, sep$evidence, sep$parameters),
+                          collapse = "; ")), call. = FALSE)
+  }
   if (is.null(incomplete) && !isTRUE(fit$converged) && identical(fit$status %||% "ok", "ok"))
     warning("The model may not have converged (max |gradient| = ", signif(fit$max_abs_grad, 3),
             if (is.finite(fit$newton_decrement)) paste0(", Newton decrement = ", signif(fit$newton_decrement, 3)), ").",
             call. = FALSE)
   fit
+}
+
+# Separation found after fitting: a categorical item whose moderated threshold shift spans more than 15 logit units
+# (9 probit units) over the fitted cases, so that its response probabilities are practically 0 or 1 for some
+# moderator values; the shift diverges along its moderators (also continuous ones). The moderators whose own
+# contribution |beta_q| range(x_q) exceeds the limit are named (all of the item's, if none does alone). Findings
+# already explained by the data (.separation_groups) are not repeated. NULL if there is none.
+.separation_fit <- function(fit) {
+  m <- fit$model; pr <- .unpack(fit$coefficients, m); lim <- if (fit$link == "logit") 15 else 9; out <- NULL
+  known <- trimws(unlist(strsplit(m$separation$parameters %||% character(0), ", ", fixed = TRUE)))
+  for (j in which(!m$cont)) {
+    tq <- which(m$threshold_mod[j, ]); if (!length(tq)) next
+    r <- diff(range(drop(m$X[, tq, drop = FALSE] %*% pr$B[j, tq]))); if (r <= lim) next
+    own <- abs(pr$B[j, tq]) * apply(m$X[, tq, drop = FALSE], 2, function(x) diff(range(x)))
+    q <- if (any(own > lim)) tq[own > lim] else tq
+    par <- sprintf("beta[%s,%s]", m$items[j], m$moderators[q]); if (all(par %in% known)) next
+    out <- rbind(out, data.frame(item = m$items[j], moderator = paste(m$moderators[q], collapse = ", "),
+                                 evidence = sprintf("fitted threshold shift spans %.1f %s units", r, fit$link),
+                                 parameters = paste(par, collapse = ", "), source = "fit", stringsAsFactors = FALSE))
+  }
+  out
 }
 
 # threads requested (option mofia.threads / argument threads) and threads the build
@@ -631,6 +678,14 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
 # .info_inverse()); negative beyond it: saddle point.
 .pd_tol <- 1e-8
 
+# The same threshold for the status of a fit (.mofia_se()). Its information is a finite-difference Hessian at a
+# point where the optimizer stopped, so an exactly zero eigenvalue (a direction in which the model is not
+# identified) does not come out as zero: in MoFIA's tests and reviews, unidentified models gave smallest scaled
+# eigenvalues of -1.6e-7, +1.5e-7 and -3.7e-5, identified ones at least 7.3e-4 (real-data comparisons: at least
+# 0.012). Eigenvalues within this band count as zero (singular); a clearly negative one is a saddle only if the
+# log-likelihood actually rises along it (.saddle_ascent()).
+.zero_tol <- 1e-5
+
 # Positive-definiteness classification and inverse of a symmetric information-type
 # matrix that do not depend on the units of the parameters. With s = sqrt(|diag(I)|)
 # (1 where the diagonal is 0), the equilibrated matrix C = I / (s s') has the same
@@ -665,6 +720,48 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
     out$status <- "ok"; out$s <- s; out$Cinv <- Ci; out$inverse <- V
   } else if (min(ev) < -thr) out$status <- "saddle"
   out
+}
+
+# Continuous items whose residual variance is practically 0 for every case (below 1e-6 of the item's observed
+# variance): a Heywood case, a maximum at the boundary of the parameter space (the log-variance diverges).
+.heywood_items <- function(fit) {
+  m <- fit$model; if (!any(m$cont)) return(character(0))
+  ei <- .engine_inputs(fit$coefficients, m); if (is.null(ei)) return(character(0))
+  j <- which(m$cont)
+  v <- vapply(j, function(k) stats::var(m$Y[, k], na.rm = TRUE), 1)
+  r <- apply(ei$RV[, j, drop = FALSE], 2, max) / v
+  m$items[j][is.finite(r) & r < 1e-6]
+}
+
+# Does the log-likelihood rise along the direction of most negative curvature of the information I (over the free
+# parameters 'free')? A saddle point has such ascent; a ridge of equal likelihood (a direction in which the model is
+# not identified), whose zero eigenvalue the finite differences or a stop short of the ridge displaced below zero,
+# has not. The direction d is the eigenvector of the smallest eigenvalue lambda of the scaled information
+# (d = v / s), and kappa = lambda / |d|^2 the curvature along the unit vector d / |d|. Steps along it (both signs) are
+# chosen so that the quadratic model predicts gains of 1e-4, 1e-3, 1e-2 and 0.1 (step sqrt(2 gain / |kappa|)), which
+# does not depend on how the information is scaled (near a saddle its diagonal can be close to zero). The likelihood
+# is evaluated with the quadrature re-adapted. Ascent: an observed gain of at least half the predicted one and above
+# 1e-6 (the Newton-decrement tolerance), so that quadrature differences between nearby points are not taken for it.
+.saddle_ascent <- function(fit, I, free) {
+  s <- sqrt(abs(diag(I))); s[s == 0] <- 1
+  e <- eigen(I / outer(s, s), symmetric = TRUE); k <- which.min(e$values)
+  d <- e$vectors[, k] / s; nd <- sqrt(sum(d^2)); u <- d / nd; kappa <- e$values[k] / nd^2
+  if (!is.finite(kappa) || kappa >= 0) return(FALSE)
+  model <- fit$model; nodes <- .mofia_nodes(fit$nq, model$D); th0 <- fit$coefficients
+  ll <- function(th) {
+    a <- tryCatch(.mofia_adapt(th, model, fit$link, nodes, fit$adapt), error = function(e) NULL)
+    if (is.null(a)) return(-Inf)
+    v <- tryCatch(as.numeric(.mofia_ll(th, model, fit$link, nodes, adapt = a)), error = function(e) -Inf)
+    if (is.finite(v)) v else -Inf
+  }
+  l0 <- ll(th0)
+  if (!is.finite(l0)) return(TRUE)                     # cannot tell: keep the saddle classification
+  for (pred in c(1e-4, 1e-3, 1e-2, 0.1)) for (sg in c(-1, 1)) {
+    th <- th0; th[free] <- th0[free] + sg * sqrt(2 * pred / abs(kappa)) * u
+    gain <- ll(th) - l0
+    if (gain > 1e-6 && gain >= pred / 2) return(TRUE)
+  }
+  FALSE
 }
 
 # central-difference step for each parameter: relative to the parameter, and for
@@ -774,7 +871,12 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
   # uses the equilibrated matrix (independent of parameter units, see .info_inverse);
   # the raw spectrum is kept as a diagnostic.
   dimnames(I_exact) <- dimnames(I_red) <- dn
-  ex <- .info_inverse(I_exact)
+  ex <- .info_inverse(I_exact, tol = .zero_tol)
+  flat <- FALSE
+  if (identical(ex$status, "saddle") && !.saddle_ascent(fit, I_exact, free)) { ex$status <- "singular"; flat <- TRUE }
+  # a residual variance at its boundary 0 (a Heywood case): no interior maximum, whatever the sign of the eigenvalue
+  hw <- if (!identical(ex$status, "ok")) .heywood_items(fit) else character(0)
+  if (length(hw)) { ex$status <- "singular"; fit$heywood <- hw }
   ev <- if (all(is.finite(I_exact))) eigen(I_exact, symmetric = TRUE, only.values = TRUE)$values else NA_real_
   fit$information_eigen <- c(min = min(ev), max = max(ev))
   fit$information_eigen_scaled <- ex$eigen
@@ -784,11 +886,20 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
     fit$converged <- FALSE; fit$vcov <- NULL; fit$scaling <- NULL; fit$npar_free <- NULL; fit$newton_decrement <- NA_real_
     fit$se_note <- if (fit$status == "saddle")
       sprintf("the solution is a saddle point, not a maximum (smallest eigenvalue of the scaled information matrix %.3g)", ex$eigen[["min"]])
+    else if (length(hw))
+      sprintf(paste0("the maximum lies at the boundary of the parameter space: the residual variance of %s is ",
+                     "practically 0 (a Heywood case), so the information matrix is not positive definite (smallest ",
+                     "eigenvalue of the scaled information matrix %.3g)"),
+              paste(sprintf("'%s'", hw), collapse = ", "), ex$eigen[["min"]])
     else sprintf(paste0("the information matrix is singular (smallest eigenvalue of the scaled information matrix %.3g, ",
-                        "largest %.3g): the model is not identified, or not identified by these data"),
-                 ex$eigen[["min"]], ex$eigen[["max"]])
+                        "largest %.3g%s): the model is not identified, or not identified by these data"),
+                 ex$eigen[["min"]], ex$eigen[["max"]],
+                 if (flat) "; the log-likelihood does not rise along the direction of negative curvature" else "")
     warning("Standard errors and tests are not available: ", fit$se_note, ". ",
-            if (fit$status == "saddle") "Try other starting values (starts > 1)." else "Check the anchor items.",
+            if (fit$status == "saddle") "Try other starting values (starts > 1)."
+            else if (length(hw)) paste0("More starting values cannot help; the data may support no residual variance ",
+                                        "for that item, or the model may be misspecified.")
+            else "More starting values cannot help; check the anchor items and the moderation.",
             call. = FALSE)
     return(fit)
   }

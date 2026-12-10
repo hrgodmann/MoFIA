@@ -62,6 +62,9 @@ mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item")
   if (is.null(fit$vcov)) stop("No information matrix available: ", fit$se_note %||% "fit with se = TRUE", ".", call. = FALSE)
   if (!isTRUE(fit$converged))
     stop("The fit has not converged; score tests need the maximum of the restricted model.", call. = FALSE)
+  if (!is.null(fit$separation))
+    warning(sprintf("The fit has separation (%s): estimates that diverge, so the score tests are not valid.",
+                    paste(unique(fit$separation$parameters), collapse = "; ")), call. = FALSE)
   model <- fit$model
   if (is.null(candidates)) candidates <- .all_candidates(model)
   candidates <- unique(candidates)

@@ -70,8 +70,13 @@ print.mofia <- function(x, digits = 3, ...) {
   status <- x$status %||% "ok"
   cat(sprintf("  %s%s\n", if (isTRUE(x$converged)) "Converged" else "NOT converged",
               if (status == "saddle") ": saddle point (information matrix not positive definite)"
+              else if (status == "singular" && length(x$heywood))
+                sprintf(": residual variance of %s practically 0 (Heywood case)", paste(x$heywood, collapse = ", "))
               else if (status == "singular") ": information matrix singular (model not identified by these data)"
               else if (is.finite(x$newton_decrement)) sprintf(" (Newton decrement %.1e)", x$newton_decrement) else ""))
+  if (!is.null(x$separation))
+    cat(sprintf("  Separation (no finite estimate; see $separation): %s\n",
+                paste(unique(x$separation$parameters), collapse = "; ")))
   if (!is.null(x$rescor)) .print_rescor(x$rescor, digits)
   invisible(x)
 }
@@ -181,18 +186,23 @@ print.summary.mofia <- function(x, digits = 3, ...) {
 #'   likelihood-ratio test is reported.
 #' @param information `"default"` (exact), `"reduced"` or `"exact"` information
 #'   for the scaling factors; see [mofia()].
+#' @param check_nested Stop if, for a pair of consecutive models, the parameter
+#'   names of the smaller one are not a subset of those of the larger one? Set
+#'   to `FALSE` only for models that are nested in a way the names cannot show
+#'   (e.g. marker vs variance identification); such pairs are then compared
+#'   with a warning.
 #' @return A data frame of class `anova` with one row per model.
 #' @details All models must be fitted to the same cases and item responses
 #'   with the same link and must have converged; see [mofia_lrt()]. Nesting is
 #'   checked by parameter names: every parameter of the smaller model must also
-#'   be in the larger one. Models that fail this check are still compared, with
-#'   a warning, because some models are nested in a way the names cannot show
-#'   (e.g. marker vs variance identification); the test is only valid for truly
+#'   be in the larger one; otherwise the comparison stops (see
+#'   `check_nested`), as in [mofia_lrt()]. The test is only valid for truly
 #'   nested models. A pair whose larger model has a clearly lower
 #'   log-likelihood gets no test and a warning.
 #'   The scaled test can be negative-definite in small samples (scaling
-#'   factor below 0); the p-value is then `NA` and [mofia_lrt()] with
-#'   `sb2010 = TRUE` gives a strictly positive alternative.
+#'   factor below 0); the p-value is then `NA`, and [mofia_lrt()] with
+#'   `sb2010 = TRUE` gives a strictly positive alternative (see there for
+#'   when it is reliable).
 #' @references
 #' Satorra, A., & Bentler, P. M. (2001). A scaled difference chi-square test
 #' statistic for moment structure analysis. *Psychometrika, 66*, 507--514.
@@ -206,7 +216,8 @@ print.summary.mofia <- function(x, digits = 3, ...) {
 #' anova(scalar, dif)
 #' anova(scalar, dif, scaled = FALSE)
 #' @export
-anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "reduced", "exact")) {
+anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "reduced", "exact"),
+                        check_nested = TRUE) {
   fits <- c(list(object), list(...))
   nm <- vapply(as.list(substitute(list(object, ...)))[-1], function(e) paste(deparse(e), collapse = ""), "")
   if (length(fits) < 2) stop("Give at least two fitted models.")
@@ -220,9 +231,13 @@ anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "
                     row.names = nm, check.names = FALSE)
   for (i in seq_len(n)[-1]) {
     .lrt_check(fits[[i - 1]], fits[[i]], nm[c(i - 1, i)])
-    if (!all(names(fits[[i - 1]]$coefficients) %in% names(fits[[i]]$coefficients)))
+    if (!all(names(fits[[i - 1]]$coefficients) %in% names(fits[[i]]$coefficients))) {
+      if (check_nested)
+        stop(sprintf("'%s' is not nested in '%s' (parameter names); use check_nested = FALSE to override.",
+                     nm[i - 1], nm[i]), call. = FALSE)
       warning(sprintf("'%s' is not nested in '%s' by parameter names; the test is only valid for nested models.",
                       nm[i - 1], nm[i]), call. = FALSE)
+    }
     LR <- -2 * (fits[[i - 1]]$loglik - fits[[i]]$loglik)
     if (LR < -0.01) {
       warning(sprintf("'%s' has a lower log-likelihood than the smaller model '%s' (LR = %.3f): not nested, or a fit did not reach its maximum; no test.",

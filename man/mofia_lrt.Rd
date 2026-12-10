@@ -25,7 +25,14 @@ mofia_lrt(
 \item{sb2010}{Also report the strictly positive Satorra-Bentler (2010)
 version, which evaluates the scaling factor of \code{fit1} at the estimates of
 \code{fit0} (one extra information computation). Requires models nested by
-parameter names (the same identification).}
+parameter names (the same identification). Its correction is derived under
+the restricted model: when that model fits much worse, the information of
+\code{fit1} at \code{fit0}'s estimates (a point far from \code{fit1}'s maximum) can be
+poorly conditioned, its scaling factor then differs strongly from that of
+the 2001 test, and the 2010 statistic can be very conservative. Use it
+mainly when the 2001 scaling \code{cd} is not positive; a warning is given when
+the two scaling factors of \code{fit1} differ by more than a factor of 1.5 (a
+heuristic threshold).}
 
 \item{check_nested}{Stop if the parameter names of \code{fit0} are not a subset of
 those of \code{fit1}? Set to \code{FALSE} only for models that are nested in a way

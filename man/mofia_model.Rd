@@ -117,6 +117,12 @@ same data frame is attached as \verb{$issues} to the warning (class
 patterns (\code{status} \code{"not_identified"}), to the error (class
 \code{"mofia_identification_error"}), so that callers can handle them
 without parsing messages.}
+\item{\code{separation}}{Groups of a binary moderator in which a categorical
+item whose thresholds or loadings depend on that moderator has all its
+responses in its lowest or in its highest category (separation: the
+moderation effect has no finite estimate); a data frame (\code{item},
+\code{moderator}, \code{evidence}, \code{parameters}, \code{source}), \code{NULL} if there are
+none. \code{\link[=mofia]{mofia()}} reports it with a warning.}
 }
 }
 \description{
