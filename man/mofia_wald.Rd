@@ -22,7 +22,10 @@ a regular expression selecting parameters, e.g. \verb{"^beta\\\[DevilPossession,
 
 \item{information}{\code{"default"} (exact), \code{"reduced"} or \code{"exact"}; see \code{\link[=mofia]{mofia()}}.}
 
-\item{regex}{Treat \code{params} as a regular expression?}
+\item{regex}{Treat \code{params} as a regular expression? It matches anywhere in
+the names: \verb{"^lambda1\\\[y1"} also matches items \code{y10}, \code{y11}, ...; end the
+item name with its comma (\verb{"^lambda1\\\[y1,"}) to match it alone. The
+result lists the tested parameters.}
 }
 \value{
 A data frame with the Wald statistic, degrees of freedom, p-value and

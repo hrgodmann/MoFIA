@@ -169,6 +169,10 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
   for (k in 1:2) if (identical(fits[[k]][["rescor"]][["status"]], "boundary_unverified"))
     stop(sprintf(paste0("'%s' has its residual correlation at the bound (psi = 0), but that solution is not verified as ",
                         "a maximum (see ?mofia_rescor); refit it with se = TRUE."), nm[k]), call. = FALSE)
+  # with se = FALSE, convergence is judged on the gradient alone, which a saddle point also satisfies
+  for (k in 1:2) if (is.null(fits[[k]][["status"]]))
+    stop(sprintf(paste0("'%s' was fitted with se = FALSE, so it is not verified as a maximum (the gradient ",
+                        "alone cannot exclude a saddle point); refit it with se = TRUE."), nm[k]), call. = FALSE)
   for (k in 1:2) if (!is.null(fits[[k]]$separation))
     warning(sprintf(paste0("'%s' has separation (%s): estimates that diverge, so the asymptotic distribution of the ",
                            "test is not valid."), nm[k],
@@ -195,7 +199,10 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
 #'   a regular expression selecting parameters, e.g. `"^beta\\[DevilPossession,"`.
 #' @param se Covariance type: `"MLR"` (default), `"ML"` or `"MLF"`.
 #' @param information `"default"` (exact), `"reduced"` or `"exact"`; see [mofia()].
-#' @param regex Treat `params` as a regular expression?
+#' @param regex Treat `params` as a regular expression? It matches anywhere in
+#'   the names: `"^lambda1\\[y1"` also matches items `y10`, `y11`, ...; end the
+#'   item name with its comma (`"^lambda1\\[y1,"`) to match it alone. The
+#'   result lists the tested parameters.
 #' @return A data frame with the Wald statistic, degrees of freedom, p-value and
 #'   the tested parameters. The fit must have converged; otherwise the test is
 #'   refused.
@@ -213,6 +220,9 @@ mofia_wald <- function(fit, params, se = c("MLR", "ML", "MLF"), information = c(
   if (!isTRUE(fit$converged))
     stop("The fit has not converged; a Wald test needs the maximum-likelihood estimates.", call. = FALSE)
   nms <- names(fit$coefficients)
+  if (!regex && anyDuplicated(params))
+    stop("Parameter(s) given more than once: ", paste(unique(params[duplicated(params)]), collapse = ", "),
+         call. = FALSE)
   idx <- if (regex) grep(params, nms) else match(params, nms)
   if (regex && !length(idx)) stop("No parameter matches '", params, "'.")
   if (anyNA(idx)) stop("Unknown parameter(s): ", paste(params[is.na(idx)], collapse = ", "))

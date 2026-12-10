@@ -37,6 +37,38 @@
   of a different kind in `newdata` than in the fitted data (e.g. numbers as
   text) and non-finite moderator values are errors.
 
+## Input checks and smaller fixes
+
+* Factor moderators: levels without cases are dropped (before: an error about a
+  constant moderator), and every factor, ordered ones too, is dummy-coded
+  against its first level whatever `options("contrasts")` says (before:
+  `contr.sum` or ordered factors changed the coding).
+* `markers` named by factor are matched by name (before: by position).
+* `cor_mod` with one factor is an error for any requested moderation (before:
+  `TRUE` was ignored silently).
+* An item used in a moderator term (e.g. `~ I(y1^2)` with item `y1`) is an
+  error (before: accepted, and `mofia_simulate()` returned two `y1` columns).
+* Items with non-consecutive codes (e.g. 0/10) get a warning that shows the
+  recoding instead of listing codes "not observed".
+* Start values are checked (finite, increasing thresholds, a valid factor
+  covariance structure, a finite log-likelihood), with an error naming the
+  problem; random starts that fail are listed in `$starts$dropped` with a
+  message instead of being dropped silently.
+* If the first outer iteration is undone, `$optimizer` no longer reports the
+  discarded run's convergence code, message and iterations.
+* `mofia_score_test(by = "item")` leaves out the parameters of an item that are
+  not identified on their own and tests the others (`not_tested`); before, the
+  whole item was `NA`.
+* `mofia_wald()` refuses duplicated names; `confint()` refuses unknown names or
+  positions (before: an `NA` row).
+* Likelihood-ratio tests and `anova()` refuse fits with `se = FALSE` also
+  unscaled: their maximum is not verified.
+* `mofia_drop()` finds parameters in the parameter table (before: names with
+  commas or brackets, e.g. an item `yes,no` or a term `I(x/x[1])`, failed).
+* `plot(type = "items")` shows an item that loads on several factors in one
+  panel per factor (the others held at 0), or the factor given by the new
+  argument `factor`; before, only the first factor was varied.
+
 ## Factor scores
 
 * `mofia_scores()` and `predict(type = "scores")` gain `method = c("EAP", "WLE")`.

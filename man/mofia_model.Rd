@@ -34,8 +34,10 @@ is a named list.}
 
 \item{moderators}{The moderators: a character vector of numeric columns, or
 a one-sided formula such as \code{~ age + gender + age:gender + I(age^2)}. With a
-formula, factor and character variables are dummy-coded (treatment
-contrasts) and interactions and transformations are allowed; the resulting
+formula, factor and character variables are dummy-coded against their first
+level (treatment contrasts, also for ordered factors and whatever
+\code{options("contrasts")} says; levels without cases are dropped), and
+interactions and transformations are allowed; the resulting
 model-matrix columns are the moderators (a comma in a column name, as in
 \verb{poly(age, 2)1}, becomes a semicolon). Data-dependent transformations such
 as \code{scale()} or \code{poly()} keep the values learned from the fitted data when
@@ -57,8 +59,8 @@ thresholds/intercepts; see \emph{Specifying moderation}. Default: none.}
 \item{mean_mod, var_mod}{Moderation of factor means and variances. Default:
 all moderators.}
 
-\item{cor_mod}{Moderation of the factor correlations (two or more factors).
-Default: none.}
+\item{cor_mod}{Moderation of the factor correlations (two or more factors;
+with one factor any moderation requested here is an error). Default: none.}
 
 \item{cov_param}{\code{"fisherz"} (moderated correlation on the Fisher-z scale,
 recommended) or \code{"linear"} (linearly moderated covariance).}
@@ -68,8 +70,9 @@ all loadings free. \code{"marker"}: one loading per factor fixed to 1 and the
 baseline log variance \code{delta0} estimated.}
 
 \item{markers}{With \code{identification = "marker"}: one item per factor whose
-loading is fixed to 1 (it must not be moderated). Default: the first item
-with an unmoderated loading.}
+loading is fixed to 1 (it must not be moderated), named by factor (e.g.
+\code{c(f1 = "y1", f2 = "y4")}) or, unnamed, in the order of the factors.
+Default: the first item with an unmoderated loading.}
 
 \item{continuous}{Names of items treated as continuous (normal). All other
 items are categorical (binary or ordinal; any integer coding).}

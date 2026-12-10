@@ -39,7 +39,9 @@
 #'   [stats::p.adjust()].
 #' @return A data frame sorted by the statistic, with columns `test`,
 #'   `parameters`, `df`, `statistic`, `p`, `p_adj`, `statistic_ML` and (for
-#'   single parameters) `epc`.
+#'   single parameters) `epc`, or (for item groups) `not_tested`: the
+#'   parameters of the group that are not identified on their own and were
+#'   left out of its test (`df` counts the tested ones).
 #' @references
 #' Boos, D. D. (1992). On generalized score tests. *The American Statistician,
 #' 46*(4), 327--333.
@@ -51,7 +53,9 @@
 #' mofia_score_test(scalar, by = "item")
 #' @details The fit must have converged (see [mofia()]); otherwise the test is
 #'   refused. Each test (parameter or item group) is checked for identification
-#'   given the fitted model and reported as `NA` if it is not identified, or if
+#'   given the fitted model. Parameters of an item group that are not identified
+#'   on their own are left out of the group's test; a test is reported as `NA`
+#'   if it is (still) not identified, or if
 #'   the log-likelihood is not finite within a finite-difference step of the
 #'   estimates in the direction of one of its parameters.
 #' @export
@@ -98,7 +102,7 @@ mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item")
   B <- crossprod(S)
 
   groups <- if (by == "parameter") as.list(candidates) else split(candidates, .candidate_group(candidates))
-  res <- lapply(groups, function(a) {
+  one <- function(a) {
     K <- Aa0[a, , drop = FALSE] %*% A00inv                    # q x p0
     M <- Aaa[a, a, drop = FALSE] - K %*% t(Aa0[a, , drop = FALSE])
     Ut <- U[a] - drop(K %*% U[p0])
@@ -109,28 +113,38 @@ mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item")
     # i.e. M scaled by sqrt(diag(Aaa)), not by its own diagonal (which would hide a
     # candidate whose information is all explained by the fitted parameters). The
     # ratio does not depend on the units of the candidates or of the fitted parameters.
-    na <- c(df = length(a), MLR = NA_real_, ML = NA_real_, epc = NA_real_)
+    na <- list(df = length(a), MLR = NA_real_, ML = NA_real_, epc = NA_real_, not_tested = "")
     sa <- diag(Aaa[a, a, drop = FALSE])
     if (!all(is.finite(M)) || !all(is.finite(sa) & sa > 0)) return(na)
     sa <- sqrt(sa); ss <- outer(sa, sa)
     Ms <- M / ss; Ms <- (Ms + t(Ms)) / 2
-    if (min(eigen(Ms, symmetric = TRUE, only.values = TRUE)$values) <= 1e-8)
-      return(na)                                               # not identified given the model
+    if (min(eigen(Ms, symmetric = TRUE, only.values = TRUE)$values) <= 1e-8) {
+      # not identified given the model. Candidates of a group that are not identified on their own (no information
+      # left after conditioning on the fitted parameters, the criterion of a single-parameter test) are dropped and
+      # the others tested; a group that is only jointly not identified is not tested
+      own <- diag(Ms) <= 1e-8
+      if (length(a) > 1 && any(own) && !all(own)) {
+        r <- one(a[!own]); r$not_tested <- paste(a[own], collapse = ", "); return(r)
+      }
+      return(na)
+    }
     Us <- Ut / sa; Vs <- V / ss
     T_ml <- tryCatch(drop(t(Us) %*% solve(Ms, Us)), error = function(e) NA_real_)
     T_r <- tryCatch(drop(t(Us) %*% solve(Vs, Us)), error = function(e) NA_real_)
     epc <- if (length(a) == 1) tryCatch(drop(solve(Ms, Us)) / sa, error = function(e) NA_real_) else NA_real_
-    c(df = length(a), MLR = unname(T_r), ML = unname(T_ml), epc = unname(epc))
-  })
+    list(df = length(a), MLR = unname(T_r), ML = unname(T_ml), epc = unname(epc), not_tested = "")
+  }
+  res <- lapply(groups, one)
   lab <- if (by == "parameter") candidates else names(groups)
   out <- data.frame(test = lab, parameters = vapply(groups, paste, "", collapse = ", "),
                     df = vapply(res, `[[`, 1, "df"), statistic = vapply(res, `[[`, 1, se),
                     statistic_ML = vapply(res, `[[`, 1, "ML"), epc = vapply(res, `[[`, 1, "epc"),
-                    stringsAsFactors = FALSE)
+                    not_tested = vapply(res, `[[`, "", "not_tested"), stringsAsFactors = FALSE)
   out$p <- stats::pchisq(out$statistic, out$df, lower.tail = FALSE)
   out$p_adj <- stats::p.adjust(out$p, method = adjust)
-  out <- out[order(-out$statistic), c("test", "parameters", "df", "statistic", "p", "p_adj", "statistic_ML", "epc")]
-  if (by == "item") out$epc <- NULL
+  out <- out[order(-out$statistic), c("test", "parameters", "df", "statistic", "p", "p_adj", "statistic_ML", "epc",
+                                      "not_tested")]
+  if (by == "item") out$epc <- NULL else out$not_tested <- NULL
   rownames(out) <- NULL
   attr(out, "se") <- se
   out

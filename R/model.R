@@ -132,8 +132,10 @@
 #'   is a named list.
 #' @param moderators The moderators: a character vector of numeric columns, or
 #'   a one-sided formula such as `~ age + gender + age:gender + I(age^2)`. With a
-#'   formula, factor and character variables are dummy-coded (treatment
-#'   contrasts) and interactions and transformations are allowed; the resulting
+#'   formula, factor and character variables are dummy-coded against their first
+#'   level (treatment contrasts, also for ordered factors and whatever
+#'   `options("contrasts")` says; levels without cases are dropped), and
+#'   interactions and transformations are allowed; the resulting
 #'   model-matrix columns are the moderators (a comma in a column name, as in
 #'   `poly(age, 2)1`, becomes a semicolon). Data-dependent transformations such
 #'   as `scale()` or `poly()` keep the values learned from the fitted data when
@@ -150,16 +152,17 @@
 #'   thresholds/intercepts; see *Specifying moderation*. Default: none.
 #' @param mean_mod,var_mod Moderation of factor means and variances. Default:
 #'   all moderators.
-#' @param cor_mod Moderation of the factor correlations (two or more factors).
-#'   Default: none.
+#' @param cor_mod Moderation of the factor correlations (two or more factors;
+#'   with one factor any moderation requested here is an error). Default: none.
 #' @param cov_param `"fisherz"` (moderated correlation on the Fisher-z scale,
 #'   recommended) or `"linear"` (linearly moderated covariance).
 #' @param identification `"variance"`: baseline factor variances fixed to 1 and
 #'   all loadings free. `"marker"`: one loading per factor fixed to 1 and the
 #'   baseline log variance `delta0` estimated.
 #' @param markers With `identification = "marker"`: one item per factor whose
-#'   loading is fixed to 1 (it must not be moderated). Default: the first item
-#'   with an unmoderated loading.
+#'   loading is fixed to 1 (it must not be moderated), named by factor (e.g.
+#'   `c(f1 = "y1", f2 = "y4")`) or, unnamed, in the order of the factors.
+#'   Default: the first item with an unmoderated loading.
 #' @param continuous Names of items treated as continuous (normal). All other
 #'   items are categorical (binary or ordinal; any integer coding).
 #' @param resvar_mod Moderation of the residual variances of continuous items.
@@ -311,7 +314,10 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
                        !is.na(as.matrix(data[, items, drop = FALSE])))
   }
 
-  if (any(moderators %in% items)) stop("Items cannot also be moderators: ", paste(intersect(moderators, items), collapse = ", "))
+  # the variables the moderator specification uses (a formula term such as I(y1^2) uses y1), not only its column names
+  if (any(c(moderators, mvars) %in% items))
+    stop("Items cannot also be moderators (or be used in a moderator term): ",
+         paste(intersect(c(moderators, mvars), items), collapse = ", "))
 
   # ---- moderation patterns ----
   lm <- array(FALSE, c(P, D, Q), dimnames = list(items, factors, moderators))
@@ -330,6 +336,16 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
   # identification
   mk_idx <- NULL
   if (identification == "marker") {
+    # markers named by factor are matched by name; unnamed ones are taken in the order of the factors
+    if (!is.null(markers) && !is.null(names(markers)) && any(nzchar(names(markers)))) {
+      nm <- names(markers)
+      if (!all(nzchar(nm)) || anyDuplicated(nm)) stop("Name every marker once by its factor, or name none.")
+      bad <- setdiff(nm, factors)
+      if (length(bad)) stop("Unknown factor(s) in 'markers': ", paste(bad, collapse = ", "))
+      miss <- setdiff(factors, nm)
+      if (length(miss)) stop("No marker given for factor(s): ", paste(miss, collapse = ", "))
+      markers <- markers[factors]
+    }
     mk_idx <- integer(D)
     for (d in seq_len(D)) {
       if (!is.null(markers)) {
@@ -357,7 +373,8 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
     } else if (is.null(dim(cor_mod))) {
       cmat[] <- matrix(.per_moderator(cor_mod, moderators, "cor_mod"), npair, Q, byrow = TRUE)
     } else cmat[] <- .named_logical(cor_mod, dimnames(cmat), c("factor pairs", "moderators"), "cor_mod")
-  } else if (!npair && is.character(cor_mod) && length(cor_mod))
+  } else if (!npair && !is.null(cor_mod) && length(cor_mod) && !identical(cor_mod, FALSE) &&
+             !(is.logical(cor_mod) && !any(cor_mod, na.rm = TRUE)))
     stop("'cor_mod' needs at least two factors.")
   cor_mod <- cmat
   if (D >= 3 && any(cor_mod) && !isTRUE(experimental_cor))
@@ -400,16 +417,17 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
     Y[, j] <- match(Y[, j], lv) - 1L; K[j] <- length(lv)
     if (K[j] < 2) stop("Item ", items[j], " has fewer than 2 observed categories.")
     if (length(lv) > 1 && any(diff(lv) > 1))
-      gaps <- c(gaps, sprintf("%s (not observed: %s)", items[j],
-                              paste(setdiff(seq(min(lv), max(lv)), lv), collapse = ", ")))
+      gaps <- c(gaps, sprintf("%s (%s -> %s)", items[j], paste(lv, collapse = ", "),
+                              paste(seq_along(lv) - 1, collapse = ", ")))
     cnt <- tabulate(Y[!is.na(Y[, j]), j] + 1L, K[j])
     if (sparse > 0 && any(cnt < sparse))
       sparse_items <- c(sparse_items, sprintf("%s (%s)", items[j],
                         paste(sprintf("%s: %d", lv[cnt < sparse], cnt[cnt < sparse]), collapse = ", ")))
   }
   if (length(gaps))
-    warning("Categories never chosen were dropped and the remaining ones recoded consecutively: ",
-            paste(gaps, collapse = "; "), call. = FALSE)
+    warning("Item codes that are not consecutive integers were recoded, in their order, to consecutive categories ",
+            "(codes in between that no case chose are not categories of the model): ", paste(gaps, collapse = "; "),
+            call. = FALSE)
   if (length(sparse_items))
     warning("Categories with fewer than ", sparse, " responses: ", paste(sparse_items, collapse = "; "),
             ". Estimates of their thresholds can be unstable; see mofia_collapse().", call. = FALSE)
@@ -964,7 +982,7 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
       ux <- sort(unique(as.numeric(x)))
       if (length(ux) <= 2) list(type = "binary", values = ux)
       else list(type = "continuous", mean = mean(x), sd = stats::sd(x), range = range(x))
-    } else list(type = "factor", levels = levels(factor(x)))
+    } else list(type = "factor", levels = levels(droplevels(factor(x))))
   })
   names(info) <- vars
   std <- if (isTRUE(standardize)) vars[vapply(info, function(i) i$type == "continuous", TRUE)]
@@ -988,10 +1006,15 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
   if (attr(tt, "intercept") == 0) stop("The moderator formula must keep the intercept (do not use '- 1' or '+ 0').")
   if (!length(attr(tt, "term.labels"))) stop("The moderator formula has no terms.")
   mf <- stats::model.frame(tt, data, na.action = stats::na.pass)
+  # factor moderators: levels without cases are dropped (they would give constant dummy columns), and every factor,
+  # ordered ones too, is coded by dummies against its first level, whatever options(contrasts) says
+  fac <- names(mf)[vapply(mf, function(v) is.factor(v) || is.character(v), TRUE)]
+  for (v in fac) mf[[v]] <- droplevels(as.factor(mf[[v]]))
   # the model frame's terms carry 'predvars': data-dependent transformations such as
   # scale() or poly() are re-applied to new data with the training values
   tt <- .fix_predvars(stats::terms(mf), mf)
-  mm <- stats::model.matrix(tt, mf)
+  mm <- stats::model.matrix(tt, mf, contrasts.arg = if (length(fac))
+    stats::setNames(rep(list("contr.treatment"), length(fac)), fac))
   xlev <- stats::.getXlevels(tt, mf); contr <- attr(mm, "contrasts")
   mm <- mm[, colnames(mm) != "(Intercept)", drop = FALSE]
   # commas separate the indices in parameter names; terms such as poly(x, 2) get ';'
@@ -1095,15 +1118,17 @@ mofia_drop <- function(model, drop) {
   if (inherits(model, "mofia")) model <- model$model
   lm <- model$loading_mod; tm <- model$threshold_mod; mm <- model$mean_mod
   vm <- model$var_mod; cm <- model$cor_mod; rm_ <- model$resvar_mod
+  # the parameter table holds the indices; names are not parsed (items and formula terms may contain ',' or '[')
+  pt <- model$par
   for (n in drop) {
-    if (!n %in% model$par$name) stop("Not a parameter of this model: ", n)
-    b <- sub("\\[.*", "", n); a <- strsplit(sub(".*\\[(.*)\\]", "\\1", n), ",")[[1]]
-    if (b == "lambda1") lm[a[1], a[2], a[3]] <- FALSE
-    else if (b == "beta") tm[a[1], a[2]] <- FALSE
-    else if (b == "gamma") mm[a[1], a[2]] <- FALSE
-    else if (b == "delta") vm[a[1], a[2]] <- FALSE
-    else if (b %in% c("zcor1", "cov1")) { pr <- model$par$pair[model$par$name == n]; cm[pr, a[3]] <- FALSE }
-    else if (b == "omega") rm_[a[1], a[2]] <- FALSE
+    k <- match(n, pt$name); if (is.na(k)) stop("Not a parameter of this model: ", n)
+    b <- pt$block[k]; j <- pt$item[k]; d <- pt$factor[k]; q <- pt$mod[k]
+    if (b == "lambda1") lm[j, d, q] <- FALSE
+    else if (b == "beta") tm[j, q] <- FALSE
+    else if (b == "gamma") mm[d, q] <- FALSE
+    else if (b == "delta") vm[d, q] <- FALSE
+    else if (b == "r1") cm[pt$pair[k], q] <- FALSE
+    else if (b == "omega") rm_[j, q] <- FALSE
     else stop("Only moderation effects can be dropped (lambda1, beta, gamma, delta, zcor1/cov1, omega): ", n)
   }
   .rebuild(model, loading_mod = lm, threshold_mod = tm, mean_mod = mm, var_mod = vm, cor_mod = cm, resvar_mod = rm_)

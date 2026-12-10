@@ -374,7 +374,14 @@ confint.mofia <- function(object, parm, level = 0.95, se = c("MLR", "ML", "MLF")
   est <- object$coefficients
   s <- .se_from_vcov(vcov(object, se, information))
   s[object$model$par$block == "psi"] <- NA_real_     # no Wald interval for the residual-factor variance
-  if (!missing(parm)) { est <- est[parm]; s <- s[parm] }
+  if (!missing(parm)) {
+    if (is.character(parm)) {
+      bad <- setdiff(parm, names(est))
+      if (length(bad)) stop("Unknown parameter(s): ", paste(bad, collapse = ", "), call. = FALSE)
+    } else if (!is.numeric(parm) || any(!is.finite(parm) | parm < 1 | parm > length(est) | parm != round(parm)))
+      stop("'parm' must be parameter names or positions (1 to ", length(est), ").", call. = FALSE)
+    est <- est[parm]; s <- s[parm]
+  }
   a <- (1 - level) / 2; z <- stats::qnorm(1 - a)
   out <- cbind(est - z * s, est + z * s)
   colnames(out) <- paste(format(100 * c(a, 1 - a), trim = TRUE, scientific = FALSE, digits = 3), "%")

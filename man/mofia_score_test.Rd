@@ -35,7 +35,9 @@ threshold moderation of one item).}
 \value{
 A data frame sorted by the statistic, with columns \code{test},
 \code{parameters}, \code{df}, \code{statistic}, \code{p}, \code{p_adj}, \code{statistic_ML} and (for
-single parameters) \code{epc}.
+single parameters) \code{epc}, or (for item groups) \code{not_tested}: the
+parameters of the group that are not identified on their own and were
+left out of its test (\code{df} counts the tested ones).
 }
 \description{
 Tests whether moderation effects that are absent from a fitted model should
@@ -48,7 +50,9 @@ moderation, like modification indices in SEM.
 \details{
 The fit must have converged (see \code{\link[=mofia]{mofia()}}); otherwise the test is
 refused. Each test (parameter or item group) is checked for identification
-given the fitted model and reported as \code{NA} if it is not identified, or if
+given the fitted model. Parameters of an item group that are not identified
+on their own are left out of the group's test; a test is reported as \code{NA}
+if it is (still) not identified, or if
 the log-likelihood is not finite within a finite-difference step of the
 estimates in the direction of one of its parameters.
 }

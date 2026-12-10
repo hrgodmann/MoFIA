@@ -262,17 +262,26 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
     if (any(k) && !(is.finite(st[k]) && st[k] >= 0))
       stop("The start value of psi[.rc1] (the variance of the residual factor) must be finite and non-negative.",
            call. = FALSE)
+    .check_start(st, model, link, nodes)
   }
   ctrl <- utils::modifyList(list(eval.max = 3000, iter.max = 2000, rel.tol = 1e-10), control)
   t0 <- proc.time()[[3]]
   runs <- vector("list", starts)
   tol <- .mono_tol(cont_only, accuracy)
   runs[[1]] <- .mofia_optimize(model, link, nodes, st, ctrl, verbose, tol)
+  failed <- rep(NA_character_, starts)                # why a random start was dropped
   for (r in seq_len(starts)[-1]) {
     if (verbose) message(sprintf("random start %d", r))
-    runs[[r]] <- tryCatch(.mofia_optimize(model, link, nodes, .perturb_start(st, model), ctrl, verbose, tol),
-                          error = function(e) NULL)
+    runs[[r]] <- tryCatch({
+      sr <- .perturb_start(st, model)
+      why <- tryCatch({ .check_start(sr, model, link, nodes); NULL }, error = function(e) conditionMessage(e))
+      if (!is.null(why)) stop(why)
+      .mofia_optimize(model, link, nodes, sr, ctrl, verbose, tol)
+    }, error = function(e) { failed[r] <<- conditionMessage(e); NULL })
   }
+  if (any(!is.na(failed)))
+    message(sprintf("%d of %d random starts were dropped (see $starts): %s", sum(!is.na(failed)), starts - 1,
+                    paste(unique(failed[!is.na(failed)]), collapse = "; ")))
   lls <- vapply(runs, function(r) if (is.null(r)) NA_real_ else r$loglik, 1)
   best <- which.max(lls); run <- runs[[best]]
   if (starts > 1 && lls[best] - lls[1] > 1e-3)
@@ -310,8 +319,11 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
           llf <- as.numeric(.mofia_ll(theta, model, link, nodes_f, adapt = adapt_f))
           quad <- rbind(quad[quad$nq != nq, ], data.frame(nq = c(nq, nqf), logLik = c(ll0, llf)))
           if (!(is.finite(llf) && is.finite(ll0) && abs(llf - ll0) <= accuracy))
-            warning(sprintf(paste0("The quadrature check reached its limit (%d nodes per factor; the log-likelihood changes by ",
-                                   "%.3g with %d nodes); the log-likelihood may still be inaccurate."), nq, llf - ll0, nqf), call. = FALSE)
+            warning(sprintf(paste0("The quadrature check reached its limit (%d nodes per factor; %s); the ",
+                                   "log-likelihood may still be inaccurate."), nq,
+                            if (is.finite(llf) && is.finite(ll0))
+                              sprintf("the log-likelihood changes by %.3g with %d nodes", llf - ll0, nqf)
+                            else sprintf("the log-likelihood is not finite with %d nodes", nqf)), call. = FALSE)
           check_bound(nodes_f, adapt_f, llf)
         }
         break
@@ -362,7 +374,7 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
               if (n_exact > 0) list(exact_outer = n_exact), if (!is.null(trials)) list(psi_trials = trials),
               if (!is.null(incomplete)) list(incomplete = incomplete)),
               link = link, nq = nq, quadrature = quad, adapt = adapt, time = unname(proc.time()[[3]] - t0), threads = thr,
-              starts = if (starts > 1) data.frame(start = seq_len(starts), logLik = lls) else NULL,
+              starts = if (starts > 1) data.frame(start = seq_len(starts), logLik = lls, dropped = failed) else NULL,
               model = model, call = call)
   class(fit) <- "mofia"
   if (se) fit <- .mofia_se(fit)
@@ -489,6 +501,9 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
   if (rc && raw[kp] < .psi_tiny) raw[kp] <- 0
   ad_next <- .mofia_adapt(.to_nat(raw, model), model, link, nodes, NULL)
   ll_start <- as.numeric(.mofia_ll(.to_nat(raw, model), model, link, nodes, adapt = ad_next))
+  # what an undone first outer iteration leaves: the start, and no nlminb run (not the discarded run's diagnostics)
+  opt_ok <- list(par = raw, objective = -ll_start, convergence = NA_integer_, iterations = 0L,
+                 message = "no optimizer run was kept: the first outer iteration was undone")
   if (rc && raw[kp] > 0) visited <- raw[kp]
   for (outer in seq_len(20)) {
     adapt <- ad_next
@@ -720,6 +735,28 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
     out$status <- "ok"; out$s <- s; out$Cinv <- Ci; out$inverse <- V
   } else if (min(ev) < -thr) out$status <- "saddle"
   out
+}
+
+# A start (natural scale) must be finite, with strictly increasing thresholds, a valid factor covariance structure
+# and a finite log-likelihood; stops with the reason (the optimizer would otherwise fail later and obscurely).
+.check_start <- function(theta, model, link, nodes) {
+  bad <- names(theta)[!is.finite(theta)]
+  if (length(bad)) stop("Start values must be finite numbers; not finite: ", paste(bad, collapse = ", "), call. = FALSE)
+  pr <- .unpack(theta, model)
+  uo <- model$items[vapply(seq_len(model$P), function(j) is.unsorted(pr$tau[[j]], strictly = TRUE), TRUE)]
+  if (length(uo))
+    stop("The start thresholds of each item must be strictly increasing; they are not for: ",
+         paste(uo, collapse = ", "), call. = FALSE)
+  if (!.structural(pr, model)$ok)
+    stop("The start values give no valid factor covariance matrix (a correlation of 1 or more in absolute value, or ",
+         "not positive definite for some cases).", call. = FALSE)
+  # the adapted likelihood, as the optimizer evaluates it (a non-adaptive rule can underflow where it is finite)
+  a <- tryCatch(.mofia_adapt(theta, model, link, nodes, NULL), error = function(e) NULL)
+  ll <- if (is.null(a)) NA_real_
+        else tryCatch(as.numeric(.mofia_ll(theta, model, link, nodes, adapt = a)), error = function(e) NA_real_)
+  if (!isTRUE(is.finite(ll)))
+    .estimation_error("Estimation failed: the log-likelihood is not finite at the start values.")
+  invisible(TRUE)
 }
 
 # Continuous items whose residual variance is practically 0 for every case (below 1e-6 of the item's observed

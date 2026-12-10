@@ -20,7 +20,7 @@ test_that("sparse and unused categories are reported", {
   data(parabelief)
   d <- parabelief; d$GnomesElves[d$GnomesElves == 3] <- 2
   expect_warning(expect_warning(mofia_model(d, items = c("GnomesElves", "Aliens"), sparse = 10),
-                                "never chosen"), "fewer than 10")
+                                "not consecutive integers were recoded"), "fewer than 10")
 })
 
 test_that("mofia_collapse merges sparse categories", {

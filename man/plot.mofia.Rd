@@ -13,6 +13,7 @@
   at = list(),
   level = 0.95,
   se = c("MLR", "ML", "MLF"),
+  factor = NULL,
   ...
 )
 }
@@ -37,6 +38,11 @@ moderator, all values otherwise.}
 \item{level}{Confidence level of the bands.}
 
 \item{se}{Standard-error type for the bands; see \code{\link[=vcov.mofia]{vcov.mofia()}}.}
+
+\item{factor}{For \code{type = "items"}: the factor to vary. Default: for an item
+that loads on several factors, one panel per factor, each varying that
+factor with the others held at 0 (so that the moderation of every loading
+is shown); with \code{factor}, only that factor's panel.}
 
 \item{...}{Further graphical parameters passed to \code{\link[graphics:plot.default]{graphics::plot()}}.}
 }
