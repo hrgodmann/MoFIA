@@ -1,15 +1,78 @@
 # MoFIA: Moderated Factor and Item Analysis
 
 MoFIA is an open-source R package for **moderated nonlinear factor analysis
-(MNLFA)**. In these factor models, item parameters (loadings, thresholds or
-intercepts, residual variances) and factor parameters (means, variances,
-correlations) can depend on any number of moderators, continuous or
-categorical. Typical uses are testing measurement invariance and differential
-item functioning (DIF) across age, gender or other characteristics without
-forming groups, and comparing latent means and variances across moderators on
-a common scale.
+(MNLFA)**: factor models in which item and factor parameters can depend on
+moderators such as age or gender.
 
-## Features
+* **Test measurement invariance and differential item functioning (DIF)
+  without forming groups.** Any number of moderators, continuous or
+  categorical, can shift loadings, thresholds/intercepts and (for continuous
+  items) residual variances, so you see which items work differently for
+  whom.
+* **Compare latent means and variances on a common scale** across the same
+  moderators.
+* **Binary, ordinal, continuous and mixed items**, with one or more factors.
+* **Screen items for DIF from one fit**: score tests flag candidate items
+  without refitting the model; scaled likelihood-ratio and Wald tests follow
+  up.
+* **Open source, compared with Mplus** on 12 models
+  ([details](https://github.com/hrgodmann/MoFIA/tree/main/inst/examples/comparisons)).
+
+## Installation
+
+```r
+# install.packages("remotes")
+remotes::install_github("hrgodmann/MoFIA")
+```
+
+A C++ compiler is needed (Rtools on Windows, the Xcode command line tools on
+macOS). See [Installation details](#installation-details) for reproducible
+installs and multithreading.
+
+## Example
+
+Do six items on belief in unearthly beings work the same across age and
+gender?
+
+```r
+library(MoFIA)
+data(parabelief)
+
+model <- "UB =~ SpiritsGhosts + GnomesElves + Aliens + DevilPossession +
+                Sorcery + HauntedPlaces"
+others <- c("GnomesElves", "Aliens", "DevilPossession", "Sorcery",
+            "HauntedPlaces")                     # SpiritsGhosts as anchor item
+
+scalar <- mofia(mofia_model(parabelief, loadings = model, moderators = ~ Age + Male))
+metric <- mofia(mofia_model(parabelief, loadings = model, moderators = ~ Age + Male,
+                            threshold_mod = others))
+
+anova(scalar, metric)                            # threshold DIF?
+mofia_score_test(scalar, by = "item")            # which items? (one fit)
+mofia_wald(metric, "^beta\\[DevilPossession,", regex = TRUE)
+summary(metric)
+plot(metric, "items", moderator = "Male", items = "DevilPossession")
+```
+
+The model is written in lavaan-style syntax, which also handles several
+factors, and the moderators as a formula, which allows interactions
+(`~ Age * Male`), factors and transformations. For one factor there is a
+shorter form, which fits the same scalar model:
+
+```r
+ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession",
+        "Sorcery", "HauntedPlaces")
+scalar <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male")))
+```
+
+The factor is then called `eta` instead of `UB`, so specify all models you
+compare in the same way.
+
+See `vignette("MoFIA")` for a walk-through of this example. `install_github()`
+skips the vignette by default; to get it, install with
+`remotes::install_github("hrgodmann/MoFIA", build_vignettes = TRUE)`.
+
+## Features in detail
 
 * Binary, ordinal (logit or probit link), continuous and mixed items.
 * Moderation of loadings, thresholds/intercepts, residual variances, factor
@@ -41,42 +104,17 @@ a common scale.
   warnings for sparse categories and a helper to collapse them.
 * Simulation of data from any model.
 
-## Installation
+## Installation details
+
+For reproducible results, install a fixed version:
 
 ```r
-# install.packages("remotes")
-remotes::install_github("hrgodmann/MoFIA")
+remotes::install_github("hrgodmann/MoFIA", ref = "<commit or tag>")
 ```
 
-For reproducible results, install a fixed version (`ref = "<commit or tag>"`).
-
-A C++ compiler is needed (Rtools on Windows, the Xcode command line tools on
-macOS). Multithreading needs a compiler with OpenMP support; the default Apple
-clang on macOS has none, and the package then computes serially (`mofia()` says
-so when several threads are requested).
-
-## Example
-
-```r
-library(MoFIA)
-data(parabelief)
-
-ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession",
-        "Sorcery", "HauntedPlaces")
-others <- setdiff(ub, "SpiritsGhosts")          # SpiritsGhosts as anchor item
-
-scalar <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male")))
-metric <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"),
-                            threshold_mod = others))
-
-anova(scalar, metric)                            # threshold DIF?
-mofia_score_test(scalar, by = "item")            # which items? (one fit)
-mofia_wald(metric, "^beta\\[DevilPossession,", regex = TRUE)
-summary(metric)
-plot(metric, "items", moderator = "Male", items = "DevilPossession")
-```
-
-See `vignette("MoFIA")` for a walk-through.
+Multithreading needs a compiler with OpenMP support; the default Apple clang on
+macOS has none, and the package then computes serially (`mofia()` says so when
+several threads are requested).
 
 ## Comparison with Mplus
 
