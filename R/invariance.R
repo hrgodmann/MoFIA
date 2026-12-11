@@ -47,10 +47,13 @@
 #' data(parabelief)
 #' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession",
 #'         "Sorcery", "HauntedPlaces")
+#' \donttest{
+#' # fits three models
 #' inv <- mofia_invariance(parabelief, anchors = "SpiritsGhosts", items = ub,
 #'                         moderators = c("Age", "Male"))
 #' inv
 #' summary(inv$metric)
+#' }
 #' @export
 mofia_invariance <- function(data, anchors, ..., fit_args = list(), scaled = TRUE,
                              information = c("default", "reduced", "exact")) {

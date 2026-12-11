@@ -28,7 +28,10 @@ mofia_model(
 )
 }
 \arguments{
-\item{data}{A data frame containing the items and moderators.}
+\item{data}{A data frame containing the items and moderators. Categorical
+items are integer-coded or ordered factors (taken by the order of their
+levels); continuous items are numeric, with at least two distinct observed
+values. Infinite item values are an error (recode them as \code{NA}).}
 
 \item{items}{Character vector of item names. Can be omitted when \code{loadings}
 is a named list.}
@@ -210,7 +213,11 @@ thresholds). Patterns identified only through the moderated loadings (a
 mean shift that is absorbed unless those loading effects are not zero), or
 only through the functional form of the moderation (for example,
 exponential variance against linear loadings for a continuous moderator)
-give a warning. These checks look at each factor separately and are
+give a warning. Such a model can be fitted without any sign of trouble
+(converged, positive definite information), but tests of the parameters
+concerned can reject a true null hypothesis far too often, Wald tests more
+than likelihood-ratio tests (the vignette reports a simulation). Keep an
+anchor item. These checks look at each factor separately and are
 sufficient conditions, not a proof of identification: \code{\link[=mofia]{mofia()}}
 additionally checks that the information matrix at the solution is positive
 definite. Which items are invariant is an

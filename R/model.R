@@ -70,7 +70,11 @@
 #' mean shift that is absorbed unless those loading effects are not zero), or
 #' only through the functional form of the moderation (for example,
 #' exponential variance against linear loadings for a continuous moderator)
-#' give a warning. These checks look at each factor separately and are
+#' give a warning. Such a model can be fitted without any sign of trouble
+#' (converged, positive definite information), but tests of the parameters
+#' concerned can reject a true null hypothesis far too often, Wald tests more
+#' than likelihood-ratio tests (the vignette reports a simulation). Keep an
+#' anchor item. These checks look at each factor separately and are
 #' sufficient conditions, not a proof of identification: [mofia()]
 #' additionally checks that the information matrix at the solution is positive
 #' definite. Which items are invariant is an
@@ -127,7 +131,10 @@
 #' from observed-minus-implied residual correlations, which are descriptive and
 #' not the same quantity) makes later inference conditional on that choice.
 #'
-#' @param data A data frame containing the items and moderators.
+#' @param data A data frame containing the items and moderators. Categorical
+#'   items are integer-coded or ordered factors (taken by the order of their
+#'   levels); continuous items are numeric, with at least two distinct observed
+#'   values. Infinite item values are an error (recode them as `NA`).
 #' @param items Character vector of item names. Can be omitted when `loadings`
 #'   is a named list.
 #' @param moderators The moderators: a character vector of numeric columns, or
@@ -418,12 +425,30 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
   cont <- stats::setNames(items %in% (if (is.null(continuous)) character(0) else continuous), items)
   rm_ <- .item_mod(resvar_mod, items, moderators, "resvar_mod")
   if (any(rm_[!cont, ])) stop("Residual-variance moderation is only defined for continuous items.")
+  # ordered factors are categorical items, by the codes of their levels in order (levels no case chose are, as for
+  # numeric codes, not categories of the model); other columns must be numeric or logical
+  ord <- items[vapply(items, function(it) is.ordered(data[[it]]), TRUE)]
+  if (length(bad <- intersect(ord, items[cont])))
+    stop("Continuous items cannot be ordered factors: ", paste(bad, collapse = ", "), ".", call. = FALSE)
+  for (it in ord) data[[it]] <- as.integer(data[[it]])
+  bad <- items[!vapply(items, function(it) is.numeric(data[[it]]) || is.logical(data[[it]]), TRUE)]
+  if (length(bad))
+    stop("Items must be numeric (integer-coded categories, or continuous) or ordered factors; not: ",
+         paste(sprintf("%s (%s)", bad, vapply(bad, function(it) class(data[[it]])[1], "")), collapse = ", "), ".",
+         call. = FALSE)
   Y <- as.matrix(data[, items, drop = FALSE])
-  if (!is.numeric(Y) && !is.logical(Y)) stop("Items must be numeric (integer-coded categories, or continuous).")
   storage.mode(Y) <- "double"
+  inf <- items[colSums(is.infinite(Y)) > 0]
+  if (length(inf))
+    stop("Items with infinite values: ", paste(inf, collapse = ", "), ". Recode them as missing (NA) or as valid values.",
+         call. = FALSE)
   K <- integer(P); levels_list <- vector("list", P); gaps <- sparse_items <- character(0)
   for (j in seq_len(P)) {
-    if (cont[j]) { K[j] <- 1L; next }
+    if (cont[j]) {
+      if (length(unique(Y[!is.na(Y[, j]), j])) < 2)
+        stop("Continuous item ", items[j], " has fewer than 2 distinct observed values (no variance).", call. = FALSE)
+      K[j] <- 1L; next
+    }
     yj <- Y[!is.na(Y[, j]), j]
     if (any(yj != round(yj))) stop("Categorical item ", items[j], " must be integer-coded (or declare it continuous).")
     lv <- sort(unique(yj)); levels_list[[j]] <- lv
@@ -450,7 +475,7 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
   # ill-conditioned that an identified model can look unidentified after fitting (status "singular"); not repeated
   # when a model is rebuilt internally
   if (Q && !isFALSE(.mofia_state$check_identification)) {
-    far <- moderators[apply(X, 2, function(x) { s <- stats::sd(x); is.finite(s) && s > 0 && abs(mean(x)) > 10 * s })]
+    far <- .far_moderators(list(X = X, moderators = moderators))
     if (length(far))
       warning(sprintf(paste0("Moderator(s) %s are far from 0 relative to their spread (e.g. calendar years or dates). ",
                              "Baseline parameters then refer to a value far outside the data, and the information ",
@@ -519,6 +544,13 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
                  experimental_cor = isTRUE(experimental_cor), design = des$design, moddata = moddata, par = pt,
                  cases = cases, identification_issues = id_issues, rescor = rc, separation = separation),
             class = "mofia_model")
+}
+
+# Moderator columns far from 0 relative to their spread (|mean| > 10 SD, e.g. calendar years or dates): they make the
+# information matrix ill-conditioned (see mofia_model()). 'm' needs X and moderators.
+.far_moderators <- function(m) {
+  if (is.null(m$X) || !ncol(m$X)) return(character(0))
+  m$moderators[apply(m$X, 2, function(x) { s <- stats::sd(x); is.finite(s) && s > 0 && abs(mean(x)) > 10 * s })]
 }
 
 # ---- residual correlation ---------------------------------------------------------

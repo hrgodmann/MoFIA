@@ -26,7 +26,7 @@
 #' @param check_nested Stop if the parameter names of `fit0` are not a subset of
 #'   those of `fit1`? Set to `FALSE` only for models that are nested in a way
 #'   the names cannot show (e.g. the same model under marker and variance
-#'   identification).
+#'   identification); such a pair is then compared with a warning.
 #' @return A data frame (class `mofia_lrt`) with the test statistic, degrees of
 #'   freedom, scaling factors and p-value. For models with a residual correlation, column
 #'   `psi_at_bound` names the fits whose residual-factor variance is at its
@@ -39,6 +39,15 @@
 #'   that the models are not nested or that a fit did not reach its maximum, and
 #'   is an error. Scaled statistics are asymptotic mean corrections; their
 #'   finite-sample calibration is not guaranteed.
+#'
+#'   The scaling `cd` is a difference of two large numbers. When the restricted
+#'   model fits much worse (far from the null hypothesis), it can become small or
+#'   negative: the scaled statistic is then inflated, or it has no p-value
+#'   (`NA`), although the comparison is a clear rejection. `print()` then adds
+#'   the unscaled likelihood-ratio test, when `cd` is not positive or below half
+#'   of the smaller of `c0` and `c1` (a heuristic threshold), and [anova.mofia()]
+#'   does the same. With `cd` not positive, `sb2010 = TRUE` gives a strictly
+#'   positive scaled alternative.
 #'
 #'   With a residual correlation ([mofia_model()], `rescor`), both models need
 #'   the same pair and sign, and a fit at the bound must be a verified maximum
@@ -71,8 +80,10 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
   if (!inherits(fit0, "mofia") || !inherits(fit1, "mofia")) stop("Both models must be fitted 'mofia' objects.")
   if (fit0$npar >= fit1$npar) stop("'fit0' must have fewer parameters than 'fit1'.")
   .lrt_check(fit0, fit1)
-  if (check_nested && !all(names(fit0$coefficients) %in% names(fit1$coefficients)))
-    stop("'fit0' is not nested in 'fit1' (parameter names); use check_nested = FALSE to override.")
+  if (!all(names(fit0$coefficients) %in% names(fit1$coefficients))) {
+    if (check_nested) stop("'fit0' is not nested in 'fit1' (parameter names); use check_nested = FALSE to override.")
+    warning("'fit0' is not nested in 'fit1' by parameter names; the test is only valid for nested models.", call. = FALSE)
+  }
   p0 <- fit0$npar; p1 <- fit1$npar; L0 <- fit0$loglik; L1 <- fit1$loglik
   LR <- -2 * (L0 - L1); df <- p1 - p0
   if (LR < -0.01)
@@ -139,9 +150,30 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
   cols$p_value <- format.pval(x$p_value, digits = 2, eps = 1e-4)
   if ("psi_at_bound" %in% names(x)) cols$psi_at_bound <- x$psi_at_bound
   .print_rows(x$test, cols)
-  if (scaled && any(!is.finite(x$cd) | x$cd <= 0))
-    cat("No p-value where the scaling cd is not positive; see sb2010 in ?mofia_lrt.\n")
+  if (scaled) for (i in seq_len(nrow(x))) {
+    note <- .cd_note(x$LR[i], x$df[i], x$c0[i], x$c1[i], x$cd[i])
+    if (!is.null(note)) cat(sprintf("%s: %s.\n", x$test[i], note))
+  }
+  if (scaled && any(!is.finite(x$cd) | x$cd <= 0) && !any(x$test == "Satorra-Bentler (2010)"))
+    cat("The strictly positive Satorra-Bentler (2010) version is available with sb2010 = TRUE (see ?mofia_lrt).\n")
   invisible(x)
+}
+
+# The scaling of the Satorra-Bentler (2001) difference test, cd = (p0 c0 - p1 c1) / (p0 - p1), is a difference of two
+# large numbers. Far from the null hypothesis (a restricted model that fits much worse) c0 moves, and cd can become
+# small or negative: the scaled statistic is then inflated or has no p-value, although the comparison is a clear
+# rejection. A note with the unscaled test is given when cd is not positive or below half of the smaller of the two
+# scaling factors (a heuristic threshold); NULL otherwise.
+.cd_note <- function(LR, df, c0, c1, cd) {
+  if (!all(is.finite(c(LR, c0, c1)))) return(NULL)
+  low <- !is.finite(cd) || cd <= 0
+  if (!low && cd >= min(c0, c1) / 2) return(NULL)
+  sprintf(paste0("the scaling cd (%s) is %s the scaling factors of the two models (%.3f and %.3f), as when the ",
+                 "restricted model fits much worse; the scaled statistic is %s. The unscaled likelihood-ratio test ",
+                 "gives LR = %.2f, df = %d, p %s"),
+          if (is.finite(cd)) sprintf("%.3f", cd) else "not finite", if (low) "not positive, unlike" else "far below",
+          c0, c1, if (low) "not defined" else "inflated", LR, as.integer(df),
+          { p <- stats::pchisq(LR, df, lower.tail = FALSE); if (p < 1e-4) "< 1e-4" else sprintf("= %.3g", p) })
 }
 
 # which of two fits with a residual correlation have its variance at the bound 0 ("none", "fit0", "fit1", "both"):
@@ -240,6 +272,11 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
 #' @return A data frame (class `mofia_wald`) with the Wald statistic, degrees
 #'   of freedom, p-value and the tested parameters. The fit must have converged; otherwise the test is
 #'   refused.
+#' @details With a continuous moderator, Wald tests of loading moderation and
+#'   factor-variance moderation can reject a true null hypothesis too often in
+#'   samples of a few hundred. For these effects, prefer a likelihood-ratio
+#'   test ([mofia_lrt()], [anova.mofia()]) in such samples; see
+#'   [summary.mofia()].
 #' @examples
 #' data(parabelief)
 #' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession",

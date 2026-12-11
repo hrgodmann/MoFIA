@@ -31,7 +31,8 @@ contain these design columns.}
 
 \item{link}{\code{"logit"} or \code{"probit"} for categorical items.}
 
-\item{seed}{Optional random seed.}
+\item{seed}{Optional random seed. As in \code{\link[stats:simulate]{stats::simulate()}}, the state of
+the random-number generator before the call is restored afterwards.}
 }
 \value{
 A data frame with the simulated items (categorical items in the

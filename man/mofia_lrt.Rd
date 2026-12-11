@@ -40,7 +40,7 @@ heuristic threshold).}
 \item{check_nested}{Stop if the parameter names of \code{fit0} are not a subset of
 those of \code{fit1}? Set to \code{FALSE} only for models that are nested in a way
 the names cannot show (e.g. the same model under marker and variance
-identification).}
+identification); such a pair is then compared with a warning.}
 
 \item{x}{A \code{mofia_lrt} object.}
 
@@ -70,6 +70,15 @@ reason. A clearly negative likelihood-ratio statistic (below -0.01) means
 that the models are not nested or that a fit did not reach its maximum, and
 is an error. Scaled statistics are asymptotic mean corrections; their
 finite-sample calibration is not guaranteed.
+
+The scaling \code{cd} is a difference of two large numbers. When the restricted
+model fits much worse (far from the null hypothesis), it can become small or
+negative: the scaled statistic is then inflated, or it has no p-value
+(\code{NA}), although the comparison is a clear rejection. \code{print()} then adds
+the unscaled likelihood-ratio test, when \code{cd} is not positive or below half
+of the smaller of \code{c0} and \code{c1} (a heuristic threshold), and \code{\link[=anova.mofia]{anova.mofia()}}
+does the same. With \code{cd} not positive, \code{sb2010 = TRUE} gives a strictly
+positive scaled alternative.
 
 With a residual correlation (\code{\link[=mofia_model]{mofia_model()}}, \code{rescor}), both models need
 the same pair and sign, and a fit at the bound must be a verified maximum

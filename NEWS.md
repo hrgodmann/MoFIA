@@ -1,5 +1,49 @@
 # MoFIA (development version)
 
+## Audit of 11 December 2026: fixes
+
+* Continuous items are optimized in standardized units, and the solution is
+  mapped back to their own units (an exact change of parameters; under marker
+  identification with a continuous marker, its factor is rescaled with it).
+  Items in large or small units, such as reaction times in milliseconds or
+  income, no longer stop short of the maximum and get reported as not
+  converged; estimates, standard errors and the log-likelihood (up to the
+  constant of the units) no longer depend on the units. With
+  `compute_se = FALSE` the gradient check uses the standardized units.
+* Start thresholds use cumulative proportions with a continuity correction,
+  (count + 0.5) / (n + 1), instead of clamping them at 0.001 and 0.999, so two
+  rare outermost categories no longer get equal start values (which ended in
+  "Estimation failed" for large samples). The default start values are
+  checked like user-supplied ones.
+* `mofia_model()`: infinite item values are an error naming the items (before,
+  an infinite value of a categorical item became a category of its own, and
+  one of a continuous item ended in "Estimation failed"); a continuous item
+  needs at least two distinct observed values. Ordered factors are accepted as
+  categorical items, by the order of their levels; other non-numeric item
+  columns are named in the error.
+* `summary()`, `tidy()` and `confint()` give no standard error, z, p or
+  interval for parameters with separation (`$separation`): they have no finite
+  estimate, and their robust standard errors can be small.
+* `anova()` and `print()` of `mofia_lrt()` add the unscaled likelihood-ratio
+  test when the scaling `cd` of the scaled difference test is not positive or
+  below half of the smaller of the two models' scaling factors (a heuristic):
+  far from the null hypothesis, the scaled statistic is then inflated or has
+  no p-value. The help no longer attributes a negative `cd` to small samples.
+* `?summary.mofia`, `?mofia_wald` and `?mofia_model` say that Wald tests of
+  loading and factor-variance moderation by a continuous moderator can reject
+  a true null hypothesis too often in samples of a few hundred (far too often
+  without an anchor item), and recommend likelihood-ratio tests for these
+  effects; the vignette reports the simulation, with its design.
+* `mofia()` warns before fitting when a model has more parameters than cases.
+  The warning for a singular information matrix mentions moderators far from
+  0 only when there are such moderators, and names them.
+* `predict()` with `newdata` of zero rows returns results without rows (before:
+  an error). `plot(at = )` with an unknown moderator name is an error (before:
+  ignored). `mofia_lrt(check_nested = FALSE)` warns for models that are not
+  nested by parameter names, as `anova()` does. `mofia_simulate(seed = )`
+  restores the previous state of the random-number generator, as
+  `stats::simulate()` does.
+
 ## Usability
 
 * `mofia(se = )` is renamed `compute_se` (whether to compute the information

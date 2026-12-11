@@ -34,7 +34,19 @@ errors that are not available (no positive-definite information matrix, or
 a non-positive variance) are \code{NA}, as are their z statistics and p-values.
 The baseline log variances (\code{omega0}, \code{delta0}) keep their standard errors
 but have no z statistic or p-value: their z tests would test a variance of
-1, which depends on the scale of the item or factor.
+1, which depends on the scale of the item or factor. Parameters with
+separation (\verb{$separation} of the fit, see \code{\link[=mofia]{mofia()}}) have no finite
+estimate; their standard errors, z statistics and p-values are \code{NA} (the
+robust standard error of such an effect can be small and its z statistic
+large, although the estimate diverges).
+
+With a continuous moderator, Wald tests of loading moderation (\code{lambda1})
+and factor-variance moderation (\code{delta}) can reject a true null
+hypothesis too often in samples of a few hundred, while a
+likelihood-ratio test of the same effects comes much closer to its
+nominal level. For these effects, prefer likelihood-ratio tests
+(\code{\link[=anova.mofia]{anova.mofia()}}, \code{\link[=mofia_lrt]{mofia_lrt()}}, \code{\link[=mofia_invariance]{mofia_invariance()}}) in such samples.
+The vignette reports a simulation.
 With a residual correlation, its row is the correlation \eqn{\rho}
 (\code{rho[item1,item2]}, type \code{"rescor"}, without standard error, z or p; see
 \code{\link[=mofia_rescor]{mofia_rescor()}}); the variance of the residual factor stays in \code{\link[=coef]{coef()}}.

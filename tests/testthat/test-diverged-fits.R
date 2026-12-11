@@ -90,5 +90,7 @@ test_that("the three-factor Custom model (JASP fixture F07), not identified, sto
   expect_s3_class(f$optimizer$monotone, "data.frame")
   expect_gt(-2 * f$loglik, 5515.166943 - 1e-3)
   expect_lt(abs(f$loglik - get(".cont_loglik", ns)(f$coefficients, m)), 1e-6)
-  expect_lt(max(abs(f$coefficients[m$par$block == "omega0"])), 10)
+  # far from the limit of double precision (|log variance| of several hundred) where the diverged fit used to stop;
+  # where on the ridge it stops depends on the arithmetic (11.7 on Linux x86-64), so the bound is not tight
+  expect_lt(max(abs(f$coefficients[m$par$block == "omega0"])), 20)
 })

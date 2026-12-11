@@ -17,6 +17,7 @@ lin_cov_model <- function(d)
               var_mod = list(F1 = "z"), mean_mod = FALSE, cor_mod = TRUE, cov_param = "linear")
 
 test_that("unidentified models are refused: saturated designs, linear covariances, a shared cross-loaded anchor (6)", {
+  skip_on_cran()                                     # about 9 s
   # (a) the variance and all loadings depend on a saturated design of binary moderators (3 x 2 cells)
   set.seed(2); n <- 1500; g <- factor(sample(c("a", "b", "c"), n, TRUE)); z <- stats::rbinom(n, 1, .5)
   eta <- stats::rnorm(n, 0.3 * (g == "b") - 0.2 * z, exp(0.2 * (g == "c")))

@@ -161,9 +161,11 @@ Each row tests a model against the one above it. `Chisq` is the Satorra-Bentler
 `Scaling`, the scaling factor of the difference, computed from the models'
 robust scaling factors (`metric$scaling`). These are close to 1 when the
 distributional assumptions hold; when `Scaling` is above 1, the unscaled test
-(`scaled = FALSE`) would be too liberal. In small samples it can be negative
-(*p* = `NA`); `mofia_lrt(fit0, fit1, sb2010 = TRUE)` adds the always positive
-Satorra-Bentler (2010) version.
+(`scaled = FALSE`) would be too liberal. When the smaller model fits much
+worse, `Scaling` can become small or negative, so that the scaled statistic is
+inflated or has no *p*-value (`NA`); `anova()` then adds the unscaled test in
+its heading, and `mofia_lrt(fit0, fit1, sb2010 = TRUE)` gives the always
+positive Satorra-Bentler (2010) version.
 
 Moderating the thresholds improves the fit clearly, so at least some items show
 threshold DIF. Moderating the loadings gives no significant improvement, and AIC
@@ -183,6 +185,24 @@ mofia_wald(metric, "^beta\\[.*,Age\\]$", regex = TRUE)
 
 DevilPossession shows DIF (*p* = 3.5e-7), and Age DIF over the five non-anchor
 items is jointly significant (*p* = 1.5e-5).
+
+For loading and factor-variance moderation by a continuous moderator such as
+Age, prefer the likelihood-ratio tests above to Wald tests in samples of a few
+hundred. In a simulation, data were generated from a one-factor model with
+four-category items (logit) and no moderation, and a model was fitted in which
+a standard normal moderator moderates the factor variance and the loadings of
+all items but the first (not the factor mean). With N = 500 (400 samples per condition; the Monte
+Carlo standard error of a rate near 5% is about 1 percentage point), the
+single Wald tests of these effects (robust standard errors) rejected at the 5%
+level in 9.8 to 13.2% of samples with four items and in 7.2 to 10.5% with
+eight; the joint Wald test of the loading effects rejected in 17.0% (four
+items) and 18.5% (eight items), and the likelihood-ratio test of the same
+effects in 7.2% and 4.5%. With N = 2000 (four items, 300 samples) the single
+Wald tests rejected in 4.7 to 8.7%, and with a binary moderator (N = 500, four
+items) in 3.8 to 4.5%. Without an anchor item, that is with the loadings of
+all four items moderated as well (300 samples, N = 500), the single Wald tests
+rejected in 21 to 28%, their joint Wald test in 37% and the likelihood-ratio
+test in 10%; `mofia_model()` warns about such a model.
 
 ## Score tests: screening all items at once
 

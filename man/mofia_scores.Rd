@@ -95,7 +95,9 @@ ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession",
         "Sorcery", "HauntedPlaces")
 fit <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male")))
 head(mofia_scores(fit))
-head(mofia_scores(fit, method = "WLE"))
+\donttest{
+head(mofia_scores(fit, method = "WLE"))   # a root search per case: slower than EAP
+}
 }
 \references{
 Skrondal, A., & Laake, P. (2001). Regression among factor scores.

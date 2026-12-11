@@ -67,10 +67,13 @@ from independent data; choosing them from the same data (for example with
 data(parabelief)
 ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession",
         "Sorcery", "HauntedPlaces")
+\donttest{
+# fits three models
 inv <- mofia_invariance(parabelief, anchors = "SpiritsGhosts", items = ub,
                         moderators = c("Age", "Male"))
 inv
 summary(inv$metric)
+}
 }
 \seealso{
 \code{\link[=mofia_model]{mofia_model()}}, \code{\link[=mofia]{mofia()}}, \code{\link[=anova.mofia]{anova.mofia()}}, \code{\link[=mofia_score_test]{mofia_score_test()}}

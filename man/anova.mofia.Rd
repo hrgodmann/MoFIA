@@ -43,10 +43,14 @@ be in the larger one; otherwise the comparison stops (see
 \code{check_nested}), as in \code{\link[=mofia_lrt]{mofia_lrt()}}. The test is only valid for truly
 nested models. A pair whose larger model has a clearly lower
 log-likelihood gets no test and a warning.
-The scaled test can be negative-definite in small samples (scaling
-factor below 0); the p-value is then \code{NA}, and \code{\link[=mofia_lrt]{mofia_lrt()}} with
-\code{sb2010 = TRUE} gives a strictly positive alternative (see there for
-when it is reliable).
+The scaling of the scaled test (column \code{Scaling}, \code{cd} of \code{\link[=mofia_lrt]{mofia_lrt()}})
+can be small or negative when the restricted model fits much worse (far
+from the null hypothesis): the scaled statistic is then inflated, or it
+is negative with a p-value of \code{NA}. The heading then gives the unscaled
+likelihood-ratio test of that pair (when the scaling is not positive or
+below half of the smaller of the two models' scaling factors, a heuristic
+threshold). \code{\link[=mofia_lrt]{mofia_lrt()}} with \code{sb2010 = TRUE} gives a strictly positive
+scaled alternative (see there for when it is reliable).
 }
 \examples{
 data(parabelief)

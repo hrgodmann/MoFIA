@@ -26,7 +26,8 @@
 }
 \value{
 A matrix with lower and upper limits (\code{NA} where the standard error
-is not available). A warning says when separation, a large threshold
+is not available, and for parameters with separation, which have no finite
+estimate). A warning says when separation, a large threshold
 shift or a Heywood case affects requested parameters (see \code{\link[=mofia]{mofia()}}).
 }
 \description{

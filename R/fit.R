@@ -117,8 +117,21 @@
 #' reported, but those of that item's residual variance parameters are not
 #' valid, and [summary.mofia()], [confint.mofia()] and [mofia_wald()] say so.
 #' With `compute_se = FALSE` only the gradient is
-#' checked (maximum absolute gradient below `1e-3`, which does depend on units),
-#' and `status` is `NULL`.
+#' checked (maximum absolute gradient below `1e-3`, which does depend on the
+#' units of the moderators; for continuous items it is taken in their
+#' standardized units, see below), and `status` is `NULL`.
+#'
+#' Continuous items are optimized in standardized units (minus the mean,
+#' divided by the standard deviation of their observed values) and the solution
+#' is mapped back to the items' own units. For this model that is an exact
+#' change of parameters (under marker identification with a continuous marker,
+#' its factor is rescaled with it), so the estimates are those of the model in
+#' the original units, while convergence no longer depends on the items' units:
+#' the optimizer's tolerances are absolute, and items in large or small units
+#' (e.g. reaction times in milliseconds) otherwise stopped short of the
+#' maximum. The log-likelihoods in `$quadrature`, `$starts` and `$optimizer`
+#' are in the original units; with `verbose = TRUE` the progress messages show
+#' those of the standardized items, which differ by a constant.
 #'
 #' The optimizer alternates between adapting the quadrature at the current
 #' estimates and maximizing the log-likelihood with that adaptation held fixed
@@ -371,17 +384,27 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   if (is.null(nq)) nq <- .default_nq(model$D, continuous = cont_only)
   starts <- max(1L, as.integer(starts))
   call <- match.call()
+  if (model$N < nrow(model$par))
+    warning(sprintf(paste0("The model has more parameters (%d) than cases (%d). Such a model is rarely identified by ",
+                           "the data: the fit may end at a saddle point or with a singular information matrix, and ",
+                           "robust (MLR) standard errors are not available."), nrow(model$par), model$N), call. = FALSE)
   nodes <- .mofia_nodes(nq, model$D)
-  st <- .mofia_start(model, link)
+  # continuous items are optimized in standardized units and the solution is mapped back (see .cont_scaling); 'fm'
+  # is the model the optimizer sees, and the start values are converted to its parameters
+  sc <- .cont_scaling(model)
+  fm <- if (is.null(sc)) model else sc$model
+  st <- .mofia_start(fm, link)
   if (!is.null(start)) {
     if (is.null(names(start))) stop("'start' must be a named vector.")
-    keep <- intersect(names(start), names(st)); st[keep] <- start[keep]
+    keep <- intersect(names(start), names(st))
+    st[keep] <- if (is.null(sc)) start[keep] else .to_std(start[keep], sc)
     k <- model$par$block == "psi"
     if (any(k) && !(is.finite(st[k]) && st[k] >= 0))
       stop("The start value of psi[.rc1] (the variance of the residual factor) must be finite and non-negative.",
            call. = FALSE)
-    .check_start(st, model, link, nodes)
   }
+  .check_start(st, fm, link, nodes)       # also the default start: a failure is then named here, not later
+  model_orig <- model; model <- fm        # until the solution is mapped back below
   ctrl <- utils::modifyList(list(eval.max = 3000, iter.max = 2000, rel.tol = 1e-10), control)
   t0 <- proc.time()[[3]]
   runs <- vector("list", starts)
@@ -475,6 +498,16 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   if (!is.null(bound_fine))
     incomplete <- c(incomplete, sprintf("the score of psi at 0 shows ascent with %d nodes per factor, the finer rule that checks the fit with %d",
                                         bound_fine[2], bound_fine[1]))
+  # back to the items' own units: the parameters (an affine map), and the log-likelihoods recorded on the way (they
+  # differ by the Jacobian of the standardization). The adaptation is in the standardized factor coordinates of each
+  # person's posterior, which the map leaves unchanged.
+  model <- model_orig
+  if (!is.null(sc)) {
+    theta <- .from_std(theta, sc); lls <- lls + sc$ll_shift
+    if (!is.null(quad)) quad$logLik <- quad$logLik + sc$ll_shift
+    if (!is.null(trials)) trials$loglik <- trials$loglik + sc$ll_shift
+    if (!is.null(mono)) for (v in c("loglik_start", "loglik_end", "loglik")) mono[[v]] <- mono[[v]] + sc$ll_shift
+  }
   adapt <- .mofia_adapt(theta, model, link, nodes, adapt)
   if (!isTRUE(attr(adapt, "converged")))
     warning("The adaptive quadrature did not settle at the solution; the log-likelihood may be inaccurate ",
@@ -485,8 +518,11 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   g <- colSums(attr(ll, "scores"))
   fixed <- .psi_at_bound(theta, model)      # psi = 0 is a bound: held fixed, and no ascent may be left into psi > 0
   kkt <- .bound_ok(theta, model, link, nodes, adapt, g)
+  # the gradient criterion (used with compute_se = FALSE) in the units the optimizer worked in, so that it does not
+  # depend on the units of continuous items
+  g_opt <- if (is.null(sc)) g else g * unname(sc$J)            # both in the order of model$par
   fit <- list(coefficients = theta, loglik = as.numeric(ll), npar = length(theta), nobs = model$N,
-              gradient = g, max_abs_grad = max(abs(g[!fixed])), converged = max(abs(g[!fixed])) < 1e-3 && kkt,
+              gradient = g, max_abs_grad = max(abs(g[!fixed])), converged = max(abs(g_opt[!fixed])) < 1e-3 && kkt,
               at_bound = names(theta)[fixed],
               newton_decrement = NA_real_, optimizer = c(list(convergence = opt$convergence, message = opt$message,
               iterations = opt$iterations, outer_iterations = outer), if (!is.null(mono)) list(monotone = mono),
@@ -1139,11 +1175,17 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
             else if (length(hw)) paste0("More starting values cannot help; the data may support no residual variance ",
                                         "for that item, or the model may be misspecified.")
             else paste0("More starting values usually cannot help (a very shallow saddle point can look like this); ",
-                        "check the anchor items and the moderation. If a moderator is far from 0 relative to its ",
-                        "spread (e.g. calendar years or dates), the model may be identified but too ill-conditioned ",
-                        "for this check: centering it (or standardize = TRUE) can help, but gives an equivalent model ",
-                        "only if every parameter whose baseline moves with the origin is free, so check that the ",
-                        "centered model is the one you intend."),
+                        "check the anchor items and the moderation.",
+                        if (length(far <- .far_moderators(model)))
+                          paste0(if (length(far) == 1) " Moderator " else " Moderators ",
+                                 paste(sprintf("'%s'", far), collapse = ", "),
+                                 if (length(far) == 1) " is far from 0 relative to its spread"
+                                 else " are far from 0 relative to their spread",
+                                 " (e.g. calendar years or dates), so the model may be identified but too ",
+                                 "ill-conditioned for this check: centering ", if (length(far) == 1) "it" else "them",
+                                 " (or standardize = TRUE) can help, but gives an equivalent model only if every ",
+                                 "parameter whose baseline moves with the origin is free, so check that the centered ",
+                                 "model is the one you intend.")),
             call. = FALSE)
     return(fit)
   }
@@ -1247,13 +1289,60 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   g
 }
 
+# ---- continuous items in standardized units during the optimization --------------------
+# The optimizer's tolerances are absolute (log-likelihood units, parameter steps), so continuous items in large or
+# small units (reaction times in ms, income) stopped short of the maximum: restarting did not help, and the fit was
+# reported as not converged. mofia() therefore optimizes the model for the standardized items y* = (y - m) / s (m, s:
+# mean and SD of the observed values) and maps the solution back. For this model that is an affine change of
+# parameters and exact: nu0 = m + s nu0*, intercept moderation beta = s beta*, loadings lambda = s lambda* / f,
+# omega0 = omega0* + 2 log s; residual-variance moderation is unchanged. Under marker identification a continuous
+# marker's loading is fixed at 1, so its factor is rescaled with it (eta* = eta / f, f = the marker's s): factor-mean
+# moderation gamma = f gamma*, delta0 = delta0* + 2 log f, and linear factor covariances scale by f_d f_e (Fisher-z
+# correlations and variance moderation are unchanged). Categorical items and their thresholds are not affected. The
+# log-likelihoods differ by the Jacobian, ll = ll* - sum over observed continuous responses of log s. The posterior of
+# each person's standardized factors (the adaptation of the quadrature) is the same in both parameterizations.
+# Returns NULL without continuous items; otherwise the standardized model, the map (theta = J theta* + shift, named by
+# parameter) and ll_shift.
+.cont_scaling <- function(model) {
+  if (!any(model$cont)) return(NULL)
+  P <- model$P; m <- numeric(P); s <- rep(1, P)
+  for (j in which(model$cont)) {
+    y <- model$Y[!is.na(model$Y[, j]), j]; m[j] <- mean(y); s[j] <- stats::sd(y)
+  }
+  f <- rep(1, model$D)
+  if (identical(model$identification, "marker"))
+    for (d in seq_along(model$markers)) if (model$cont[model$markers[[d]]]) f[d] <- s[model$markers[[d]]]
+  pt <- model$par; b <- pt$block; j <- pt$item; d <- pt$factor
+  J <- rep(1, nrow(pt)); shift <- numeric(nrow(pt))
+  k <- b == "nu0";                     J[k] <- s[j[k]]; shift[k] <- m[j[k]]
+  k <- b == "beta";                    J[k] <- s[j[k]]                # 1 for categorical items
+  k <- b %in% c("lambda0", "lambda1"); J[k] <- s[j[k]] / f[d[k]]
+  k <- b == "omega0";                  shift[k] <- 2 * log(s[j[k]])
+  k <- b == "gamma";                   J[k] <- f[d[k]]
+  k <- b == "delta0";                  shift[k] <- 2 * log(f[d[k]])
+  k <- b %in% c("r0", "r1")
+  if (identical(model$cov_param, "linear") && any(k)) {
+    pr <- model$pairs[pt$pair[k], , drop = FALSE]; J[k] <- f[pr[, 1]] * f[pr[, 2]]
+  }
+  std <- model
+  for (jj in which(model$cont)) std$Y[, jj] <- (model$Y[, jj] - m[jj]) / s[jj]
+  nobs <- colSums(!is.na(model$Y))
+  list(model = std, J = stats::setNames(J, pt$name), shift = stats::setNames(shift, pt$name),
+       ll_shift = -sum(nobs[model$cont] * log(s[model$cont])))
+}
+.from_std <- function(theta, sc) theta * sc$J[names(theta)] + sc$shift[names(theta)]
+.to_std   <- function(theta, sc) (theta - sc$shift[names(theta)]) / sc$J[names(theta)]
+
 .mofia_start <- function(spec, link = "logit") {
   pt <- spec$par; theta <- numeric(nrow(pt)); names(theta) <- pt$name
   q <- if (link == "logit") stats::qlogis else stats::qnorm
   for (j in seq_len(spec$P)) {
     if (isTRUE(spec$cont[j])) next
     y <- spec$Y[, j]; y <- y[!is.na(y)]
-    cum <- pmin(pmax(sapply(seq_len(spec$K[j] - 1), function(k) mean(y >= k)), 0.001), 0.999)
+    # cumulative proportions with a continuity correction, (count + 0.5) / (n + 1): every category is observed (see
+    # mofia_model()), so they are strictly decreasing and the start thresholds strictly increasing, also when the
+    # outermost categories are rare (clamping the proportions at 0.001 and 0.999 made two rare categories tie)
+    cum <- (vapply(seq_len(spec$K[j] - 1), function(k) sum(y >= k), 1) + 0.5) / (length(y) + 1)
     theta[pt$block == "tau" & pt$item %in% j] <- -q(cum) * 1.2
   }
   theta[pt$block == "lambda0"] <- if (link == "logit") 1 else 0.6

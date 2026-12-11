@@ -254,6 +254,7 @@ test_that("Heywood screen uses the conditional variance, and the boundary note r
 })
 
 test_that("WLE with very steep items: the maximum with the larger weighted likelihood, logit and probit", {
+  skip_on_cran()                                     # about 6 s
   g <- all_patterns(5); m <- mofia_model(g, items = names(g)); b <- c(.745, 1.733, -1.053, -1.141, -.803)
   for (link in c("logit", "probit")) {
     a <- c(5000, 1.02, 1.42, .95, 1.14)
@@ -445,7 +446,8 @@ test_that("a residual variance at its boundary in one group is named, and its te
                  "'y1' \\(z = 1\\).*standard errors of omega\\[y1,z\\] and tests of them")
   expect_identical(f$heywood, "y1")
   expect_warning(mofia_wald(f, "omega[y1,z]"), "Heywood case: omega\\[y1,z\\]")
-  expect_warning(generics::tidy(f, conf.int = TRUE), "Heywood case")
+  if (requireNamespace("generics", quietly = TRUE))   # a suggested package
+    expect_warning(generics::tidy(f, conf.int = TRUE), "Heywood case")
   # the baseline is group 0's residual variance, estimated from its cases alone: no note
   expect_no_warning(confint(f, "omega0[y1]"))
   expect_output(print(summary(f)), "'y1' \\(z = 1\\).*of log var\\(\\.y1\\) ~ z \\(omega\\[y1,z\\]\\) are not valid")
@@ -491,7 +493,8 @@ test_that("tidy(), confint(), score and LR tests carry the notes the fit already
                                         var_mod = FALSE, resvar_mod = rm)
   f <- suppressWarnings(mofia(m()))
   expect_identical(f$heywood, "y1")
-  expect_warning(generics::tidy(f), "Heywood case: omega0\\[y1\\]")
+  if (requireNamespace("generics", quietly = TRUE))   # a suggested package
+    expect_warning(generics::tidy(f), "Heywood case: omega0\\[y1\\]")
   expect_warning(confint(f, "omega0[y1]"), "Heywood case")
   expect_warning(mofia_score_test(f, candidates = "omega[y1,x]"), "score test of omega\\[y1,x\\] is not valid")
   larger <- suppressWarnings(mofia(m("y1"), start = coef(f)))

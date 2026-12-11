@@ -1,4 +1,5 @@
 test_that("parameters are recovered and methods work", {
+  skip_on_cran()                                     # about 35 s
   s <- sim_two_factor(N = 1000, seed = 11)
   m <- do.call(mofia_model, c(list(data = s$data), s$args))
   fit <- mofia(m)

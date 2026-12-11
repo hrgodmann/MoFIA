@@ -78,6 +78,7 @@ test_that("the WLE reference's closed-form category derivatives agree with numer
 })
 
 test_that("WLE scores solve Warm's equation at each person's moderated item parameters (logit, probit, mixed)", {
+  skip_on_cran()                                     # about 8 s
   data(parabelief, package = "MoFIA")
   m <- mofia_model(parabelief, items = ub, moderators = c("Age", "Male"), threshold_mod = ub[c(2, 4)],
                    loading_mod = ub[c(3, 5)])
@@ -121,6 +122,7 @@ test_that("WLE scores are finite for the lowest answer to every item; EAP stays 
 })
 
 test_that("WLE scores: one score per factor with simple structure; errors otherwise; no item on a factor gives NA", {
+  skip_on_cran()                                     # about 70 s
   data(parabelief, package = "MoFIA")
   d <- parabelief[, ub]; d[5, ub[4:6]] <- NA
   two <- mofia(mofia_model(d, loadings = "A =~ SpiritsGhosts + GnomesElves + Aliens

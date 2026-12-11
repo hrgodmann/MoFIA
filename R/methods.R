@@ -5,6 +5,9 @@
   if (information == "default") object$information %||% "exact" else information
 }
 
+# names of the parameters with separation established by the data (no finite estimate; see mofia())
+.separated_pars <- function(fit) unique(as.character(fit$separation$parameters %||% character(0)))
+
 # standard errors from a covariance matrix: NA (not 0) where a variance is not positive
 .se_from_vcov <- function(V) {
   d <- diag(V)
@@ -123,7 +126,19 @@ print.mofia <- function(x, digits = 3, ...) {
 #'   a non-positive variance) are `NA`, as are their z statistics and p-values.
 #'   The baseline log variances (`omega0`, `delta0`) keep their standard errors
 #'   but have no z statistic or p-value: their z tests would test a variance of
-#'   1, which depends on the scale of the item or factor.
+#'   1, which depends on the scale of the item or factor. Parameters with
+#'   separation (`$separation` of the fit, see [mofia()]) have no finite
+#'   estimate; their standard errors, z statistics and p-values are `NA` (the
+#'   robust standard error of such an effect can be small and its z statistic
+#'   large, although the estimate diverges).
+#'
+#'   With a continuous moderator, Wald tests of loading moderation (`lambda1`)
+#'   and factor-variance moderation (`delta`) can reject a true null
+#'   hypothesis too often in samples of a few hundred, while a
+#'   likelihood-ratio test of the same effects comes much closer to its
+#'   nominal level. For these effects, prefer likelihood-ratio tests
+#'   ([anova.mofia()], [mofia_lrt()], [mofia_invariance()]) in such samples.
+#'   The vignette reports a simulation.
 #'   With a residual correlation, its row is the correlation \eqn{\rho}
 #'   (`rho[item1,item2]`, type `"rescor"`, without standard error, z or p; see
 #'   [mofia_rescor()]); the variance of the residual factor stays in [coef()].
@@ -151,6 +166,7 @@ summary.mofia <- function(object, se = c("MLR", "ML", "MLF"), information = c("d
   V <- if (is.null(object$vcov)) NULL else tryCatch(vcov(object, se, information), error = function(e) NULL)
   s <- if (is.null(V)) rep(NA_real_, length(th)) else .se_from_vcov(V)
   s[object$model$par$block == "psi"] <- NA_real_     # no Wald inference on a variance at its bound (see mofia_rescor())
+  s[names(th) %in% .separated_pars(object)] <- NA_real_   # no finite estimate: its standard error is not meaningful
   z <- th / s
   z[object$model$par$block %in% c("omega0", "delta0")] <- NA_real_   # H0: variance = 1 depends on the scale
   tab <- data.frame(estimate = th, se = s, z = z, p = 2 * stats::pnorm(-abs(z)),
@@ -179,9 +195,13 @@ print.summary.mofia <- function(x, digits = 3, ...) {
   if (!is.null(x$fit$vcov) && !isTRUE(x$fit$converged))
     cat("WARNING: the fit has not converged. Estimates and standard errors refer to an unfinished solution;",
         "do not use them for inference.\n")
+  sep <- .separated_pars(x$fit)
   if (is.null(x$fit$vcov)) cat("Standard errors not available: ", x$fit$se_note %||% "fitted with compute_se = FALSE", ".\n", sep = "")
-  else if (anyNA(x$coefficients$se[x$coefficients$type != "rescor"]))
+  else if (anyNA(x$coefficients$se[x$coefficients$type != "rescor" & !rownames(x$coefficients) %in% sep]))
     cat("Some standard errors are not available (non-positive variance estimates).\n")
+  if (length(sep))
+    cat("Separation: ", paste(sep, collapse = ", "), " have no finite estimate (they diverge); their standard errors, ",
+        "z and p are not shown.\n", sep = "")
   # one block per parameter type, laid out as in lavaan; the baseline log variances (omega0, delta0) are shown
   # together as variances
   groups <- list(tau = "Thresholds", nu0 = "Intercepts", lambda0 = "Loadings (baseline)",
@@ -311,10 +331,14 @@ print.summary.mofia <- function(x, digits = 3, ...) {
 #'   `check_nested`), as in [mofia_lrt()]. The test is only valid for truly
 #'   nested models. A pair whose larger model has a clearly lower
 #'   log-likelihood gets no test and a warning.
-#'   The scaled test can be negative-definite in small samples (scaling
-#'   factor below 0); the p-value is then `NA`, and [mofia_lrt()] with
-#'   `sb2010 = TRUE` gives a strictly positive alternative (see there for
-#'   when it is reliable).
+#'   The scaling of the scaled test (column `Scaling`, `cd` of [mofia_lrt()])
+#'   can be small or negative when the restricted model fits much worse (far
+#'   from the null hypothesis): the scaled statistic is then inflated, or it
+#'   is negative with a p-value of `NA`. The heading then gives the unscaled
+#'   likelihood-ratio test of that pair (when the scaling is not positive or
+#'   below half of the smaller of the two models' scaling factors, a heuristic
+#'   threshold). [mofia_lrt()] with `sb2010 = TRUE` gives a strictly positive
+#'   scaled alternative (see there for when it is reliable).
 #' @references
 #' Satorra, A., & Bentler, P. M. (2001). A scaled difference chi-square test
 #' statistic for moment structure analysis. *Psychometrika, 66*, 507--514.
@@ -341,6 +365,7 @@ anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "
                     AIC = vapply(fits, stats::AIC, 1), BIC = vapply(fits, stats::BIC, 1),
                     Chisq = NA_real_, Df = NA_real_, Scaling = NA_real_, `Pr(>Chisq)` = NA_real_,
                     row.names = nm, check.names = FALSE)
+  notes <- character(0)
   for (i in seq_len(n)[-1]) {
     .lrt_check(fits[[i - 1]], fits[[i]], nm[c(i - 1, i)], warn_separation = c(i == 2, TRUE))   # once per model
     if (!all(names(fits[[i - 1]]$coefficients) %in% names(fits[[i]]$coefficients))) {
@@ -360,12 +385,16 @@ anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "
     tst <- suppressWarnings(mofia_lrt(fits[[i - 1]], fits[[i]], scaled = scaled, information = information,
                                       check_nested = FALSE))
     out$Chisq[i] <- tst$statistic; out$Df[i] <- tst$df; out$`Pr(>Chisq)`[i] <- tst$p_value
-    if (scaled) out$Scaling[i] <- tst$cd
+    if (scaled) {
+      out$Scaling[i] <- tst$cd
+      note <- .cd_note(tst$LR, tst$df, tst$c0, tst$c1, tst$cd)
+      if (!is.null(note)) notes <- c(notes, sprintf("Note ('%s' vs '%s'): %s.\n", nm[i - 1], nm[i], note))
+    }
   }
   if (!scaled) out$Scaling <- NULL
   bnd <- nm[vapply(fits, function(f) length(f$at_bound) > 0, TRUE)]
   structure(out, heading = c(if (scaled) "Scaled likelihood-ratio tests (Satorra-Bentler 2001, MLR)\n"
-                             else "Likelihood-ratio tests\n",
+                             else "Likelihood-ratio tests\n", notes,
                              if (length(bnd)) paste0("Residual-correlation variance at its bound 0 in: ", paste(bnd, collapse = ", "),
                                                      " (a data-selected event; see ?mofia_lrt)\n")),
             class = c("anova", "data.frame"))
@@ -406,9 +435,13 @@ anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "
 #' data(parabelief)
 #' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession",
 #'         "Sorcery", "HauntedPlaces")
-#' fit <- mofia(mofia_model(parabelief, items = ub,
-#'                          rescor = list(items = c("Sorcery", "DevilPossession"), sign = 1)))
+#' m <- mofia_model(parabelief, items = ub,
+#'                  rescor = list(items = c("Sorcery", "DevilPossession"), sign = 1))
+#' \donttest{
+#' # a fit with a residual correlation takes several times as long as one without
+#' fit <- mofia(m)
 #' mofia_rescor(fit)
+#' }
 #' @export
 mofia_rescor <- function(fit) {
   if (!inherits(fit, "mofia")) stop("'fit' must be a fitted mofia object.")

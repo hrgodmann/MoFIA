@@ -44,6 +44,13 @@ refused.
 \description{
 Wald test that a set of parameters is zero
 }
+\details{
+With a continuous moderator, Wald tests of loading moderation and
+factor-variance moderation can reject a true null hypothesis too often in
+samples of a few hundred. For these effects, prefer a likelihood-ratio
+test (\code{\link[=mofia_lrt]{mofia_lrt()}}, \code{\link[=anova.mofia]{anova.mofia()}}) in such samples; see
+\code{\link[=summary.mofia]{summary.mofia()}}.
+}
 \examples{
 data(parabelief)
 ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession",

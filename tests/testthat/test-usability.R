@@ -3,6 +3,7 @@
 ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession", "Sorcery", "HauntedPlaces")
 
 test_that("mofia_invariance() fits the same models as the manual sequence and compares them", {
+  skip_on_cran()                                     # about 9 s
   inv <- mofia_invariance(parabelief, anchors = "SpiritsGhosts", items = ub, moderators = c("Age", "Male"))
   others <- setdiff(ub, "SpiritsGhosts")
   scalar <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male")))
@@ -24,6 +25,7 @@ test_that("mofia_invariance() fits the same models as the manual sequence and co
 })
 
 test_that("mofia_invariance() uses anchors as markers and passes arguments to mofia()", {
+  skip_on_cran()                                     # about 55 s
   L <- "UB =~ SpiritsGhosts + GnomesElves + Aliens\nEHB =~ DevilPossession + Sorcery + HauntedPlaces"
   inv <- mofia_invariance(parabelief, anchors = c("Aliens", "Sorcery"), loadings = L, moderators = ~ Male,
                           identification = "marker", fit_args = list(link = "probit"))
