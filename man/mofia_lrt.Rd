@@ -2,6 +2,7 @@
 % Please edit documentation in R/tests.R
 \name{mofia_lrt}
 \alias{mofia_lrt}
+\alias{print.mofia_lrt}
 \title{Likelihood-ratio test between two nested models}
 \usage{
 mofia_lrt(
@@ -12,6 +13,8 @@ mofia_lrt(
   sb2010 = FALSE,
   check_nested = TRUE
 )
+
+\method{print}{mofia_lrt}(x, digits = 3, ...)
 }
 \arguments{
 \item{fit0}{The restricted (nested) fitted model.}
@@ -25,16 +28,29 @@ mofia_lrt(
 \item{sb2010}{Also report the strictly positive Satorra-Bentler (2010)
 version, which evaluates the scaling factor of \code{fit1} at the estimates of
 \code{fit0} (one extra information computation). Requires models nested by
-parameter names (the same identification).}
+parameter names (the same identification). Its correction is derived under
+the restricted model: when that model fits much worse, the information of
+\code{fit1} at \code{fit0}'s estimates (a point far from \code{fit1}'s maximum) can be
+poorly conditioned, its scaling factor then differs strongly from that of
+the 2001 test, and the 2010 statistic can be very conservative. Use it
+mainly when the 2001 scaling \code{cd} is not positive; a warning is given when
+the two scaling factors of \code{fit1} differ by more than a factor of 1.5 (a
+heuristic threshold).}
 
 \item{check_nested}{Stop if the parameter names of \code{fit0} are not a subset of
 those of \code{fit1}? Set to \code{FALSE} only for models that are nested in a way
 the names cannot show (e.g. the same model under marker and variance
 identification).}
+
+\item{x}{A \code{mofia_lrt} object.}
+
+\item{digits}{Decimal places of the statistics (scaling factors: one more).}
+
+\item{...}{Not used.}
 }
 \value{
-A data frame with the test statistic, degrees of freedom, scaling
-factors and p-value. For models with a residual correlation, column
+A data frame (class \code{mofia_lrt}) with the test statistic, degrees of
+freedom, scaling factors and p-value. For models with a residual correlation, column
 \code{psi_at_bound} names the fits whose residual-factor variance is at its
 bound 0 (\code{"none"}, \code{"fit0"}, \code{"fit1"} or \code{"both"}).
 }
@@ -57,7 +73,7 @@ finite-sample calibration is not guaranteed.
 
 With a residual correlation (\code{\link[=mofia_model]{mofia_model()}}, \code{rescor}), both models need
 the same pair and sign, and a fit at the bound must be a verified maximum
-(\code{\link[=mofia_rescor]{mofia_rescor()}} status \code{"boundary"}, which needs \code{se = TRUE}). A variance
+(\code{\link[=mofia_rescor]{mofia_rescor()}} status \code{"boundary"}, which needs \code{compute_se = TRUE}). A variance
 at its bound is held fixed: the scaling
 factors use the traces over the free parameters, so a comparison of two
 fits at the bound equals the comparison of the models without the pair,

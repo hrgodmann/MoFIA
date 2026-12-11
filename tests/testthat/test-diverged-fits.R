@@ -22,8 +22,8 @@ test_that("a likelihood that overflows within a finite-difference step gives a c
   expect_match(conditionMessage(err), "^Estimation failed: the log-likelihood is not finite within a finite-difference step")
   expect_match(conditionMessage(err), "omega0[y2]", fixed = TRUE)
   expect_match(conditionMessage(err), "the optimizer stopped with", fixed = TRUE)
-  # se = FALSE still returns the unconverged fit, as before
-  expect_warning(f <- mofia(m, start = th, control = list(iter.max = 0), se = FALSE), "may not have converged")
+  # compute_se = FALSE still returns the unconverged fit, as before
+  expect_warning(f <- mofia(m, start = th, control = list(iter.max = 0), compute_se = FALSE), "may not have converged")
   expect_false(f$converged)
   expect_null(f$status)
   # the information is not computed at estimates with a non-finite likelihood either (direct call)
@@ -32,10 +32,11 @@ test_that("a likelihood that overflows within a finite-difference step gives a c
   expect_identical(good$status, "ok")
   bad <- good; bad$coefficients["omega0[y2]"] <- 800
   expect_error(get(".mofia_se", ns)(bad), "not finite at the estimates", class = "mofia_estimation_error")
-  # a non-finite likelihood at the solution itself: same message as before, now with the class
+  # a non-finite likelihood at the start values (with iter.max = 0 also the solution): refused at the start since
+  # the start values are checked (before: "... not finite at the solution"), with the same class
   th["omega0[y2]"] <- 800
   expect_error(mofia(m, start = th, control = list(iter.max = 0)),
-               "Estimation failed: the log-likelihood is not finite at the solution.", fixed = TRUE,
+               "Estimation failed: the log-likelihood is not finite at the start values.", fixed = TRUE,
                class = "mofia_estimation_error")
 })
 

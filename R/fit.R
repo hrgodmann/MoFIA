@@ -1,11 +1,10 @@
 # Estimation ----------------------------------------------------------------------
 
-#' Fit a moderated factor model
+#' Estimation details of mofia()
 #'
-#' Estimates a moderated (nonlinear) factor model by marginal maximum
-#' likelihood. The factors are integrated out by adaptive product
-#' Gauss-Hermite quadrature; the log-likelihood and its analytic gradient are
-#' computed in C++.
+#' How [mofia()] computes standard errors, integrates over the factors, decides
+#' convergence and status, and treats a residual correlation at its bound. For
+#' what to set and what to do about the result, see [mofia()].
 #'
 #' @section Standard errors:
 #' Three kinds are computed: `"ML"` (inverse observed information), `"MLR"`
@@ -89,11 +88,35 @@
 #' positive definite, the fit is marked as not converged, `status` is
 #' `"saddle"` or `"singular"`, and standard errors and tests are not reported.
 #' Positive definiteness is judged on the information matrix scaled to unit
-#' diagonal (smallest eigenvalue relative to the largest, tolerance `1e-8`), so
-#' that it does not depend on the units of the parameters (e.g. a moderator in
-#' years and its square); the covariance matrices are transformed back to the
-#' parameters' units. Scaling removes differences in units, not near linear
-#' dependence among the parameters. With `se = FALSE` only the gradient is
+#' diagonal (smallest eigenvalue relative to the largest), so that it does not
+#' depend on the units of the parameters (e.g. a moderator in years and its
+#' square); the covariance matrices are transformed back to the parameters'
+#' units. Scaling removes differences in units, not near linear dependence
+#' among the parameters. The information matrix is a finite-difference
+#' derivative at the point where the optimizer stopped, so a direction in which
+#' the model is not identified does not give an exactly zero eigenvalue:
+#' relative eigenvalues within `1e-5` of zero count as zero (`"singular"`: the
+#' model is not identified, or not identified by these data; more starting
+#' values usually cannot help). An identified model can also fall in this band
+#' when it is very ill-conditioned, typically with a moderator far from 0
+#' relative to its spread (e.g. calendar years or dates): [mofia_model()] warns
+#' about such moderators. Centering them (or `standardize = TRUE`) removes the
+#' problem; the centered model is equivalent only if every parameter whose
+#' baseline moves with the moderator's origin is free (not, e.g., with the
+#' factor mean fixed at 0 and invariant intercepts of items with moderated
+#' loadings), otherwise it differs at the reference point. Inference is
+#' withheld rather than given for a model that may not be identified. A clearly negative
+#' eigenvalue is a `"saddle"` only if the log-likelihood rises along its
+#' direction (evaluated at a few steps; with only continuous items, whose
+#' quadrature is exact, down to gains of about `1e-7`); otherwise the fit is
+#' `"singular"` as well. A continuous item whose residual variance is
+#' practically 0 (below `1e-6` of the item's conditional variance given the
+#' moderators, for every case: a Heywood case, a maximum at the boundary) is
+#' named in a warning and in `$heywood`; if the information matrix is not
+#' positive definite the fit is `"singular"`, otherwise standard errors are
+#' reported, but those of that item's residual variance parameters are not
+#' valid, and [summary.mofia()], [confint.mofia()] and [mofia_wald()] say so.
+#' With `compute_se = FALSE` only the gradient is
 #' checked (maximum absolute gradient below `1e-3`, which does depend on units),
 #' and `status` is `NULL`.
 #'
@@ -127,7 +150,7 @@
 #' gradient, the Newton decrement, the information matrix and the standard
 #' errors refer to the other parameters; the covariance matrices have zero rows
 #' and columns for `psi[.rc1]`. The other parameters' standard errors are then
-#' those of the model without the pair. Only with `se = TRUE`, when the
+#' those of the model without the pair. Only with `compute_se = TRUE`, when the
 #' information matrix of the other parameters is positive definite, is such a
 #' solution verified as a maximum ([mofia_rescor()] status `"boundary"`;
 #' otherwise `"boundary_unverified"`, which likelihood-ratio tests refuse). At
@@ -137,7 +160,7 @@
 #'
 #' Estimation fails, and `mofia()` stops with an error of class
 #' `"mofia_estimation_error"` (message "Estimation failed: ..."), when the
-#' log-likelihood is not finite at the solution or, with `se = TRUE`, within a
+#' log-likelihood is not finite at the solution or, with `compute_se = TRUE`, within a
 #' finite-difference step of it, so that the information matrix cannot be
 #' computed, and, with only continuous items, when the log-likelihood from
 #' quadrature at the solution differs from its closed form (see *Quadrature*).
@@ -150,60 +173,164 @@
 #' returned: such estimates are not a regular maximum, and after a diverged
 #' optimization their log-likelihood does not describe a solution.
 #'
+#' @section Optimizer record:
+#' `$optimizer` of a fit contains the final [stats::nlminb()] run's `convergence`, `message`
+#' and `iterations`, the number of `outer_iterations`, and, only if the
+#' monotone outer loop acted, `monotone`: one row per such outer iteration
+#' with the node count `nq`, its `iter_max` for [stats::nlminb()], the
+#' re-adapted log-likelihood at its start and end, the number of step
+#' `halvings` (`NA` if it was undone) and the resulting `loglik`; and, only
+#' if there were any, `exact_outer`, the number of outer iterations in which
+#' the adaptation was recomputed at every evaluation; with a residual
+#' correlation, `psi_trials`, one row per transition between a free variance
+#' and the bound (node count, outer iteration, action, variance and
+#' re-adapted log-likelihood; a row records the point the action starts
+#' from, i.e. the free point for `"floor; try psi = 0"` and the bound for a
+#' `"return"`, except that a `"leave"` row records the point the variance
+#' moves to, an `"accepted"` or `"kept"` row the point kept, a `"check"`
+#' row the visited variance found higher at the bound's other parameters,
+#' and a `"finer rule"` row, with `outer` `NA`, the bound with the rule of
+#' the quadrature check), and
+#' `incomplete`, why its optimization did not finish, if it did not.
+#'
+#' @seealso [mofia()]
+#' @name mofia_details
+NULL
+
+#' Fit a moderated factor model
+#'
+#' Estimates a moderated (nonlinear) factor model by marginal maximum
+#' likelihood, integrating out the factors by adaptive Gauss-Hermite
+#' quadrature. The defaults suit most models. The sections below say what to
+#' check after fitting and when to change an argument; how the estimation works
+#' is described in [mofia_details].
+#'
+#' @section What to check after fitting:
+#' `print(fit)` shows whether the fit converged and its status, and warnings say
+#' what went wrong. Use estimates, standard errors and tests only from a
+#' converged fit.
+#' \describe{
+#'   \item{Converged (`converged = TRUE`, `status = "ok"`)}{A maximum of the
+#'     likelihood was found, and the model is identified by the data.}
+#'   \item{`status = "saddle"`}{The optimizer stopped at a saddle point, not at
+#'     a maximum. Use several starts (`starts = 10`) or other starting values
+#'     (`start`).}
+#'   \item{`status = "singular"`}{The model is not identified by these data:
+#'     some parameters, or combinations of them, are not determined. More starts
+#'     cannot help. Check that each factor keeps an anchor item for each
+#'     moderator (see [mofia_model()], *Identification*) and simplify the
+#'     moderation. If the warning names an item whose residual variance is
+#'     practically 0 (a Heywood case, `$heywood`), the data may support no
+#'     residual variance for that item, or the model may be misspecified.}
+#'   \item{Warning "far from 0"}{([mofia_model()]) A moderator is far from 0
+#'     relative to its spread (e.g. calendar years or dates). The information
+#'     matrix can then be too ill-conditioned to tell an identified model from
+#'     an unidentified one, and the fit may be reported as `"singular"`.
+#'     Centering the moderator (or `standardize = TRUE`) helps; the centered
+#'     model is equivalent only if the parameters whose baselines move with the
+#'     origin are free, so check that it is the model you intend.}
+#'   \item{Heywood warning}{A continuous item's residual variance is
+#'     practically 0 (`$heywood`). The standard error of that variance is not
+#'     valid; the data may support no residual variance for the item, or the
+#'     model may be misspecified.}
+#'   \item{Not converged, `status = "ok"`}{The optimizer stopped before the
+#'     maximum (warning "The model may not have converged"). Use several starts,
+#'     or start from the estimates of a simpler model
+#'     (`start = coef(simpler_fit)`).}
+#'   \item{Quadrature warning}{The log-likelihood still changes with a finer
+#'     quadrature rule after three refits, so it may be inaccurate. Very
+#'     discriminating categorical items can need many nodes: increase `nq`.}
+#'   \item{Separation warning}{A moderation effect of a categorical item has
+#'     no finite estimate, e.g. for an item with all responses in one category
+#'     within a group of a binary moderator. Remove that moderation, or combine
+#'     groups or categories ([mofia_collapse()]).}
+#'   \item{Error "Estimation failed"}{The estimates reached the edge of the
+#'     region where the likelihood can be computed, typically because the model
+#'     is not identified. The message names the parameters concerned; simplify
+#'     the model.}
+#' }
+#' With a residual correlation, [mofia_rescor()] reports whether its estimate
+#' is at the bound 0 and whether that solution was verified.
+#'
+#' @section Standard errors:
+#' `mofia()` computes the information matrix once (unless `compute_se = FALSE`).
+#' The type of standard error is chosen afterwards, in [summary.mofia()],
+#' [vcov.mofia()], [confint.mofia()] and the tests: `"MLR"` (robust to
+#' misspecification, the default), `"ML"` or `"MLF"`. Keep the default exact
+#' information; `information = "reduced"` exists for comparison with other
+#' software (see [mofia_details]).
+#'
+#' @section Quadrature:
+#' The factors are integrated out with an adaptive rule centred at each
+#' person's posterior. With only continuous items it is exact. With categorical
+#' items, the log-likelihood at the estimates is recomputed with a finer rule;
+#' if it changes by more than `accuracy`, the model is refitted with the finer
+#' rule, up to three times. A warning says when this did not settle; then
+#' increase `nq`. The nodes used and the check are stored in `$nq` and
+#' `$quadrature`.
+#'
 #' @param model A `mofia_model` from [mofia_model()].
-#' @param link `"logit"` (default) or `"probit"` for categorical items.
+#' @param link `"logit"` (default) or `"probit"` for categorical items (probit
+#'   for a normal-ogive model); not used for continuous items.
 #' @param nq Quadrature nodes per factor dimension (default 31, 15, 9, 7, 5, 4
 #'   for 1 to 6 factors; 7, 7, 5, 5, 4, 3 for models with only continuous items,
-#'   whose adaptive rule is exact). See *Quadrature*.
-#' @param accuracy Tolerance of the quadrature check (log-likelihood units), or
-#'   `NULL` to skip the check. See *Quadrature*.
-#' @param start Optional named vector of starting values.
+#'   whose adaptive rule is exact). Increase it when the quadrature check
+#'   warns; see *Quadrature*.
+#' @param accuracy Tolerance of the quadrature check (log-likelihood units). `NULL`
+#'   skips the check and its refits, which saves time but leaves the accuracy
+#'   of the log-likelihood unchecked. See *Quadrature*.
+#' @param start Optional named vector of starting values, e.g. the estimates of
+#'   a simpler model (`coef(simpler_fit)`); names that are not parameters of
+#'   the model are ignored. Use it when a fit does not converge from the
+#'   default starting values.
 #' @param starts Number of starts. The first uses the default starting values;
 #'   the others perturb them randomly (set a seed for reproducibility). The fit
 #'   with the highest log-likelihood is returned; all log-likelihoods are kept
-#'   in `$starts`. Useful when a model may have several local maxima.
-#' @param se Compute standard errors? (Requires one numerical differentiation of
-#'   the analytic gradient.)
-#' @param control List of control options passed to [stats::nlminb()].
-#' @param verbose Print progress?
+#'   in `$starts`. Use several when a fit ends at a saddle point or the model
+#'   may have several local maxima.
+#' @param compute_se Compute the information matrix and standard errors?
+#'   Needed for standard errors, tests and the check that the solution is a
+#'   maximum (`status`); `FALSE` saves one numerical differentiation of the
+#'   gradient. The type of standard error is chosen later, in [summary.mofia()],
+#'   [vcov.mofia()] and the tests.
+#' @param se Deprecated name of `compute_se`.
+#' @param control List of control options passed to [stats::nlminb()] in each
+#'   outer iteration (see [mofia_details]); rarely needed.
+#' @param verbose Print progress (useful for slow fits)?
 #' @param threads Number of threads for the likelihood (OpenMP, where
 #'   available). Default: `getOption("mofia.threads", 1)`. If the package was
 #'   built without OpenMP support (for example with a compiler that lacks it),
 #'   more than one thread cannot be used: a message says so and the likelihood
 #'   is computed serially (`$threads` of the fit records requested and used
-#'   threads).
+#'   threads). When a fit on one thread took more than 30 seconds on a build
+#'   with OpenMP, `print()` suggests more threads.
 #'
 #' @return An object of class `mofia` with components including
 #'   `coefficients`, `loglik`, `npar`, `nobs`, `converged`, `status` (`"ok"`,
-#'   `"saddle"` or `"singular"`; `NULL` with `se = FALSE`), `se_note` (why
+#'   `"saddle"` or `"singular"`; `NULL` with `compute_se = FALSE`), `se_note` (why
 #'   standard errors are not available, if they are not), `information_eigen`
 #'   (smallest and largest eigenvalue of the information matrix, in the parameters' units),
 #'   `information_eigen_scaled` (the same for the information matrix scaled to
 #'   unit diagonal, which `status` is based on), `threads`, `quadrature` (log-likelihood at the
 #'   estimates for the node counts compared), `newton_decrement`, `vcov` (a list
 #'   of covariance matrices), `scaling` (robust scaling correction factors),
-#'   `optimizer` (the final [stats::nlminb()] run's `convergence`, `message`
-#'   and `iterations`, the number of `outer_iterations`, and, only if the
-#'   monotone outer loop acted, `monotone`: one row per such outer iteration
-#'   with the node count `nq`, its `iter_max` for [stats::nlminb()], the
-#'   re-adapted log-likelihood at its start and end, the number of step
-#'   `halvings` (`NA` if it was undone) and the resulting `loglik`; and, only
-#'   if there were any, `exact_outer`, the number of outer iterations in which
-#'   the adaptation was recomputed at every evaluation; with a residual
-#'   correlation, `psi_trials`, one row per transition between a free variance
-#'   and the bound (node count, outer iteration, action, variance and
-#'   re-adapted log-likelihood; a row records the point the action starts
-#'   from, i.e. the free point for `"floor; try psi = 0"` and the bound for a
-#'   `"return"`, except that a `"leave"` row records the point the variance
-#'   moves to, an `"accepted"` or `"kept"` row the point kept, a `"check"`
-#'   row the visited variance found higher at the bound's other parameters,
-#'   and a `"finer rule"` row, with `outer` `NA`, the bound with the rule of
-#'   the quadrature check), and
-#'   `incomplete`, why its optimization did not finish, if it did not),
+#'   `optimizer` (the optimizer's final state; see
+#'   [mofia_details]),
 #'   `model`, `link`,
 #'   `nq`, `at_bound` (names of parameters at a bound: `psi[.rc1]` when a
-#'   residual correlation's variance is 0) and, with a residual correlation,
-#'   `rescor` (see [mofia_rescor()]).
+#'   residual correlation's variance is 0), with a residual correlation,
+#'   `rescor` (see [mofia_rescor()]), and, if a moderation effect of a
+#'   categorical item has no finite estimate, `separation`: the separation
+#'   found in the data (see [mofia_model()]), with a warning. Such estimates
+#'   diverge; their standard errors are not meaningful, and Wald,
+#'   likelihood-ratio and score tests that involve the fit warn. And
+#'   `large_shift`, if a moderated threshold shift spans more than 15 logit or
+#'   9 probit units over the cases that answered the item (`item`, `span`,
+#'   `parameters`; one row per parameter): its response probabilities are then
+#'   practically 0 or 1 at some moderator values. That can be separation along
+#'   a moderator (also a continuous one), which the fitted value cannot tell
+#'   from a large finite effect, so it is reported as a note, with a warning,
+#'   and repeated by tests that involve it.
 #' @seealso [mofia_model()], [summary.mofia()], [anova.mofia()],
 #'   [mofia_wald()], [mofia_simulate()]
 #' @references
@@ -225,10 +352,18 @@
 #' fit
 #' summary(fit)
 #' @export
-mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, se = TRUE,
-                  starts = 1, control = list(), verbose = FALSE, threads = NULL, accuracy = 0.005) {
+mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, compute_se = TRUE,
+                  starts = 1, control = list(), verbose = FALSE, threads = NULL, accuracy = 0.005, se = NULL) {
   if (!inherits(model, "mofia_model")) stop("'model' must be created with mofia_model().")
   link <- match.arg(link)
+  if (!is.null(se)) {                # deprecated name of compute_se (renamed after 0.1.1)
+    if (is.character(se))
+      stop("mofia() computes all standard-error types; choose one (e.g. se = \"", se[1], "\") in summary(), vcov(), ",
+           "confint() or the tests. Use compute_se = TRUE or FALSE to compute standard errors or not.", call. = FALSE)
+    warning("Argument 'se' of mofia() is deprecated; use 'compute_se' instead.", call. = FALSE)
+    compute_se <- se
+  }
+  if (!isTRUE(compute_se) && !isFALSE(compute_se)) stop("'compute_se' must be TRUE or FALSE.", call. = FALSE)
   cont_only <- all(model$cont)
   if (cont_only) link <- "logit"   # irrelevant for continuous items
   if (!is.null(threads)) { old <- options(mofia.threads = threads); on.exit(options(old), add = TRUE) }
@@ -245,17 +380,27 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
     if (any(k) && !(is.finite(st[k]) && st[k] >= 0))
       stop("The start value of psi[.rc1] (the variance of the residual factor) must be finite and non-negative.",
            call. = FALSE)
+    .check_start(st, model, link, nodes)
   }
   ctrl <- utils::modifyList(list(eval.max = 3000, iter.max = 2000, rel.tol = 1e-10), control)
   t0 <- proc.time()[[3]]
   runs <- vector("list", starts)
   tol <- .mono_tol(cont_only, accuracy)
   runs[[1]] <- .mofia_optimize(model, link, nodes, st, ctrl, verbose, tol)
+  failed <- rep(NA_character_, starts)                # why a random start was dropped
   for (r in seq_len(starts)[-1]) {
     if (verbose) message(sprintf("random start %d", r))
-    runs[[r]] <- tryCatch(.mofia_optimize(model, link, nodes, .perturb_start(st, model), ctrl, verbose, tol),
-                          error = function(e) NULL)
+    # runs[r] <- list(...): a failed start keeps its (NULL) slot; runs[[r]] <- NULL would delete it
+    runs[r] <- list(tryCatch({
+      sr <- .perturb_start(st, model)
+      why <- tryCatch({ .check_start(sr, model, link, nodes); NULL }, error = function(e) conditionMessage(e))
+      if (!is.null(why)) stop(why)
+      .mofia_optimize(model, link, nodes, sr, ctrl, verbose, tol)
+    }, error = function(e) { failed[r] <<- conditionMessage(e); NULL }))
   }
+  if (any(!is.na(failed)))
+    message(sprintf("%d of %d random starts were dropped (see $starts): %s", sum(!is.na(failed)), starts - 1,
+                    paste(unique(failed[!is.na(failed)]), collapse = "; ")))
   lls <- vapply(runs, function(r) if (is.null(r)) NA_real_ else r$loglik, 1)
   best <- which.max(lls); run <- runs[[best]]
   if (starts > 1 && lls[best] - lls[1] > 1e-3)
@@ -293,8 +438,11 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
           llf <- as.numeric(.mofia_ll(theta, model, link, nodes_f, adapt = adapt_f))
           quad <- rbind(quad[quad$nq != nq, ], data.frame(nq = c(nq, nqf), logLik = c(ll0, llf)))
           if (!(is.finite(llf) && is.finite(ll0) && abs(llf - ll0) <= accuracy))
-            warning(sprintf(paste0("The quadrature check reached its limit (%d nodes per factor; the log-likelihood changes by ",
-                                   "%.3g with %d nodes); the log-likelihood may still be inaccurate."), nq, llf - ll0, nqf), call. = FALSE)
+            warning(sprintf(paste0("The quadrature check reached its limit (%d nodes per factor; %s); the ",
+                                   "log-likelihood may still be inaccurate."), nq,
+                            if (is.finite(llf) && is.finite(ll0))
+                              sprintf("the log-likelihood changes by %.3g with %d nodes", llf - ll0, nqf)
+                            else sprintf("the log-likelihood is not finite with %d nodes", nqf)), call. = FALSE)
           check_bound(nodes_f, adapt_f, llf)
         }
         break
@@ -345,10 +493,10 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
               if (n_exact > 0) list(exact_outer = n_exact), if (!is.null(trials)) list(psi_trials = trials),
               if (!is.null(incomplete)) list(incomplete = incomplete)),
               link = link, nq = nq, quadrature = quad, adapt = adapt, time = unname(proc.time()[[3]] - t0), threads = thr,
-              starts = if (starts > 1) data.frame(start = seq_len(starts), logLik = lls) else NULL,
+              starts = if (starts > 1) data.frame(start = seq_len(starts), logLik = lls, dropped = failed) else NULL,
               model = model, call = call)
   class(fit) <- "mofia"
-  if (se) fit <- .mofia_se(fit)
+  if (compute_se) fit <- .mofia_se(fit)
   if (!is.null(incomplete)) {          # the optimization of psi did not finish: not a verified maximum
     fit$converged <- FALSE
     warning(sprintf(paste0("The optimization of the residual correlation did not finish (%s); the estimates are not a ",
@@ -356,11 +504,51 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
                     paste(incomplete, collapse = "; ")), call. = FALSE)
   }
   if (!is.null(model$rescor)) fit$rescor <- .rescor_result(fit)
+  sep <- model$separation                              # established by the data (see mofia_model())
+  if (!is.null(sep)) {
+    fit$separation <- sep
+    warning(sprintf(paste0("Separation: %s. These moderation effects have no finite estimate (they diverge): their ",
+                           "estimates and standard errors are not meaningful, and tests involving them are not valid. ",
+                           "Remove that moderation, or combine groups or categories."),
+                    paste(sprintf("item '%s' by '%s' (%s; %s)", sep$item, sep$moderator, sep$evidence, sep$parameters),
+                          collapse = "; ")), call. = FALSE)
+  }
+  big <- .large_shift(fit)
+  if (!is.null(big)) {
+    fit$large_shift <- big
+    warning(sprintf(paste0("Large threshold shift: %s, so the response probabilities are practically 0 or 1 at some ",
+                           "moderator values. If the responses are separated there, the estimate diverges (no finite ",
+                           "maximum) and tests of it are not valid; check the item's responses across the moderator."),
+                    paste(vapply(split(big, factor(big$item, unique(big$item))), function(b)
+                      sprintf("'%s' spans %.1f %s units over the cases that answered it (%s)", b$item[1], b$span[1],
+                              fit$link, paste(b$parameters, collapse = ", ")), ""), collapse = "; ")), call. = FALSE)
+  }
   if (is.null(incomplete) && !isTRUE(fit$converged) && identical(fit$status %||% "ok", "ok"))
     warning("The model may not have converged (max |gradient| = ", signif(fit$max_abs_grad, 3),
             if (is.finite(fit$newton_decrement)) paste0(", Newton decrement = ", signif(fit$newton_decrement, 3)), ").",
             call. = FALSE)
   fit
+}
+
+# A large fitted threshold shift: a categorical item whose moderated threshold shift spans more than 15 logit units
+# (9 probit units) over the cases that answered it, so that its response probabilities are practically 0 or 1 for
+# some moderator values. That can be a diverging estimate (separation along a moderator, also a continuous one) or a
+# large finite effect; a fitted value cannot tell which, so this is reported as a note, not as separation. Effects
+# already known to diverge from the data (.separation_groups) are not repeated. One row per parameter; NULL if none.
+.large_shift <- function(fit) {
+  m <- fit$model; pr <- .unpack(fit$coefficients, m); lim <- if (fit$link == "logit") 15 else 9; out <- NULL
+  known <- m$separation$parameters %||% character(0)
+  for (j in which(!m$cont)) {
+    tq <- which(m$threshold_mod[j, ]); o <- !is.na(m$Y[, j]); if (!length(tq) || sum(o) < 2) next
+    Xo <- m$X[o, tq, drop = FALSE]
+    r <- diff(range(drop(Xo %*% pr$B[j, tq]))); if (r <= lim) next
+    own <- abs(pr$B[j, tq]) * apply(Xo, 2, function(x) diff(range(x)))
+    q <- if (any(own > lim)) tq[own > lim] else tq
+    k <- which(m$par$block == "beta" & m$par$item == j & m$par$mod %in% q)
+    par <- setdiff(m$par$name[k], known); if (!length(par)) next
+    out <- rbind(out, data.frame(item = m$items[j], span = r, parameters = par, stringsAsFactors = FALSE))
+  }
+  out
 }
 
 # threads requested (option mofia.threads / argument threads) and threads the build
@@ -442,6 +630,9 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
   if (rc && raw[kp] < .psi_tiny) raw[kp] <- 0
   ad_next <- .mofia_adapt(.to_nat(raw, model), model, link, nodes, NULL)
   ll_start <- as.numeric(.mofia_ll(.to_nat(raw, model), model, link, nodes, adapt = ad_next))
+  # what an undone first outer iteration leaves: the start, and no nlminb run (not the discarded run's diagnostics)
+  opt_ok <- list(par = raw, objective = -ll_start, convergence = NA_integer_, iterations = 0L,
+                 message = "no optimizer run was kept: the first outer iteration was undone")
   if (rc && raw[kp] > 0) visited <- raw[kp]
   for (outer in seq_len(20)) {
     adapt <- ad_next
@@ -631,6 +822,16 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
 # .info_inverse()); negative beyond it: saddle point.
 .pd_tol <- 1e-8
 
+# The same threshold for the status of a fit (.mofia_se()). Its information is a finite-difference Hessian at a
+# point where the optimizer stopped, so an exactly zero eigenvalue (a direction in which the model is not
+# identified) does not come out as zero: in MoFIA's tests and reviews, unidentified models gave smallest scaled
+# eigenvalues of -1.6e-7, +1.5e-7 and -3.7e-5, identified ones at least 7.3e-4 (real-data comparisons: at least
+# 0.012). Eigenvalues within this band count as zero (singular); a clearly negative one is a saddle only if the
+# log-likelihood actually rises along it (.saddle_ascent()). An identified model can also fall in the band when it is
+# ill-conditioned (e.g. a moderator in calendar years); mofia_model() warns about such moderators, and the message of a
+# singular fit gives the remedy (centering).
+.zero_tol <- 1e-5
+
 # Positive-definiteness classification and inverse of a symmetric information-type
 # matrix that do not depend on the units of the parameters. With s = sqrt(|diag(I)|)
 # (1 where the diagonal is 0), the equilibrated matrix C = I / (s s') has the same
@@ -665,6 +866,140 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
     out$status <- "ok"; out$s <- s; out$Cinv <- Ci; out$inverse <- V
   } else if (min(ev) < -thr) out$status <- "saddle"
   out
+}
+
+# A start (natural scale) must be finite, with strictly increasing thresholds, a valid factor covariance structure
+# and a finite log-likelihood; stops with the reason (the optimizer would otherwise fail later and obscurely).
+.check_start <- function(theta, model, link, nodes) {
+  bad <- names(theta)[!is.finite(theta)]
+  if (length(bad)) stop("Start values must be finite numbers; not finite: ", paste(bad, collapse = ", "), call. = FALSE)
+  pr <- .unpack(theta, model)
+  uo <- model$items[vapply(seq_len(model$P), function(j) is.unsorted(pr$tau[[j]], strictly = TRUE), TRUE)]
+  if (length(uo))
+    stop("The start thresholds of each item must be strictly increasing; they are not for: ",
+         paste(uo, collapse = ", "), call. = FALSE)
+  if (!.structural(pr, model)$ok)
+    stop("The start values give no valid factor covariance matrix (a correlation of 1 or more in absolute value, or ",
+         "not positive definite for some cases).", call. = FALSE)
+  # the adapted likelihood, as the optimizer evaluates it (a non-adaptive rule can underflow where it is finite)
+  a <- tryCatch(.mofia_adapt(theta, model, link, nodes, NULL), error = function(e) NULL)
+  ll <- if (is.null(a)) NA_real_
+        else tryCatch(as.numeric(.mofia_ll(theta, model, link, nodes, adapt = a)), error = function(e) NA_real_)
+  if (!isTRUE(is.finite(ll)))
+    .estimation_error("Estimation failed: the log-likelihood is not finite at the start values.")
+  invisible(TRUE)
+}
+
+# Continuous items whose residual variance is practically 0 (below 1e-6 of the item's conditional variance given the
+# moderators: common variance lambda' Sigma lambda plus residual variance; not its observed variance, which a modeled
+# mean shift inflates) for every case, or for every case of a group of a binary moderator of that residual variance
+# (an independently modeled group at its boundary): a Heywood case, a maximum at the boundary of the parameter space.
+# Attribute "where": "all cases" or the group (e.g. "z = 1"), by item. Attribute "pars": the residual-variance
+# parameters at the boundary, by item: all of the item's for all cases; for a group, the group's contrast
+# omega[item, z], and the baseline omega0[item] unless the other group is coded 0 (then the baseline is that group's
+# log variance, estimated from its cases alone).
+.heywood_items <- function(fit) {
+  m <- fit$model; out <- character(0); where <- character(0); pars <- list()
+  none <- structure(out, where = where, pars = pars)
+  if (!any(m$cont)) return(none)
+  ei <- .engine_inputs(fit$coefficients, m); if (is.null(ei)) return(none)
+  P <- m$P; D <- m$D; pt <- m$par
+  for (j in which(m$cont)) {
+    common <- numeric(m$N)
+    for (e in seq_len(D)) {                             # || L' lambda ||^2 with L the Cholesky factor of Sigma_i
+      v <- numeric(m$N)
+      for (d in e:D) v <- v + ei$LAM[, j + P * (d - 1)] * ei$CL[, .lt_index(d, e)]
+      common <- common + v^2
+    }
+    tiny <- ei$RV[, j] / (common + ei$RV[, j]) < 1e-6
+    if (!all(is.finite(tiny))) next
+    rv <- pt$block %in% c("omega0", "omega") & pt$item %in% j
+    if (all(tiny)) { w <- "all cases"; pj <- pt$name[rv] } else {
+      g <- character(0); pj <- character(0)
+      for (q in which(m$resvar_mod[j, ])) {
+        vals <- unique(m$X[, q]); if (length(vals) != 2) next
+        for (k in 1:2) if (all(tiny[m$X[, q] == vals[k]])) {
+          g <- c(g, sprintf("%s = %s", m$moderators[q], format(vals[k])))
+          pj <- c(pj, pt$name[rv & pt$block == "omega" & pt$mod %in% q],
+                  if (vals[3 - k] != 0) pt$name[rv & pt$block == "omega0"])
+        }
+      }
+      w <- paste(g, collapse = ", ")
+    }
+    if (nzchar(w)) { out <- c(out, m$items[j]); where <- c(where, w); pars[[m$items[j]]] <- unique(pj) }
+  }
+  structure(out, where = stats::setNames(where, out), pars = pars)
+}
+
+# names of the residual-variance parameters at the boundary in the Heywood cases of a fit (their standard errors are
+# not valid)
+.heywood_pars <- function(fit) {
+  if (!length(fit$heywood)) return(character(0))
+  unique(unlist(attr(.heywood_items(fit), "pars"), use.names = FALSE))
+}
+
+# the Heywood items of a fit with where they are at the boundary, e.g. "'y1' (z = 1)"
+.heywood_label <- function(fit) {
+  if (!length(fit$heywood)) return(character(0))
+  hw <- .heywood_items(fit); w <- attr(hw, "where"); hw <- as.vector(hw)
+  sprintf("'%s' (%s)", hw, w[hw])
+}
+
+# Notes on parameters whose inference the fit already knows to be invalid or doubtful: separation established by the
+# data, a large fitted threshold shift (possibly diverging), a Heywood boundary. 'what' names the inference, plural
+# (e.g. "Wald tests"). Used by every function that reports tests or intervals of single parameters.
+.inference_notes <- function(fit, params, what) {
+  sep <- intersect(params, fit$separation$parameters %||% character(0))
+  if (length(sep))
+    warning(sprintf("Separation: %s diverge (no finite estimate), so their %s are not valid.",
+                    paste(sep, collapse = ", "), what), call. = FALSE)
+  big <- intersect(params, fit$large_shift$parameters %||% character(0))
+  if (length(big))
+    warning(sprintf("Large threshold shift: %s may diverge (see $large_shift); if the responses are separated, their %s are not valid.",
+                    paste(big, collapse = ", "), what), call. = FALSE)
+  hw <- intersect(params, .heywood_pars(fit))
+  if (length(hw))
+    warning(sprintf("Heywood case: %s are at the boundary (residual variance practically 0), so their %s are not valid.",
+                    paste(hw, collapse = ", "), what), call. = FALSE)
+  invisible()
+}
+
+# Does the log-likelihood rise along the direction of most negative curvature of the information I (over the free
+# parameters 'free')? A saddle point has such ascent; a ridge of equal likelihood (a direction in which the model is
+# not identified), whose zero eigenvalue the finite differences or a stop short of the ridge displaced below zero,
+# has not. The direction d is the eigenvector of the smallest eigenvalue lambda of the scaled information
+# (d = v / s), and kappa = lambda / |d|^2 the curvature along the unit vector d / |d|. Steps along it (both signs) are
+# chosen so that the quadratic model predicts gains of 1e-4, 1e-3, 1e-2 and 0.1 (step sqrt(2 gain / |kappa|)), which
+# does not depend on how the information is scaled (near a saddle its diagonal can be close to zero). The likelihood
+# is evaluated with the quadrature re-adapted. Ascent: an observed gain of at least half the predicted one and above
+# 1e-6 (the Newton-decrement tolerance), so that quadrature differences between nearby points are not taken for it.
+# With only continuous items the adapted quadrature is exact: predicted gains from 1e-7 and observed gains above
+# rounding (1e-9, or 1e-12 of |logLik|).
+.saddle_ascent <- function(fit, I, free) {
+  s <- sqrt(abs(diag(I))); s[s == 0] <- 1
+  e <- eigen(I / outer(s, s), symmetric = TRUE); k <- which.min(e$values)
+  d <- e$vectors[, k] / s; nd <- sqrt(sum(d^2)); u <- d / nd; kappa <- e$values[k] / nd^2
+  if (!is.finite(kappa) || kappa >= 0) return(FALSE)
+  model <- fit$model; nodes <- .mofia_nodes(fit$nq, model$D); th0 <- fit$coefficients
+  ll <- function(th) {
+    a <- tryCatch(.mofia_adapt(th, model, fit$link, nodes, fit$adapt), error = function(e) NULL)
+    if (is.null(a)) return(-Inf)
+    v <- tryCatch(as.numeric(.mofia_ll(th, model, fit$link, nodes, adapt = a)), error = function(e) -Inf)
+    if (is.finite(v)) v else -Inf
+  }
+  l0 <- ll(th0)
+  if (!is.finite(l0)) return(TRUE)                     # cannot tell: keep the saddle classification
+  # with only continuous items the adapted quadrature is exact, so much smaller gains can be told from rounding: a
+  # shallow saddle (a total gain of 3e-5 at a zero-loading point) is then found as well
+  exact <- all(model$cont)
+  preds <- if (exact) c(1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 0.1) else c(1e-4, 1e-3, 1e-2, 0.1)
+  floor_gain <- if (exact) max(1e-9, 1e-12 * abs(l0)) else 1e-6
+  for (pred in preds) for (sg in c(-1, 1)) {
+    th <- th0; th[free] <- th0[free] + sg * sqrt(2 * pred / abs(kappa)) * u
+    gain <- ll(th) - l0
+    if (gain > floor_gain && gain >= pred / 2) return(TRUE)
+  }
+  FALSE
 }
 
 # central-difference step for each parameter: relative to the parameter, and for
@@ -774,7 +1109,13 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
   # uses the equilibrated matrix (independent of parameter units, see .info_inverse);
   # the raw spectrum is kept as a diagnostic.
   dimnames(I_exact) <- dimnames(I_red) <- dn
-  ex <- .info_inverse(I_exact)
+  ex <- .info_inverse(I_exact, tol = .zero_tol)
+  flat <- FALSE
+  if (identical(ex$status, "saddle") && !.saddle_ascent(fit, I_exact, free)) { ex$status <- "singular"; flat <- TRUE }
+  # a residual variance at its boundary 0 (a Heywood case), at any status: no interior maximum in that direction
+  hw <- .heywood_items(fit); hw_where <- attr(hw, "where")
+  hw_pars <- unique(unlist(attr(hw, "pars"), use.names = FALSE)); hw <- as.vector(hw)
+  if (length(hw)) { fit$heywood <- hw; if (!identical(ex$status, "ok")) ex$status <- "singular" }
   ev <- if (all(is.finite(I_exact))) eigen(I_exact, symmetric = TRUE, only.values = TRUE)$values else NA_real_
   fit$information_eigen <- c(min = min(ev), max = max(ev))
   fit$information_eigen_scaled <- ex$eigen
@@ -784,14 +1125,35 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
     fit$converged <- FALSE; fit$vcov <- NULL; fit$scaling <- NULL; fit$npar_free <- NULL; fit$newton_decrement <- NA_real_
     fit$se_note <- if (fit$status == "saddle")
       sprintf("the solution is a saddle point, not a maximum (smallest eigenvalue of the scaled information matrix %.3g)", ex$eigen[["min"]])
+    else if (length(hw))
+      sprintf(paste0("the maximum lies at the boundary of the parameter space: the residual variance of %s is ",
+                     "practically 0 (a Heywood case), so the information matrix is not positive definite (smallest ",
+                     "eigenvalue of the scaled information matrix %.3g)"),
+              paste(sprintf("'%s'", hw), collapse = ", "), ex$eigen[["min"]])
     else sprintf(paste0("the information matrix is singular (smallest eigenvalue of the scaled information matrix %.3g, ",
-                        "largest %.3g): the model is not identified, or not identified by these data"),
-                 ex$eigen[["min"]], ex$eigen[["max"]])
+                        "largest %.3g%s): the model is not identified, or not identified by these data"),
+                 ex$eigen[["min"]], ex$eigen[["max"]],
+                 if (flat) "; the log-likelihood does not rise along the direction of negative curvature" else "")
     warning("Standard errors and tests are not available: ", fit$se_note, ". ",
-            if (fit$status == "saddle") "Try other starting values (starts > 1)." else "Check the anchor items.",
+            if (fit$status == "saddle") "Try other starting values (starts > 1)."
+            else if (length(hw)) paste0("More starting values cannot help; the data may support no residual variance ",
+                                        "for that item, or the model may be misspecified.")
+            else paste0("More starting values usually cannot help (a very shallow saddle point can look like this); ",
+                        "check the anchor items and the moderation. If a moderator is far from 0 relative to its ",
+                        "spread (e.g. calendar years or dates), the model may be identified but too ill-conditioned ",
+                        "for this check: centering it (or standardize = TRUE) can help, but gives an equivalent model ",
+                        "only if every parameter whose baseline moves with the origin is free, so check that the ",
+                        "centered model is the one you intend."),
             call. = FALSE)
     return(fit)
   }
+  if (check && length(hw))
+    warning(sprintf(paste0("The residual variance of %s is practically 0 (a Heywood case): the maximum lies at the ",
+                           "boundary of the parameter space, so the standard errors of %s and tests of them are not ",
+                           "valid. The data may support no residual variance for the item (in that group), or the ",
+                           "model may be misspecified."),
+                    paste(sprintf("'%s' (%s)", hw, hw_where[hw]), collapse = ", "),
+                    paste(hw_pars, collapse = ", ")), call. = FALSE)
 
   # sandwich, scaling factor and Newton decrement in equilibrated coordinates, then
   # back to the parameter units: A^-1 B A^-1 = (C^-1 (B/ss') C^-1) / ss'

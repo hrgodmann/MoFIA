@@ -34,10 +34,30 @@ link in both programs.
   between the estimates and the range of the standard-error ratios, and, for
   each specification, the scaled likelihood-ratio tests between the nested
   models.
+* `comparison_results.txt` is the output of `compare_MoFIA_Mplus.R`, with the
+  MoFIA, R and Mplus versions that produced it.
 * `datasets/` contains the data: `paranormal_beliefs_all_cleanedFull.csv`,
   read by `MoFIA_Comp.R`, and the `.dat` files read by the Mplus inputs.
   `MoFIA_Comp.R` takes HS39 and BFI2 from the R packages lavaan and
   ShinyItemAnalysis.
+
+## Results
+
+In `comparison_results.txt`: the log-likelihoods of the continuous models
+(Model2, Model3) agree to the three decimals Mplus prints; those of the ordinal
+models differ by at most 0.022. The largest difference between the estimates of
+a model is 0.0005 to 0.0021. For the continuous models this is the size of the
+rounding of the Mplus output (3 decimals); for the ordinal models it is larger.
+
+The standard errors and scaled likelihood-ratio tests use MoFIA's exact
+information for continuous items and its reduced information for ordinal items
+(column `information_MoFIA`; `compare_MoFIA_Mplus.R` chooses it), which
+reproduces Mplus: the ratios of the standard errors (Mplus/MoFIA) are 0.986 to
+1.018, and the scaled statistics differ by at most 0.25 (Model1 scalar vs
+metric: 776.41 in MoFIA, 776.16 in Mplus, 24 df). With MoFIA's default exact
+information, the ordinal models' ratios are 0.90 to 1.54 and the scaled
+statistics differ by up to 2.65. The reduced information is robust only when
+the model is correctly specified (see `?mofia_details`).
 
 ## Rerunning the comparison
 

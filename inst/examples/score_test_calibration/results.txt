@@ -1,0 +1,135 @@
+Results of score_test_null.R
+MoFIA 0.1.1, built from commit 9b341a6 (fix/julius-review), R version 4.5.3 (2026-03-11), aarch64-apple-darwin20,
+2026-12-10. A seeded subset (60 screen and 40 LR replications per condition, 2026-12-11) was rerun with the
+later score-test code and gave the same p-values (to 1e-8).
+Rates of rejection at .05 and .01; below_05_m: rate below .05/m (m tests per replication);
+fwer_*: familywise error rate (any rejection among the m tests), unadjusted, Holm and BH.
+Errors (failed or nonconverged fits): 0 in all conditions.
+
+1. Screen: all candidates of the scalar model (by parameter and by item)
+
+ condition reps    by statistic  m  rej05  rej01 below_05_m fwer_none fwer_holm fwer_bh
+   cat_500 1000 param       mlr 24 0.0475 0.0089     0.0018     0.682     0.042   0.046
+   cat_500 1000 param        ml 24 0.0550 0.0119     0.0025     0.744     0.056   0.057
+   cat_500 1000  item       mlr 12 0.0463 0.0079     0.0030     0.426     0.034   0.035
+   cat_500 1000  item        ml 12 0.0587 0.0127     0.0053     0.510     0.061   0.064
+  cont_500 1000 param       mlr 36 0.0521 0.0108     0.0013     0.845     0.043   0.046
+  cont_500 1000 param        ml 36 0.0510 0.0107     0.0014     0.837     0.048   0.051
+  cont_500 1000  item       mlr 18 0.0533 0.0106     0.0027     0.614     0.047   0.047
+  cont_500 1000  item        ml 18 0.0517 0.0109     0.0032     0.606     0.054   0.056
+   cat_250 1000 param       mlr 24 0.0425 0.0072     0.0010     0.611     0.025   0.025
+   cat_250 1000 param        ml 24 0.0572 0.0128     0.0030     0.722     0.071   0.074
+   cat_250 1000  item       mlr 12 0.0367 0.0053     0.0018     0.353     0.021   0.021
+   cat_250 1000  item        ml 12 0.0625 0.0145     0.0080     0.507     0.090   0.092
+  cont_250 1000 param       mlr 36 0.0569 0.0126     0.0019     0.863     0.066   0.068
+  cont_250 1000 param        ml 36 0.0552 0.0127     0.0020     0.856     0.071   0.073
+  cont_250 1000  item       mlr 18 0.0599 0.0121     0.0038     0.659     0.065   0.068
+  cont_250 1000  item        ml 18 0.0591 0.0146     0.0042     0.658     0.072   0.076
+  cat_1000 1000 param       mlr 24 0.0489 0.0102     0.0025     0.676     0.058   0.059
+  cat_1000 1000 param        ml 24 0.0515 0.0116     0.0030     0.695     0.068   0.069
+  cat_1000 1000  item       mlr 12 0.0478 0.0099     0.0042     0.435     0.048   0.050
+  cat_1000 1000  item        ml 12 0.0524 0.0125     0.0053     0.461     0.059   0.061
+ cont_1000 1000 param       mlr 36 0.0517 0.0109     0.0013     0.849     0.048   0.049
+ cont_1000 1000 param        ml 36 0.0523 0.0107     0.0014     0.852     0.051   0.052
+ cont_1000 1000  item       mlr 18 0.0543 0.0112     0.0026     0.614     0.046   0.047
+ cont_1000 1000  item        ml 18 0.0545 0.0114     0.0028     0.612     0.050   0.052
+
+By parameter type:
+
+ condition    by statistic    type tests  rej05  rej01 below_05_m
+   cat_500 param       mlr lambda1 12000 0.0456 0.0079     0.0012
+   cat_500 param       mlr    beta 12000 0.0495 0.0098     0.0025
+   cat_500 param        ml lambda1 12000 0.0585 0.0135     0.0024
+   cat_500 param        ml    beta 12000 0.0514 0.0103     0.0025
+   cat_500  item       mlr lambda1  6000 0.0432 0.0065     0.0020
+   cat_500  item       mlr    beta  6000 0.0495 0.0093     0.0040
+   cat_500  item        ml lambda1  6000 0.0635 0.0152     0.0065
+   cat_500  item        ml    beta  6000 0.0538 0.0102     0.0042
+  cont_500 param       mlr lambda1 12000 0.0537 0.0102     0.0009
+  cont_500 param       mlr   omega 12000 0.0520 0.0118     0.0015
+  cont_500 param       mlr    beta 12000 0.0506 0.0102     0.0013
+  cont_500 param        ml lambda1 12000 0.0543 0.0118     0.0017
+  cont_500 param        ml   omega 12000 0.0476 0.0100     0.0010
+  cont_500 param        ml    beta 12000 0.0511 0.0105     0.0015
+  cont_500  item       mlr lambda1  6000 0.0508 0.0097     0.0025
+  cont_500  item       mlr    beta  6000 0.0533 0.0100     0.0027
+  cont_500  item       mlr   omega  6000 0.0558 0.0120     0.0030
+  cont_500  item        ml lambda1  6000 0.0533 0.0142     0.0048
+  cont_500  item        ml    beta  6000 0.0535 0.0092     0.0028
+  cont_500  item        ml   omega  6000 0.0482 0.0093     0.0020
+   cat_250 param       mlr lambda1 12000 0.0374 0.0058     0.0008
+   cat_250 param       mlr    beta 12000 0.0477 0.0086     0.0013
+   cat_250 param        ml lambda1 12000 0.0618 0.0156     0.0042
+   cat_250 param        ml    beta 12000 0.0526 0.0101     0.0019
+   cat_250  item       mlr lambda1  6000 0.0297 0.0043     0.0018
+   cat_250  item       mlr    beta  6000 0.0437 0.0063     0.0017
+   cat_250  item        ml lambda1  6000 0.0722 0.0198     0.0122
+   cat_250  item        ml    beta  6000 0.0528 0.0092     0.0038
+  cont_250 param       mlr    beta 12000 0.0563 0.0127     0.0018
+  cont_250 param       mlr lambda1 12000 0.0517 0.0107     0.0014
+  cont_250 param       mlr   omega 12000 0.0627 0.0145     0.0023
+  cont_250 param        ml    beta 12000 0.0560 0.0126     0.0020
+  cont_250 param        ml lambda1 12000 0.0559 0.0132     0.0022
+  cont_250 param        ml   omega 12000 0.0537 0.0123     0.0018
+  cont_250  item       mlr    beta  6000 0.0585 0.0122     0.0038
+  cont_250  item       mlr lambda1  6000 0.0533 0.0097     0.0032
+  cont_250  item       mlr   omega  6000 0.0680 0.0143     0.0043
+  cont_250  item        ml    beta  6000 0.0583 0.0153     0.0047
+  cont_250  item        ml lambda1  6000 0.0598 0.0158     0.0047
+  cont_250  item        ml   omega  6000 0.0590 0.0127     0.0032
+  cat_1000 param       mlr lambda1 12000 0.0457 0.0082     0.0018
+  cat_1000 param       mlr    beta 12000 0.0521 0.0122     0.0031
+  cat_1000 param        ml lambda1 12000 0.0509 0.0105     0.0028
+  cat_1000 param        ml    beta 12000 0.0520 0.0127     0.0031
+  cat_1000  item       mlr    beta  6000 0.0512 0.0117     0.0055
+  cat_1000  item       mlr lambda1  6000 0.0445 0.0082     0.0028
+  cat_1000  item        ml    beta  6000 0.0517 0.0130     0.0055
+  cat_1000  item        ml lambda1  6000 0.0532 0.0120     0.0050
+ cont_1000 param       mlr   omega 12000 0.0556 0.0134     0.0018
+ cont_1000 param       mlr    beta 12000 0.0485 0.0091     0.0010
+ cont_1000 param       mlr lambda1 12000 0.0509 0.0102     0.0013
+ cont_1000 param        ml   omega 12000 0.0542 0.0119     0.0016
+ cont_1000 param        ml    beta 12000 0.0494 0.0089     0.0011
+ cont_1000 param        ml lambda1 12000 0.0532 0.0113     0.0017
+ cont_1000  item       mlr   omega  6000 0.0610 0.0147     0.0028
+ cont_1000  item       mlr    beta  6000 0.0483 0.0085     0.0022
+ cont_1000  item       mlr lambda1  6000 0.0535 0.0105     0.0028
+ cont_1000  item        ml   omega  6000 0.0575 0.0135     0.0030
+ cont_1000  item        ml    beta  6000 0.0498 0.0093     0.0020
+ cont_1000  item        ml lambda1  6000 0.0562 0.0113     0.0033
+
+2. Score vs likelihood-ratio tests, 1-df effects of x for items y1, y3, y5 (n: tests)
+
+ condition    type      test    n  rej05  rej01
+  cont_250    beta score_mlr 9000 0.0580 0.0143
+  cont_250    beta  score_ml 9000 0.0616 0.0149
+  cont_250    beta        lr 9000 0.0579 0.0137
+  cont_250    beta lr_scaled 9000 0.0600 0.0152
+  cont_250 lambda1 score_mlr 9000 0.0510 0.0107
+  cont_250 lambda1  score_ml 9000 0.0560 0.0142
+  cont_250 lambda1        lr 9000 0.0506 0.0106
+  cont_250 lambda1 lr_scaled 9000 0.0686 0.0194
+  cont_250   omega score_mlr 9000 0.0577 0.0127
+  cont_250   omega  score_ml 9000 0.0511 0.0111
+  cont_250   omega        lr 9000 0.0514 0.0113
+  cont_250   omega lr_scaled 9000 0.0743 0.0228
+   cat_250    beta score_mlr 9000 0.0480 0.0088
+   cat_250    beta  score_ml 9000 0.0496 0.0094
+   cat_250    beta        lr 9000 0.0502 0.0098
+   cat_250    beta lr_scaled 9000 0.0526 0.0119
+   cat_250 lambda1 score_mlr 9000 0.0403 0.0057
+   cat_250 lambda1  score_ml 9000 0.0658 0.0183
+   cat_250 lambda1        lr 9000 0.0587 0.0132
+   cat_250 lambda1 lr_scaled 9000 0.0599 0.0171
+  cont_500    beta score_mlr 6000 0.0532 0.0105
+  cont_500    beta  score_ml 6000 0.0538 0.0105
+  cont_500    beta        lr 6000 0.0522 0.0095
+  cont_500    beta lr_scaled 6000 0.0530 0.0107
+  cont_500 lambda1 score_mlr 6000 0.0563 0.0125
+  cont_500 lambda1  score_ml 6000 0.0610 0.0137
+  cont_500 lambda1        lr 6000 0.0590 0.0117
+  cont_500 lambda1 lr_scaled 6000 0.0658 0.0183
+  cont_500   omega score_mlr 6000 0.0525 0.0108
+  cont_500   omega  score_ml 6000 0.0500 0.0098
+  cont_500   omega        lr 6000 0.0505 0.0100
+  cont_500   omega lr_scaled 6000 0.0605 0.0155

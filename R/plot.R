@@ -24,11 +24,15 @@
 #' @param moderator The moderator variable to vary (a variable name, also for
 #'   formula moderators). Default: the first.
 #' @param items Items to show (`"loadings"`, `"items"`). Default: items with
-#'   moderated loadings (`"loadings"`) or with any moderation (`"items"`), at
-#'   most six.
+#'   moderated loadings (`"loadings"`) or with any moderation (`"items"`; with
+#'   `factor`, those that load on it), at most six.
 #' @param values For `type = "items"`: moderator values at which to draw the
 #'   curves. Default: mean - 1 SD, mean, mean + 1 SD for a continuous
 #'   moderator, all values otherwise.
+#' @param factor For `type = "items"`: the factor to vary. Default: for an item
+#'   that loads on several factors, one panel per factor, each varying that
+#'   factor with the others held at 0 (so that the moderation of every loading
+#'   is shown); with `factor`, only that factor's panel.
 #' @param at Named list of values for the other moderator variables.
 #' @param level Confidence level of the bands.
 #' @param se Standard-error type for the bands; see [vcov.mofia()].
@@ -44,7 +48,7 @@
 #' plot(fit, "items", items = "DevilPossession", moderator = "Male")
 #' @export
 plot.mofia <- function(x, type = c("factors", "loadings", "items"), moderator = NULL, items = NULL,
-                       values = NULL, at = list(), level = 0.95, se = c("MLR", "ML", "MLF"), ...) {
+                       values = NULL, at = list(), level = 0.95, se = c("MLR", "ML", "MLF"), factor = NULL, ...) {
   type <- match.arg(type); se <- match.arg(se)
   model <- x$model; des <- model$design
   if (!length(des$vars)) stop("The model has no moderators.")
@@ -137,20 +141,35 @@ plot.mofia <- function(x, type = c("factors", "loadings", "items"), moderator = 
   }
 
   # item response functions
-  if (is.null(items)) {
-    modded <- apply(model$loading_mod, 1, any) | apply(model$threshold_mod, 1, any)
+  if (!is.null(factor) && !factor %in% model$factors) stop("Unknown factor: ", factor)
+  if (is.null(items)) {                                 # default: the moderated items (of the chosen factor)
+    on_f <- if (is.null(factor)) rep(TRUE, model$P) else model$loadings[, match(factor, model$factors)]
+    modded <- (apply(model$loading_mod, 1, any) | apply(model$threshold_mod, 1, any)) & on_f
     items <- model$items[modded]
-    if (!length(items)) items <- model$items
+    if (!length(items)) items <- model$items[on_f]
   }
-  if (length(items) > 6) { message("Showing the first 6 items; choose others with 'items'."); items <- items[1:6] }
+  # one panel per item and factor it loads on (or the chosen factor); the other factors are held at 0
+  panels <- list()
+  for (it in items) {
+    j <- match(it, model$items); fs <- setdiff(which(model$loadings[j, ]), model$rescor$factor)
+    if (!is.null(factor)) {
+      if (!factor %in% model$factors[fs]) stop("Item ", it, " does not load on factor ", factor, ".")
+      fs <- match(factor, model$factors)
+    }
+    multi <- length(setdiff(which(model$loadings[j, ]), model$rescor$factor)) > 1
+    for (d in fs) panels[[length(panels) + 1]] <- list(it = it, j = j, d = d, multi = multi)
+  }
+  if (length(panels) > 6) {
+    message("Showing the first 6 panels; choose others with 'items' or 'factor'."); panels <- panels[1:6]
+  }
   pr <- .unpack(th, model)
   eta <- seq(-3, 3, length.out = 121)
-  nr <- ceiling(length(items) / 3); nc <- min(3, length(items))
+  nr <- ceiling(length(panels) / 3); nc <- min(3, length(panels))
   op <- graphics::par(mfrow = c(nr, nc)); on.exit(graphics::par(op))
   cols <- grDevices::hcl.colors(max(3, length(grid)), "Dark 3")
   out <- list()
-  for (it in items) {
-    j <- match(it, model$items); d <- which(model$loadings[j, ])[1]
+  for (pn in panels) {
+    it <- pn$it; j <- pn$j; d <- pn$d
     E <- sapply(seq_along(grid), function(g) {
       Xg <- X[g, , drop = FALSE]
       etal <- lapply(seq_len(model$D), function(e) matrix(if (e == d) eta else 0, 1, length(eta)))
@@ -160,11 +179,13 @@ plot.mofia <- function(x, type = c("factors", "loadings", "items"), moderator = 
       Reduce(`+`, Map(function(p, l) p * l, pk, model$levels[[j]]))[1, ]
     })
     graphics::matplot(eta, E, type = "l", lty = 1, lwd = 2, col = cols[seq_along(grid)],
-                      xlab = paste("Factor", model$factors[d]), ylab = "Expected score",
+                      xlab = paste0("Factor ", model$factors[d], if (pn$multi) " (other factors at 0)" else ""),
+                      ylab = "Expected score",
                       main = if (it %in% model$rescor$items) paste(it, "(given the residual factor)") else it, ...)
     lab <- if (cont) format(signif(grid, 3)) else as.character(grid)
     graphics::legend("topleft", paste(moderator, "=", lab), col = cols[seq_along(grid)], lwd = 2, bty = "n", cex = 0.8)
-    out[[it]] <- data.frame(item = it, eta = rep(eta, length(grid)), value = rep(grid, each = length(eta)), expected = as.vector(E))
+    out[[length(out) + 1]] <- data.frame(item = it, factor = model$factors[d], eta = rep(eta, length(grid)),
+                                         value = rep(grid, each = length(eta)), expected = as.vector(E))
   }
   invisible(do.call(rbind, out))
 }

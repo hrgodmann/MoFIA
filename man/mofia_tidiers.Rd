@@ -29,7 +29,9 @@
 \item{...}{Not used.}
 }
 \value{
-A data frame.
+A data frame. For \code{tidy()}, \code{statistic} and \code{p.value} are the z
+statistics and p-values of \code{\link[=summary.mofia]{summary.mofia()}}; they are \code{NA} for the
+baseline log variances (\code{omega0}, \code{delta0}).
 }
 \description{
 Parameter table and one-row model summary in the format of the broom

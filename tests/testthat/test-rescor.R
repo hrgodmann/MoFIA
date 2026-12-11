@@ -463,7 +463,7 @@ test_that("a saddle at the bound is not reported as a boundary maximum (review B
   m <- mofia_model(d, items = paste0("y", 1:4), rescor = list(items = c("y1", "y2"), sign = 1))
   st <- stats::setNames(numeric(nrow(m$par)), m$par$name)
   # started at the symmetric point (all parameters 0) the optimizer does not move: a saddle with psi at 0
-  f1 <- suppressWarnings(mofia(m, start = st, nq = 11, accuracy = NULL, se = FALSE))
+  f1 <- suppressWarnings(mofia(m, start = st, nq = 11, accuracy = NULL, compute_se = FALSE))
   expect_identical(f1$coefficients[["psi[.rc1]"]], 0)
   expect_identical(f1$rescor$status, "boundary_unverified")              # no information: not verified
   f2 <- suppressWarnings(mofia(m, start = st, nq = 11, accuracy = NULL))
@@ -556,7 +556,7 @@ test_that("standard errors near the bound, unassessed precision, rebuilds and li
   # a factor named .rc1 in a model without a pair is printed (the name is reserved only with a pair)
   expect_output(print(mofia_model(s$data, loadings = list(.rc1 = s$items))), "1 factor\\(s\\): \\.rc1")
   # without standard errors the precision of rho is not assessed (NA, not FALSE)
-  f0 <- mofia(m, start = f$coefficients, se = FALSE)
+  f0 <- mofia(m, start = f$coefficients, compute_se = FALSE)
   expect_identical(f0$rescor$status, "interior")
   expect_true(is.na(mofia_rescor(f0)$poorly_determined))
   expect_output(print(f0), "precision was not assessed")
@@ -568,5 +568,5 @@ test_that("standard errors near the bound, unassessed precision, rebuilds and li
   ml <- mofia_model(s6$data, loadings = list(f = c("y1", "y2", "y3", "y4"), g = c("y5", "y6", "y7")), moderators = "x",
                     cov_param = "linear", cor_mod = TRUE, rescor = list(items = c("y1", "y2")))
   expect_true("cov1[f,g,x]" %in% ml$par$name)
-  expect_true(is.finite(mofia(ml, se = FALSE)$loglik))
+  expect_true(is.finite(mofia(ml, compute_se = FALSE)$loglik))
 })

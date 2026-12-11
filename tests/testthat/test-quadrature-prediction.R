@@ -101,7 +101,7 @@ test_that("item plots work for items on any factor and for cross-loadings", {
   for (j in 1:6) d[[paste0("y", j)]] <- eta[, if (j <= 3) 1 else 2] + rnorm(N, sd = 0.6)
   L <- cbind(f1 = c(TRUE, TRUE, TRUE, FALSE, FALSE, TRUE), f2 = c(FALSE, FALSE, FALSE, TRUE, TRUE, TRUE))
   rownames(L) <- paste0("y", 1:6)
-  f <- mofia(mofia_model(d, loadings = L, moderators = "x", continuous = paste0("y", 1:6)), se = FALSE)
+  f <- mofia(mofia_model(d, loadings = L, moderators = "x", continuous = paste0("y", 1:6)), compute_se = FALSE)
   grDevices::pdf(NULL); on.exit(grDevices::dev.off())
   expect_silent(o4 <- plot(f, "items", items = "y4"))
   expect_equal(nrow(o4), 121 * 3)

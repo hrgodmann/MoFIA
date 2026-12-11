@@ -23,6 +23,70 @@
 #' parameter would get if it were added. The exact observed information is
 #' used.
 #'
+#' @section What a screen can and cannot show:
+#' Each test asks whether adding the effect improves the model as fitted: the
+#' effects already in the model stay free, and every other effect counts as
+#' absent (in the scalar model, all other items are treated as invariant). A
+#' flag therefore says that an item differs from what the model assumes, given
+#' the other items, not that it has DIF in an absolute sense:
+#' \itemize{
+#'   \item The moderated factor mean and variance are estimated from all items
+#'     the model treats as invariant. If several items have DIF in the same
+#'     direction, the factor mean absorbs part of it: invariant items can then
+#'     be flagged (with DIF of the opposite sign), and items with DIF missed.
+#'   \item The tests share one fit and are not independent; one item with large
+#'     DIF also changes the statistics of the others.
+#'   \item The screen does not refit after a flag: there is no iterative
+#'     purification of the anchor set.
+#'   \item A score test is local: it uses the slope and curvature of the
+#'     log-likelihood at the fitted model. A large effect, especially when the
+#'     fitted model is far from it, can be understated. A warning says when the
+#'     observed information of a test is not positive definite there (then
+#'     `statistic_ML` and `epc` are `NA`); refit with the effect added before
+#'     concluding that there is none.
+#'   \item Choosing anchors or effects from the screen and then testing them on
+#'     the same data is post-selection inference; the follow-up p-values are too
+#'     small. Choose anchors on substantive grounds or from independent data,
+#'     treat flags as hypotheses, and report how much the conclusions depend on
+#'     the anchors.
+#' }
+#'
+#' @section Multiple testing:
+#' `p_adj` adjusts across the rows returned, so the family is set by
+#' `candidates` and `by`: `by = "item"` gives fewer tests with more degrees of
+#' freedom than `by = "parameter"`. The default Holm adjustment controls the
+#' familywise error rate and is conservative with many tests. For a screen, in
+#' which some false flags are acceptable, `adjust = "BH"` controls the false
+#' discovery rate under positive dependence, `"BY"` under any dependence. Each
+#' adjustment keeps its error rate only if the individual p-values are
+#' calibrated far in the tail (Holm: at \eqn{\alpha/m} for \eqn{m} tests); see
+#' *Which statistic*.
+#'
+#' @section Which statistic:
+#' Under a correct model both statistics have the same chi-square limit. The
+#' robust statistic (default) keeps its chi-square limit when the distributional
+#' assumptions are wrong (under the usual regularity conditions); it then tests
+#' whether the effect is zero in the extended model that fits best. It is the
+#' counterpart of MLR standard errors and scaled likelihood-ratio tests. A large
+#' difference between `statistic` and `statistic_ML` points to misspecification
+#' or to too little information for the asymptotic distribution.
+#'
+#' In a simulation without DIF (one factor, six ordinal or six continuous items,
+#' a continuous and a binary moderator, moderated factor mean and variance;
+#' N = 250, 500 and 1000; 1000 replications each), the robust statistic was
+#' close to its nominal level or conservative for ordinal items: rejection rates
+#' of single tests at .05 were .030 to .052 by parameter type, and Holm-adjusted
+#' familywise error rates .021 to .058. For continuous items it was close to
+#' nominal from N = 500 on (.048 to .061, the highest for residual-variance
+#' moderation; familywise .043 to .048) and slightly liberal at N = 250 (.052 to
+#' .068; familywise .065 to .066). For intercept moderation at N = 250 the
+#' likelihood-ratio test was equally liberal (.058 in 3000 replications). The
+#' model-based statistic was liberal for loading moderation of ordinal items up
+#' to N = 500 (.059 to .072), more than the likelihood-ratio test (.059 at
+#' N = 250), with familywise error rates up to .090. Use `se = "ML"` only with a
+#' reason. The simulation code and results are in
+#' `system.file("examples", "score_test_calibration", package = "MoFIA")`.
+#'
 #' @param fit A fitted `mofia` object (the restricted model).
 #' @param candidates Character vector of parameter names to test (in the
 #'   naming of [mofia_model()], e.g. `"beta[Aliens,Age]"`). Default: all
@@ -36,10 +100,23 @@
 #'   threshold moderation of one item).
 #' @param se `"MLR"` (robust, default) or `"ML"` statistic for the p-values.
 #' @param adjust Method for adjusted p-values across the tests, passed to
-#'   [stats::p.adjust()].
-#' @return A data frame sorted by the statistic, with columns `test`,
+#'   [stats::p.adjust()] (one of [stats::p.adjust.methods]).
+#' @return A data frame (class `mofia_score_test`) sorted by the statistic, with columns `test`,
 #'   `parameters`, `df`, `statistic`, `p`, `p_adj`, `statistic_ML` and (for
-#'   single parameters) `epc`.
+#'   single parameters) `epc`, or (for item groups) `not_tested`: the
+#'   parameters of the group that cannot be tested on their own (without
+#'   information, or aliased with the fitted parameters) and were left out of
+#'   its test, or all of them if the rest cannot be tested jointly either.
+#'   `df` counts the tested parameters (0, with an `NA` statistic, if none).
+#'   Whether a parameter can be tested is judged from the per-person scores and
+#'   does not depend on the units of its moderator, nor on its origin when the
+#'   parameter's baseline is free. A factor-mean candidate (baseline fixed at
+#'   0), or a factor-variance candidate under variance identification, can get
+#'   `df` 0 with a moderator far from 0; center the moderator.
+#'   `print()` shows the first `n` rows with lavaan-style labels (`Aliens ~ Male`
+#'   for threshold/intercept moderation, `UB =~ Aliens x Age` for loading
+#'   moderation, `UB ~ Age` for factor-mean moderation); `as.data.frame()`
+#'   gives all columns with the parameter names.
 #' @references
 #' Boos, D. D. (1992). On generalized score tests. *The American Statistician,
 #' 46*(4), 327--333.
@@ -51,24 +128,42 @@
 #' mofia_score_test(scalar, by = "item")
 #' @details The fit must have converged (see [mofia()]); otherwise the test is
 #'   refused. Each test (parameter or item group) is checked for identification
-#'   given the fitted model and reported as `NA` if it is not identified, or if
+#'   given the fitted model. Parameters of an item group that are not identified
+#'   on their own are left out of the group's test; a test is reported as `NA`
+#'   if it is (still) not identified, or if
 #'   the log-likelihood is not finite within a finite-difference step of the
 #'   estimates in the direction of one of its parameters.
 #' @export
 mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item"), se = c("MLR", "ML"),
                              adjust = "holm") {
-  by <- match.arg(by); se <- match.arg(se)
+  by <- match.arg(by); se <- match.arg(se); adjust <- match.arg(adjust, stats::p.adjust.methods)
   if (!inherits(fit, "mofia")) stop("'fit' must be a fitted mofia object.")
-  if (is.null(fit$vcov)) stop("No information matrix available: ", fit$se_note %||% "fit with se = TRUE", ".", call. = FALSE)
+  if (is.null(fit$vcov)) stop("No information matrix available: ", fit$se_note %||% "fit with compute_se = TRUE", ".", call. = FALSE)
   if (!isTRUE(fit$converged))
     stop("The fit has not converged; score tests need the maximum of the restricted model.", call. = FALSE)
+  if (!is.null(fit$separation))
+    warning(sprintf("The fit has separation (%s): estimates that diverge, so the score tests are not valid.",
+                    paste(unique(fit$separation$parameters), collapse = "; ")), call. = FALSE)
+  if (!is.null(fit$large_shift))
+    warning(sprintf(paste0("The fit has a large threshold shift (%s) that may diverge; if the responses are ",
+                           "separated, the score tests are not valid."),
+                    paste(fit$large_shift$parameters, collapse = "; ")), call. = FALSE)
   model <- fit$model
-  if (is.null(candidates)) candidates <- .all_candidates(model)
+  full <- .full_moderation(model)                      # all candidates, with their indices in its parameter table
+                                                        # (mofia_model() refuses ambiguous parameter names)
+  if (is.null(candidates)) candidates <- setdiff(full$par$name, model$par$name)
   candidates <- unique(candidates)
   if (!length(candidates)) stop("No candidate parameters to test.")
   inmod <- intersect(candidates, model$par$name)
   if (length(inmod)) stop("Already in the model: ", paste(inmod, collapse = ", "))
-  ext <- .add_params(model, candidates)
+  ext <- .add_params(model, candidates, full)
+  pc <- ext$par[match(candidates, ext$par$name), ]     # residual-variance moderation of an item at its boundary
+  at_hw <- pc$block == "omega" & model$items[pc$item] %in% fit$heywood
+  if (any(at_hw))
+    warning(sprintf(paste0("Heywood case: the residual variance of %s is at its boundary (practically 0), so the ",
+                           "score test of %s is not valid."),
+                    paste(sprintf("'%s'", unique(model$items[pc$item[at_hw]])), collapse = ", "),
+                    paste(candidates[at_hw], collapse = ", ")), call. = FALSE)
   miss <- setdiff(candidates, ext$par$name)
   if (length(miss)) stop("Not valid candidate parameter(s): ", paste(miss, collapse = ", "))
 
@@ -94,47 +189,156 @@ mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item")
   Aa0 <- -t(H[p0, , drop = FALSE]); Aaa <- -H[candidates, , drop = FALSE]; Aaa <- (Aaa + t(Aaa)) / 2
   B <- crossprod(S)
 
-  groups <- if (by == "parameter") as.list(candidates) else split(candidates, .candidate_group(candidates))
-  res <- lapply(groups, function(a) {
+  # each candidate's score variance after removing its own baseline parameters, if they are in the model (thresholds
+  # or intercept for threshold moderation, the baseline loading for loading moderation, the baseline log residual
+  # variance, the baseline log factor variance under marker identification, the baseline correlation); adding a
+  # constant to a moderator moves only that part. The residual is computed from the per-person scores by QR (not by
+  # subtracting cross-products, which leaves rounding residue): a candidate explained exactly by its baseline, e.g.
+  # an item answered only by cases with the same moderator value, is then recognised as not testable.
+  pe <- ext$par; raw <- stats::setNames(diag(B)[candidates], candidates); own_var <- raw
+  for (a in candidates) {
+    k <- match(a, pe$name); b <- pe$block[k]
+    base <- pe$name[pe$name %in% p0 & pe$item %in% pe$item[k] &
+                    (if (b == "beta") pe$block %in% c("tau", "nu0")
+                     else if (b == "lambda1") pe$block == "lambda0" & pe$factor %in% pe$factor[k]
+                     else if (b == "omega") pe$block == "omega0"
+                     else if (b == "delta") pe$block == "delta0" & pe$factor %in% pe$factor[k]
+                     else if (b == "r1") pe$block == "r0" & pe$pair %in% pe$pair[k] else FALSE)]
+    if (length(base)) own_var[a] <- sum(qr.resid(qr(S[, base, drop = FALSE]), S[, a])^2)
+  }
+  explained <- own_var <= 1e-16 * raw                    # exactly explained by the baseline (rounding residue only)
+  groups <- if (by == "parameter") as.list(candidates) else split(candidates, .candidate_group(candidates, full))
+  one <- function(a) {
     K <- Aa0[a, , drop = FALSE] %*% A00inv                    # q x p0
     M <- Aaa[a, a, drop = FALSE] - K %*% t(Aa0[a, , drop = FALSE])
     Ut <- U[a] - drop(K %*% U[p0])
     Dm <- cbind(-K, diag(length(a)))
     V <- Dm %*% B[c(p0, a), c(p0, a)] %*% t(Dm)
-    # Identification of the candidates given the fitted parameters: the information
-    # left after conditioning (M) relative to the candidates' own information (Aaa),
-    # i.e. M scaled by sqrt(diag(Aaa)), not by its own diagonal (which would hide a
-    # candidate whose information is all explained by the fitted parameters). The
-    # ratio does not depend on the units of the candidates or of the fitted parameters.
-    na <- c(df = length(a), MLR = NA_real_, ML = NA_real_, epc = NA_real_)
-    sa <- diag(Aaa[a, a, drop = FALSE])
-    if (!all(is.finite(M)) || !all(is.finite(sa) & sa > 0)) return(na)
-    sa <- sqrt(sa); ss <- outer(sa, sa)
-    Ms <- M / ss; Ms <- (Ms + t(Ms)) / 2
-    if (min(eigen(Ms, symmetric = TRUE, only.values = TRUE)$values) <= 1e-8)
-      return(na)                                               # not identified given the model
-    Us <- Ut / sa; Vs <- V / ss
-    T_ml <- tryCatch(drop(t(Us) %*% solve(Ms, Us)), error = function(e) NA_real_)
+    na <- list(df = length(a), MLR = NA_real_, ML = NA_real_, epc = NA_real_, not_tested = "", indefinite = FALSE)
+    if (!all(is.finite(V)) || !all(is.finite(M))) return(na)
+    # Testability from the per-person scores, not from the observed curvature (which can be indefinite at the
+    # restricted estimates of a misspecified model): a candidate aliased with the fitted parameters, or without any
+    # information, has an efficient score of 0 for every person, so V is 0 in its direction. Relative to the
+    # candidate's own score variance after removing its item's baseline parameters (own_var), which does not depend
+    # on the units or the origin of its moderator.
+    den <- own_var[a]; sb <- sqrt(pmax(den, 0)); ss <- outer(sb, sb)
+    own <- !(den > 0) | explained[a] | diag(V) / den <= 1e-8   # not testable on its own
+    if (any(own)) {                                       # test the others; say which were left out
+      if (all(own)) { na$df <- 0; na$not_tested <- paste(a, collapse = ", "); return(na) }
+      r <- one(a[!own]); r$not_tested <- paste(c(a[own], if (nzchar(r$not_tested)) r$not_tested), collapse = ", ")
+      return(r)
+    }
+    Vs <- V / ss; Vs <- (Vs + t(Vs)) / 2; Us <- Ut / sb
+    if (min(eigen(Vs, symmetric = TRUE, only.values = TRUE)$values) <= 1e-8) {   # only jointly not testable
+      na$df <- 0; na$not_tested <- paste(a, collapse = ", "); return(na)
+    }
     T_r <- tryCatch(drop(t(Us) %*% solve(Vs, Us)), error = function(e) NA_real_)
-    epc <- if (length(a) == 1) tryCatch(drop(solve(Ms, Us)) / sa, error = function(e) NA_real_) else NA_real_
-    c(df = length(a), MLR = unname(T_r), ML = unname(T_ml), epc = unname(epc))
-  })
+    # the model-based statistic and the EPC need the observed efficient information M to be positive definite
+    Ms <- M / ss; Ms <- (Ms + t(Ms)) / 2
+    pd <- min(eigen(Ms, symmetric = TRUE, only.values = TRUE)$values) > 1e-8
+    T_ml <- if (pd) tryCatch(drop(t(Us) %*% solve(Ms, Us)), error = function(e) NA_real_) else NA_real_
+    epc <- if (pd && length(a) == 1) tryCatch(drop(solve(Ms, Us)) / sb, error = function(e) NA_real_) else NA_real_
+    list(df = length(a), MLR = unname(T_r), ML = unname(T_ml), epc = unname(epc), not_tested = "", indefinite = !pd)
+  }
+  res <- lapply(groups, one)
   lab <- if (by == "parameter") candidates else names(groups)
+  indef <- lab[vapply(res, `[[`, TRUE, "indefinite")]
+  if (length(indef))
+    warning(sprintf(paste0("The observed information of %s is not positive definite at the estimates of the fit, so its ",
+                           "model-based statistic and EPC are NA. The fitted model is then far from these effects, and ",
+                           "the score test can understate them; check with a likelihood-ratio or Wald test of the ",
+                           "model with the effect added."), paste(indef, collapse = ", ")), call. = FALSE)
   out <- data.frame(test = lab, parameters = vapply(groups, paste, "", collapse = ", "),
                     df = vapply(res, `[[`, 1, "df"), statistic = vapply(res, `[[`, 1, se),
                     statistic_ML = vapply(res, `[[`, 1, "ML"), epc = vapply(res, `[[`, 1, "epc"),
-                    stringsAsFactors = FALSE)
+                    not_tested = vapply(res, `[[`, "", "not_tested"), stringsAsFactors = FALSE)
   out$p <- stats::pchisq(out$statistic, out$df, lower.tail = FALSE)
   out$p_adj <- stats::p.adjust(out$p, method = adjust)
-  out <- out[order(-out$statistic), c("test", "parameters", "df", "statistic", "p", "p_adj", "statistic_ML", "epc")]
-  if (by == "item") out$epc <- NULL
+  out <- out[order(-out$statistic), c("test", "parameters", "df", "statistic", "p", "p_adj", "statistic_ML", "epc",
+                                      "not_tested")]
+  if (by == "item") out$epc <- NULL else out$not_tested <- NULL
   rownames(out) <- NULL
-  attr(out, "se") <- se
+  # lavaan-style labels for print(), from the parameter table of the model with the candidates, of the tested
+  # parameters of each group. The key (.score_key) holds the tested and the untested parameters, which determine
+  # the label: a row of another result (rbind, bind_rows) can miss its label but cannot get a wrong one
+  nt <- if (by == "item") vapply(res, `[[`, "", "not_tested") else rep("", length(res))
+  labels <- stats::setNames(vapply(seq_along(groups), function(g) {
+    a <- setdiff(groups[[g]], strsplit(res[[g]]$not_tested, ", ", fixed = TRUE)[[1]])
+    if (!length(a)) a <- groups[[g]]                    # none tested (df 0): labelled by all of them
+    r <- ext$par[match(a, ext$par$name), , drop = FALSE]
+    .par_label(r$block[1], r$item[1], r$factor[1], r$pair[1], r$k[1],
+               paste(ext$moderators[r$mod], collapse = " + "), ext, r$name[1])[3]
+  }, ""), .score_key(vapply(groups, paste, "", collapse = ", "), nt))
+  structure(out, se = se, adjust = adjust, n_tests = sum(!is.na(out$p)), labels = labels,
+            class = c("mofia_score_test", "data.frame"))
+}
+
+.score_key <- function(parameters, not_tested) paste(parameters, not_tested, sep = " | ")
+
+# the columns print.mofia_score_test() needs, per parameter or per item group
+.score_cols <- function(x) {
+  base <- c("test", "parameters", "df", "statistic", "p", "p_adj")
+  all(base %in% names(x)) && xor("epc" %in% names(x), "not_tested" %in% names(x))
+}
+
+#' @rdname mofia_score_test
+#' @param x A `mofia_score_test` object.
+#' @param n Number of rows to print (the largest statistics first).
+#' @param digits Decimal places of the expected parameter changes.
+#' @param ... Not used.
+#' @export
+print.mofia_score_test <- function(x, n = 20, digits = 3, ...) {
+  if (!.score_cols(x)) return(NextMethod())
+  item <- "not_tested" %in% names(x)
+  cat(sprintf("Score tests of moderation effects not in the model%s\n",
+              if (item) ", per item and parameter type (jointly over the moderators)" else ""))
+  if (!is.null(attr(x, "se")))
+    cat(sprintf("%s statistic; p_adj: %s adjustment over the %d tests with a p-value\n", attr(x, "se"), attr(x, "adjust"),
+                attr(x, "n_tests")))
+  cat("\n")
+  if (!nrow(x)) { cat("(no tests)\n"); return(invisible(x)) }
+  k <- seq_len(max(0, min(nrow(x), n)))
+  key <- .score_key(x$parameters, if (item) x$not_tested else "")
+  lab <- unname(attr(x, "labels")[key]); lab[is.na(lab)] <- x$test[is.na(lab)]
+  cols <- data.frame(statistic = formatC(x$statistic, digits = 2, format = "f"), stringsAsFactors = FALSE)
+  if (item) cols$df <- as.character(x$df)
+  cols$p <- format.pval(x$p, digits = 2, eps = 1e-4); cols$p_adj <- format.pval(x$p_adj, digits = 2, eps = 1e-4)
+  if ("epc" %in% names(x)) cols$epc <- formatC(x$epc, digits = digits, format = "f")
+  if (length(k)) .print_rows(lab[k], cols[k, , drop = FALSE])
+  if (nrow(x) > length(k)) cat(sprintf("... %d more; print(x, n = Inf) shows all\n", nrow(x) - length(k)))
+  nt <- if (item) x$not_tested[k][!is.na(x$not_tested[k]) & nzchar(x$not_tested[k])] else character(0)
+  if (length(nt)) cat("Not tested, as not identified on their own: ", paste(nt, collapse = ", "), "\n", sep = "")
+  if (any(is.na(x$statistic[k]) & !is.na(x$test[k]))) cat("NA: cannot be tested in this model, e.g. the effects of an anchor item, or a factor-mean or -variance",
+      "effect of a moderator far from 0 (center it); see ?mofia_score_test.\n")
+  cat("Parameter names and statistic_ML: as.data.frame(x).\n")
+  invisible(x)
+}
+
+# subsets keep the attributes that print() uses; without the columns it needs, a plain data frame
+#' @export
+`[.mofia_score_test` <- function(x, ...) {
+  a <- attributes(x)[c("se", "adjust", "n_tests", "labels")]
+  out <- NextMethod()
+  if (!is.data.frame(out)) return(out)
+  if (!.score_cols(out)) return(.plain_score(out))
+  for (k in names(a)) attr(out, k) <- a[[k]]
   out
 }
 
+.plain_score <- function(x) {
+  x <- as.data.frame(x)
+  for (k in c("se", "adjust", "n_tests", "labels")) attr(x, k) <- NULL
+  x
+}
+
+# results of different calls (another family of tests, statistic or adjustment) do not form one result
+#' @export
+rbind.mofia_score_test <- function(..., deparse.level = 1)
+  do.call(rbind, c(lapply(list(...), function(a) if (inherits(a, "mofia_score_test")) .plain_score(a) else a),
+                   deparse.level = deparse.level))
+
 # all moderation effects a model could have but does not
-.all_candidates <- function(model) {
+.full_moderation <- function(model) {                 # the model with every moderation effect a test can add
   lm <- model$loading_mod; lm[] <- TRUE; lm <- lm & array(model$loadings, dim(lm))
   if (identical(model$identification, "marker"))
     for (d in seq_len(model$D)) lm[model$markers[d], d, ] <- FALSE
@@ -143,39 +347,40 @@ mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item")
   mm <- model$mean_mod; mm[] <- TRUE; vm <- model$var_mod; vm[] <- TRUE
   Dsub <- model$D - !is.null(model$rescor)           # the residual factor has no correlations to moderate
   cm <- model$cor_mod; if (Dsub == 2 || isTRUE(model$experimental_cor)) cm[] <- TRUE
-  full <- .rebuild(model, loading_mod = lm, threshold_mod = tm, mean_mod = mm, var_mod = vm, cor_mod = cm,
-                   resvar_mod = rm_, check_identification = FALSE)
-  setdiff(full$par$name, model$par$name)
+  .rebuild(model, loading_mod = lm, threshold_mod = tm, mean_mod = mm, var_mod = vm, cor_mod = cm,
+           resvar_mod = rm_, check_identification = FALSE)
 }
 
 # model with the given moderation parameters added
-.add_params <- function(model, names) {
+# the model with the candidates added; their indices come from the parameter table of the fully moderated model
+# (names are not parsed: items and formula terms may contain ',' or '[')
+.add_params <- function(model, names, full = .full_moderation(model)) {
   lm <- model$loading_mod; tm <- model$threshold_mod; mm <- model$mean_mod
   vm <- model$var_mod; cm <- model$cor_mod; rm_ <- model$resvar_mod
+  pt <- full$par
   for (n in names) {
-    b <- sub("\\[.*", "", n); a <- strsplit(sub(".*\\[(.*)\\]", "\\1", n), ",")[[1]]
-    ok <- tryCatch({
-      if (b == "lambda1") lm[a[1], a[2], a[3]] <- TRUE
-      else if (b == "beta") tm[a[1], a[2]] <- TRUE
-      else if (b == "gamma") mm[a[1], a[2]] <- TRUE
-      else if (b == "delta") vm[a[1], a[2]] <- TRUE
-      else if (b %in% c("zcor1", "cov1")) cm[paste(a[1], a[2], sep = ","), a[3]] <- TRUE
-      else if (b == "omega") rm_[a[1], a[2]] <- TRUE
-      else stop()
-      TRUE
-    }, error = function(e) FALSE)
-    if (!ok) stop("Not a moderation parameter of this model: ", n)
+    k <- match(n, pt$name)
+    if (is.na(k) || !pt$block[k] %in% c("lambda1", "beta", "gamma", "delta", "r1", "omega"))
+      stop("Not a moderation parameter of this model: ", n, call. = FALSE)
+    b <- pt$block[k]; j <- pt$item[k]; d <- pt$factor[k]; q <- pt$mod[k]
+    if (b == "lambda1") lm[j, d, q] <- TRUE
+    else if (b == "beta") tm[j, q] <- TRUE
+    else if (b == "gamma") mm[d, q] <- TRUE
+    else if (b == "delta") vm[d, q] <- TRUE
+    else if (b == "r1") cm[pt$pair[k], q] <- TRUE
+    else rm_[j, q] <- TRUE
   }
   .rebuild(model, loading_mod = lm, threshold_mod = tm, mean_mod = mm, var_mod = vm, cor_mod = cm, resvar_mod = rm_,
            check_identification = FALSE)
 }
 
 # group label: parameter type and item/factor (all moderators together)
-.candidate_group <- function(names) {
-  b <- sub("\\[.*", "", names); a <- strsplit(sub(".*\\[(.*)\\]", "\\1", names), ",")
-  vapply(seq_along(names), function(i) {
-    k <- a[[i]]
-    switch(b[i], lambda1 = sprintf("lambda1[%s,%s]", k[1], k[2]), zcor1 = , cov1 = sprintf("%s[%s,%s]", b[i], k[1], k[2]),
-           sprintf("%s[%s]", b[i], k[1]))
-  }, "")
+# the by-item group of each candidate (item and parameter type), from the parameter table of the fully moderated model
+.candidate_group <- function(names, full) {
+  pt <- full$par[match(names, full$par$name), , drop = FALSE]; prefix <- sub("\\[.*", "", names)
+  vapply(seq_along(names), function(i) switch(pt$block[i],
+    lambda1 = sprintf("lambda1[%s,%s]", full$items[pt$item[i]], full$factors[pt$factor[i]]),
+    r1 = sprintf("%s[%s]", prefix[i], rownames(full$cor_mod)[pt$pair[i]]),
+    gamma = , delta = sprintf("%s[%s]", prefix[i], full$factors[pt$factor[i]]),
+    sprintf("%s[%s]", prefix[i], full$items[pt$item[i]])), "")
 }

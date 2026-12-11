@@ -2,6 +2,7 @@
 % Please edit documentation in R/methods.R
 \name{summary.mofia}
 \alias{summary.mofia}
+\alias{print.summary.mofia}
 \title{Summarize a fitted moderated factor model}
 \usage{
 \method{summary}{mofia}(
@@ -10,6 +11,8 @@
   information = c("default", "reduced", "exact"),
   ...
 )
+
+\method{print}{summary.mofia}(x, digits = 3, ...)
 }
 \arguments{
 \item{object}{A fitted \code{mofia} object.}
@@ -19,15 +22,32 @@
 \item{information}{\code{"default"} (exact), \code{"reduced"} or \code{"exact"}; see \code{\link[=mofia]{mofia()}}.}
 
 \item{...}{Not used.}
+
+\item{x}{A \code{summary.mofia} object.}
+
+\item{digits}{Decimal places of estimates, standard errors and z statistics.}
 }
 \value{
 An object of class \code{summary.mofia}; its \code{coefficients} element is a
 data frame with columns \code{estimate}, \code{se}, \code{z}, \code{p} and \code{type}. Standard
 errors that are not available (no positive-definite information matrix, or
 a non-positive variance) are \code{NA}, as are their z statistics and p-values.
+The baseline log variances (\code{omega0}, \code{delta0}) keep their standard errors
+but have no z statistic or p-value: their z tests would test a variance of
+1, which depends on the scale of the item or factor.
 With a residual correlation, its row is the correlation \eqn{\rho}
 (\code{rho[item1,item2]}, type \code{"rescor"}, without standard error, z or p; see
 \code{\link[=mofia_rescor]{mofia_rescor()}}); the variance of the residual factor stays in \code{\link[=coef]{coef()}}.
+
+The rows of the table keep the parameter names of \code{\link[=coef]{coef()}}, which
+\code{\link[=mofia_wald]{mofia_wald()}}, \code{\link[=mofia_drop]{mofia_drop()}} and \code{\link[=mofia_score_test]{mofia_score_test()}} take. \code{print()}
+labels them as lavaan does: \code{Aliens|t1} for a threshold, \code{UB =~ Aliens}
+for a loading, \code{Aliens ~ Male} for threshold/intercept moderation (DIF),
+\code{UB ~ Age} for factor-mean moderation, a dot for the residual of a
+continuous item (\code{.y1}), and \code{UB ~~ F2} for a factor correlation. It shows
+the baseline variances on the variance scale (exp of \code{omega0} and
+\code{delta0}, with delta-method standard errors); their moderation stays on
+the log scale, as in the model.
 }
 \description{
 Parameter estimates with standard errors, z statistics and p-values,

@@ -10,6 +10,7 @@
   newdata = NULL,
   type = c("expected", "prob", "scores"),
   nq = NULL,
+  method = c("EAP", "WLE"),
   ...
 )
 
@@ -19,15 +20,25 @@
 \item{object}{A fitted \code{mofia} object.}
 
 \item{newdata}{Optional data frame with the moderator variables (on their
-original scale). Default: the fitted data.}
+original scale). Default: the fitted data. Data-dependent transformations
+in the moderator formula (\code{scale()}, \code{poly()}) keep their training values;
+nested inside another function (e.g. \code{I(scale(x)^2)}), they are recomputed
+from \code{newdata} (as in \code{\link[stats:predict.lm]{stats::predict.lm()}}). R also passes the stored
+centering and scaling values back into a function of your own named
+\code{scale()}, which can give an error or change the predictions even for the
+fitted cases. Compute such terms in the data instead, with the training
+constants.}
 
 \item{type}{\code{"expected"} (expected item scores, in the items' original
-coding), \code{"prob"} (category probabilities) or \code{"scores"} (EAP factor
-scores for the fitted data; see \code{\link[=mofia_scores]{mofia_scores()}}).}
+coding), \code{"prob"} (category probabilities) or \code{"scores"} (factor scores
+for the fitted data; see \code{\link[=mofia_scores]{mofia_scores()}}).}
 
 \item{nq}{Not used (kept for compatibility). Each item's linear predictor is
 normal given the moderators, so probit probabilities are exact and logit
 probabilities use an accurate one-dimensional rule.}
+
+\item{method}{For \code{type = "scores"}: \code{"EAP"} (default) or \code{"WLE"} (see
+\code{\link[=mofia_scores]{mofia_scores()}}).}
 
 \item{...}{Not used.}
 }
@@ -43,8 +54,8 @@ created with MoFIA 0.1.0) or in \code{newdata}.
 \description{
 Category probabilities and expected item scores implied by a fitted model
 for given moderator values, averaged over the factors' moderated
-distribution (not conditional on a person's responses), or EAP factor
-scores for the fitted data.
+distribution (not conditional on a person's responses), or factor scores
+(EAP or WLE) for the fitted data.
 }
 \examples{
 data(parabelief)

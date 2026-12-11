@@ -19,8 +19,11 @@ test_that("measurement syntax, moderator formulas and standardization", {
 test_that("sparse and unused categories are reported", {
   data(parabelief)
   d <- parabelief; d$GnomesElves[d$GnomesElves == 3] <- 2
-  expect_warning(expect_warning(mofia_model(d, items = c("GnomesElves", "Aliens"), sparse = 10),
-                                "never chosen"), "fewer than 10")
+  w <- character(0)                                    # three items: a lone factor needs at least three
+  withCallingHandlers(mofia_model(d, items = c("GnomesElves", "Aliens", "SpiritsGhosts"), sparse = 10),
+                      warning = function(x) { w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") })
+  expect_true(any(grepl("not consecutive integers were recoded", w)))
+  expect_true(any(grepl("fewer than 10", w)))
 })
 
 test_that("mofia_collapse merges sparse categories", {

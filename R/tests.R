@@ -15,13 +15,20 @@
 #' @param sb2010 Also report the strictly positive Satorra-Bentler (2010)
 #'   version, which evaluates the scaling factor of `fit1` at the estimates of
 #'   `fit0` (one extra information computation). Requires models nested by
-#'   parameter names (the same identification).
+#'   parameter names (the same identification). Its correction is derived under
+#'   the restricted model: when that model fits much worse, the information of
+#'   `fit1` at `fit0`'s estimates (a point far from `fit1`'s maximum) can be
+#'   poorly conditioned, its scaling factor then differs strongly from that of
+#'   the 2001 test, and the 2010 statistic can be very conservative. Use it
+#'   mainly when the 2001 scaling `cd` is not positive; a warning is given when
+#'   the two scaling factors of `fit1` differ by more than a factor of 1.5 (a
+#'   heuristic threshold).
 #' @param check_nested Stop if the parameter names of `fit0` are not a subset of
 #'   those of `fit1`? Set to `FALSE` only for models that are nested in a way
 #'   the names cannot show (e.g. the same model under marker and variance
 #'   identification).
-#' @return A data frame with the test statistic, degrees of freedom, scaling
-#'   factors and p-value. For models with a residual correlation, column
+#' @return A data frame (class `mofia_lrt`) with the test statistic, degrees of
+#'   freedom, scaling factors and p-value. For models with a residual correlation, column
 #'   `psi_at_bound` names the fits whose residual-factor variance is at its
 #'   bound 0 (`"none"`, `"fit0"`, `"fit1"` or `"both"`).
 #' @details Both models must be fitted to the same cases and item responses,
@@ -35,7 +42,7 @@
 #'
 #'   With a residual correlation ([mofia_model()], `rescor`), both models need
 #'   the same pair and sign, and a fit at the bound must be a verified maximum
-#'   ([mofia_rescor()] status `"boundary"`, which needs `se = TRUE`). A variance
+#'   ([mofia_rescor()] status `"boundary"`, which needs `compute_se = TRUE`). A variance
 #'   at its bound is held fixed: the scaling
 #'   factors use the traces over the free parameters, so a comparison of two
 #'   fits at the bound equals the comparison of the models without the pair,
@@ -76,12 +83,12 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
     out <- data.frame(test = "Likelihood ratio", LR = LR, df = df, statistic = LR,
                       p_value = stats::pchisq(LR, df, lower.tail = FALSE))
     if (!is.null(fit1$model$rescor)) out$psi_at_bound <- .bound_label(fit0, fit1)
-    return(out)
+    return(structure(out, class = c("mofia_lrt", "data.frame")))
   }
   info <- .info_choice(fit1, information)
   c0 <- fit0[["scaling"]][[info]]; c1 <- fit1[["scaling"]][[info]]
   if (is.null(c0) || is.null(c1) || !is.finite(c0) || !is.finite(c1))
-    stop("Scaling factors are not available (fit with se = TRUE; the ", info, " information must be positive definite).")
+    stop("Scaling factors are not available (fit with compute_se = TRUE; the ", info, " information must be positive definite).")
   # trace = scaling factor x number of free parameters (a residual-correlation variance at its bound is not free)
   f0 <- fit0[["npar_free"]] %||% p0; f1 <- fit1[["npar_free"]] %||% p1
   cd <- (f0 * c0 - f1 * c1) / (p0 - p1)
@@ -97,12 +104,44 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
     s10 <- .scaling_at(fit1, th10)
     c10 <- s10[["scaling"]][[info]] %||% NA_real_
     cd10 <- (f0 * c0 - s10$df * c10) / (p0 - p1)
+    if (!is.finite(c10))
+      warning(sprintf(paste0("The Satorra-Bentler (2010) test is not available: the information of the larger model ",
+                             "at the restricted estimates is %s."), s10$status %||% "not available"), call. = FALSE)
+    else if (is.finite(c1) && c1 > 0 && (c10 / c1 > 1.5 || c10 / c1 < 1 / 1.5))
+      warning(sprintf(paste0("The scaling factor of the larger model at the restricted estimates (%.3g, ",
+                             "Satorra-Bentler 2010) differs strongly from that at its own estimates (%.3g, 2001). ",
+                             "This happens when the restricted model fits much worse; the 2010 statistic is then ",
+                             "unreliable and can be very conservative. Prefer the 2001 statistic when its scaling cd ",
+                             "is positive (here %.3g)."), c10, c1, cd), call. = FALSE)
     out <- rbind(out, data.frame(test = "Satorra-Bentler (2010)", LR = LR, df = df, c0 = c0, c1 = c10,
                                  cd = cd10, statistic = LR / cd10))
   }
   out$p_value <- ifelse(is.finite(out$cd) & out$cd > 0, stats::pchisq(out$statistic, out$df, lower.tail = FALSE), NA)
   if (!is.null(fit1$model$rescor)) out$psi_at_bound <- .bound_label(fit0, fit1)
-  out
+  structure(out, class = c("mofia_lrt", "data.frame"))
+}
+
+#' @rdname mofia_lrt
+#' @param x A `mofia_lrt` object.
+#' @param digits Decimal places of the statistics (scaling factors: one more).
+#' @param ... Not used.
+#' @export
+print.mofia_lrt <- function(x, digits = 3, ...) {
+  if (!"test" %in% names(x) || !nrow(x) || anyNA(x$test)) return(NextMethod())
+  scaled <- any(x$test != "Likelihood ratio")
+  need <- c("test", "LR", "df", "statistic", "p_value", if (scaled) c("c0", "c1", "cd"))
+  if (!all(need %in% names(x))) return(NextMethod())
+  cat(if (scaled) "Scaled likelihood-ratio test (MLR)\n\n" else "Likelihood-ratio test\n\n")
+  f <- function(v, d = digits) formatC(v, digits = d, format = "f")
+  cols <- data.frame(LR = f(x$LR), df = as.character(x$df), stringsAsFactors = FALSE)
+  if (scaled) { cols$c0 <- f(x$c0, digits + 1); cols$c1 <- f(x$c1, digits + 1); cols$cd <- f(x$cd, digits + 1)
+                cols$statistic <- f(x$statistic) }
+  cols$p_value <- format.pval(x$p_value, digits = 2, eps = 1e-4)
+  if ("psi_at_bound" %in% names(x)) cols$psi_at_bound <- x$psi_at_bound
+  .print_rows(x$test, cols)
+  if (scaled && any(!is.finite(x$cd) | x$cd <= 0))
+    cat("No p-value where the scaling cd is not positive; see sb2010 in ?mofia_lrt.\n")
+  invisible(x)
 }
 
 # which of two fits with a residual correlation have its variance at the bound 0 ("none", "fit0", "fit1", "both"):
@@ -113,7 +152,7 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
 }
 
 # Can two fits be compared by a likelihood-ratio test? Stops with the reason if not.
-.lrt_check <- function(fit0, fit1, nm = c("fit0", "fit1")) {
+.lrt_check <- function(fit0, fit1, nm = c("fit0", "fit1"), warn_separation = c(TRUE, TRUE)) {
   m0 <- fit0$model; m1 <- fit1$model; why <- NULL
   if (!setequal(m0$items, m1$items) || length(m0$items) != length(m1$items)) why <- "they use different items"
   else if (m0$N != m1$N) why <- "they were fitted to different numbers of cases"
@@ -130,7 +169,10 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
       if (length(extra)) why <- paste0("the smaller model uses moderator(s) the larger one lacks: ", paste(extra, collapse = ", "))
       else if (length(m0$moderators)) {
         X0 <- m0$X; X1 <- m1$X[, m0$moderators, drop = FALSE]
-        if (max(abs(X0 - X1)) > 1e-8 * max(1, max(abs(X1))))
+        # per column, relative to that column's own size: a moderator in large (or small) units must not loosen the
+        # check of the others or of itself (a 0/1 column is then compared practically exactly)
+        tolc <- 1e-8 * apply(abs(X1), 2, max)
+        if (any(apply(abs(X0 - X1), 2, max) > tolc))
           why <- "the moderator values differ (e.g. standardized in only one model)"
       }
     }
@@ -149,10 +191,26 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
     stop(sprintf("'%s' has not converged%s; a likelihood-ratio test needs the maximum of both models.", nm[k],
                  if (!is.null(fits[[k]]$se_note)) paste0(" (", fits[[k]]$se_note, ")") else ""), call. = FALSE)
   # a residual correlation at its bound counts only as a verified maximum (positive definite information of the
-  # other parameters, which needs se = TRUE); an unverified point at the bound can be a saddle
+  # other parameters, which needs compute_se = TRUE); an unverified point at the bound can be a saddle
   for (k in 1:2) if (identical(fits[[k]][["rescor"]][["status"]], "boundary_unverified"))
     stop(sprintf(paste0("'%s' has its residual correlation at the bound (psi = 0), but that solution is not verified as ",
-                        "a maximum (see ?mofia_rescor); refit it with se = TRUE."), nm[k]), call. = FALSE)
+                        "a maximum (see ?mofia_rescor); refit it with compute_se = TRUE."), nm[k]), call. = FALSE)
+  # with compute_se = FALSE, convergence is judged on the gradient alone, which a saddle point also satisfies
+  for (k in 1:2) if (is.null(fits[[k]][["status"]]))
+    stop(sprintf(paste0("'%s' was fitted with compute_se = FALSE, so it is not verified as a maximum (the gradient ",
+                        "alone cannot exclude a saddle point); refit it with compute_se = TRUE."), nm[k]), call. = FALSE)
+  for (k in which(warn_separation)) if (!is.null(fits[[k]]$separation))
+    warning(sprintf(paste0("'%s' has separation (%s): estimates that diverge, so the asymptotic distribution of the ",
+                           "test is not valid."), nm[k],
+                    paste(unique(fits[[k]]$separation$parameters), collapse = "; ")), call. = FALSE)
+  for (k in which(warn_separation)) if (length(fits[[k]]$heywood))
+    warning(sprintf("'%s' has a Heywood case (residual variance of %s practically 0): tests of %s are not valid.",
+                    nm[k], paste(.heywood_label(fits[[k]]), collapse = ", "),
+                    paste(.heywood_pars(fits[[k]]), collapse = ", ")), call. = FALSE)
+  for (k in which(warn_separation)) if (!is.null(fits[[k]]$large_shift))
+    warning(sprintf(paste0("'%s' has a large threshold shift (%s) that may diverge; if the responses are separated, ",
+                           "the test is not valid."), nm[k], paste(fits[[k]]$large_shift$parameters, collapse = "; ")),
+            call. = FALSE)
   if (!identical(fit0$nq, fit1$nq))
     warning(sprintf("'%s' and '%s' use different numbers of quadrature nodes; their log-likelihoods differ slightly in accuracy.",
                     nm[1], nm[2]), call. = FALSE)
@@ -164,8 +222,8 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
   nodes <- .mofia_nodes(fit$nq, fit$model$D)
   pseudo <- fit; pseudo$coefficients <- theta; pseudo$optimizer <- NULL   # not fit's optimizer result
   pseudo$adapt <- .mofia_adapt(theta, fit$model, fit$link, nodes)
-  se <- .mofia_se(pseudo)
-  list(scaling = se[["scaling"]], df = se[["npar_free"]] %||% length(theta))   # [[ ]]: no partial matching
+  se <- suppressWarnings(.mofia_se(pseudo))           # a status other than "ok" is reported by mofia_lrt()
+  list(scaling = se[["scaling"]], df = se[["npar_free"]] %||% length(theta), status = se[["status"]])
 }
 
 #' Wald test that a set of parameters is zero
@@ -175,9 +233,12 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
 #'   a regular expression selecting parameters, e.g. `"^beta\\[DevilPossession,"`.
 #' @param se Covariance type: `"MLR"` (default), `"ML"` or `"MLF"`.
 #' @param information `"default"` (exact), `"reduced"` or `"exact"`; see [mofia()].
-#' @param regex Treat `params` as a regular expression?
-#' @return A data frame with the Wald statistic, degrees of freedom, p-value and
-#'   the tested parameters. The fit must have converged; otherwise the test is
+#' @param regex Treat `params` as a regular expression? It matches anywhere in
+#'   the names: `"^lambda1\\[y1"` also matches items `y10`, `y11`, ...; end the
+#'   item name with its comma (`"^lambda1\\[y1,"`) to match it alone. The
+#'   result lists the tested parameters.
+#' @return A data frame (class `mofia_wald`) with the Wald statistic, degrees
+#'   of freedom, p-value and the tested parameters. The fit must have converged; otherwise the test is
 #'   refused.
 #' @examples
 #' data(parabelief)
@@ -193,11 +254,15 @@ mofia_wald <- function(fit, params, se = c("MLR", "ML", "MLF"), information = c(
   if (!isTRUE(fit$converged))
     stop("The fit has not converged; a Wald test needs the maximum-likelihood estimates.", call. = FALSE)
   nms <- names(fit$coefficients)
+  if (!regex && anyDuplicated(params))
+    stop("Parameter(s) given more than once: ", paste(unique(params[duplicated(params)]), collapse = ", "),
+         call. = FALSE)
   idx <- if (regex) grep(params, nms) else match(params, nms)
   if (regex && !length(idx)) stop("No parameter matches '", params, "'.")
   if (anyNA(idx)) stop("Unknown parameter(s): ", paste(params[is.na(idx)], collapse = ", "))
   if (any(fit$model$par$block[idx] == "psi"))
     stop("No Wald test of the residual-factor variance: under no residual correlation it is at its bound 0.", call. = FALSE)
+  .inference_notes(fit, nms[idx], "Wald tests")
   V <- vcov(fit, se, information)
   th <- fit$coefficients[idx]
   Vs <- V[idx, idx, drop = FALSE]
@@ -211,6 +276,28 @@ mofia_wald <- function(fit, params, se = c("MLR", "ML", "MLF"), information = c(
   if (min(ev) <= 1e-12 * max(abs(ev)))
     stop("The covariance matrix of the tested parameters is not positive definite; no Wald test.", call. = FALSE)
   W <- drop(t(th / sv) %*% solve(R, th / sv))
-  data.frame(statistic = W, df = length(idx), p_value = stats::pchisq(W, length(idx), lower.tail = FALSE),
-             parameters = paste(nms[idx], collapse = ", "))
+  structure(data.frame(statistic = W, df = length(idx), p_value = stats::pchisq(W, length(idx), lower.tail = FALSE),
+                       parameters = paste(nms[idx], collapse = ", ")),
+            class = c("mofia_wald", "data.frame"))
+}
+
+#' @rdname mofia_wald
+#' @param x A `mofia_wald` object.
+#' @param digits Decimal places of the statistic.
+#' @param ... Not used.
+#' @export
+print.mofia_wald <- function(x, digits = 3, ...) {
+  if (!all(c("statistic", "df", "p_value", "parameters") %in% names(x)) || nrow(x) != 1) return(NextMethod())
+  cat(sprintf("Wald test that %s %s 0:\n", if (x$df == 1) "this parameter" else sprintf("these %d parameters", x$df),
+              if (x$df == 1) "is" else "are"))
+  # the names, wrapped at the separators (not inside a name)
+  p <- strsplit(x$parameters, ", ", fixed = TRUE)[[1]]; line <- ""
+  for (a in p) {
+    if (nzchar(line) && nchar(line) + nchar(a) + 2 > getOption("width") - 2) { cat("  ", line, ",\n", sep = ""); line <- a }
+    else line <- if (nzchar(line)) paste0(line, ", ", a) else a
+  }
+  cat("  ", line, "\n", sep = "")
+  cat(sprintf("\nstatistic = %s, df = %d, p_value = %s\n", formatC(x$statistic, digits = digits, format = "f"), x$df,
+              format.pval(x$p_value, digits = 2, eps = 1e-4)))
+  invisible(x)
 }

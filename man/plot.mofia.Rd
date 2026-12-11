@@ -13,6 +13,7 @@
   at = list(),
   level = 0.95,
   se = c("MLR", "ML", "MLF"),
+  factor = NULL,
   ...
 )
 }
@@ -25,8 +26,8 @@
 formula moderators). Default: the first.}
 
 \item{items}{Items to show (\code{"loadings"}, \code{"items"}). Default: items with
-moderated loadings (\code{"loadings"}) or with any moderation (\code{"items"}), at
-most six.}
+moderated loadings (\code{"loadings"}) or with any moderation (\code{"items"}; with
+\code{factor}, those that load on it), at most six.}
 
 \item{values}{For \code{type = "items"}: moderator values at which to draw the
 curves. Default: mean - 1 SD, mean, mean + 1 SD for a continuous
@@ -37,6 +38,11 @@ moderator, all values otherwise.}
 \item{level}{Confidence level of the bands.}
 
 \item{se}{Standard-error type for the bands; see \code{\link[=vcov.mofia]{vcov.mofia()}}.}
+
+\item{factor}{For \code{type = "items"}: the factor to vary. Default: for an item
+that loads on several factors, one panel per factor, each varying that
+factor with the others held at 0 (so that the moderation of every loading
+is shown); with \code{factor}, only that factor's panel.}
 
 \item{...}{Further graphical parameters passed to \code{\link[graphics:plot.default]{graphics::plot()}}.}
 }

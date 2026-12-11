@@ -8,7 +8,8 @@
   object,
   ...,
   scaled = TRUE,
-  information = c("default", "reduced", "exact")
+  information = c("default", "reduced", "exact"),
+  check_nested = TRUE
 )
 }
 \arguments{
@@ -19,6 +20,12 @@ likelihood-ratio test is reported.}
 
 \item{information}{\code{"default"} (exact), \code{"reduced"} or \code{"exact"} information
 for the scaling factors; see \code{\link[=mofia]{mofia()}}.}
+
+\item{check_nested}{Stop if, for a pair of consecutive models, the parameter
+names of the smaller one are not a subset of those of the larger one? Set
+to \code{FALSE} only for models that are nested in a way the names cannot show
+(e.g. marker vs variance identification); such pairs are then compared
+with a warning.}
 }
 \value{
 A data frame of class \code{anova} with one row per model.
@@ -32,14 +39,14 @@ Models are sorted by their number of parameters and compared in sequence.
 All models must be fitted to the same cases and item responses
 with the same link and must have converged; see \code{\link[=mofia_lrt]{mofia_lrt()}}. Nesting is
 checked by parameter names: every parameter of the smaller model must also
-be in the larger one. Models that fail this check are still compared, with
-a warning, because some models are nested in a way the names cannot show
-(e.g. marker vs variance identification); the test is only valid for truly
+be in the larger one; otherwise the comparison stops (see
+\code{check_nested}), as in \code{\link[=mofia_lrt]{mofia_lrt()}}. The test is only valid for truly
 nested models. A pair whose larger model has a clearly lower
 log-likelihood gets no test and a warning.
 The scaled test can be negative-definite in small samples (scaling
-factor below 0); the p-value is then \code{NA} and \code{\link[=mofia_lrt]{mofia_lrt()}} with
-\code{sb2010 = TRUE} gives a strictly positive alternative.
+factor below 0); the p-value is then \code{NA}, and \code{\link[=mofia_lrt]{mofia_lrt()}} with
+\code{sb2010 = TRUE} gives a strictly positive alternative (see there for
+when it is reliable).
 }
 \examples{
 data(parabelief)

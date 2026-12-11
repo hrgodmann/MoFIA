@@ -2,6 +2,7 @@
 % Please edit documentation in R/scoretest.R
 \name{mofia_score_test}
 \alias{mofia_score_test}
+\alias{print.mofia_score_test}
 \title{Score tests for moderation effects not in the model}
 \usage{
 mofia_score_test(
@@ -11,6 +12,8 @@ mofia_score_test(
   se = c("MLR", "ML"),
   adjust = "holm"
 )
+
+\method{print}{mofia_score_test}(x, n = 20, digits = 3, ...)
 }
 \arguments{
 \item{fit}{A fitted \code{mofia} object (the restricted model).}
@@ -30,12 +33,33 @@ threshold moderation of one item).}
 \item{se}{\code{"MLR"} (robust, default) or \code{"ML"} statistic for the p-values.}
 
 \item{adjust}{Method for adjusted p-values across the tests, passed to
-\code{\link[stats:p.adjust]{stats::p.adjust()}}.}
+\code{\link[stats:p.adjust]{stats::p.adjust()}} (one of \link[stats:p.adjust]{stats::p.adjust.methods}).}
+
+\item{x}{A \code{mofia_score_test} object.}
+
+\item{n}{Number of rows to print (the largest statistics first).}
+
+\item{digits}{Decimal places of the expected parameter changes.}
+
+\item{...}{Not used.}
 }
 \value{
-A data frame sorted by the statistic, with columns \code{test},
+A data frame (class \code{mofia_score_test}) sorted by the statistic, with columns \code{test},
 \code{parameters}, \code{df}, \code{statistic}, \code{p}, \code{p_adj}, \code{statistic_ML} and (for
-single parameters) \code{epc}.
+single parameters) \code{epc}, or (for item groups) \code{not_tested}: the
+parameters of the group that cannot be tested on their own (without
+information, or aliased with the fitted parameters) and were left out of
+its test, or all of them if the rest cannot be tested jointly either.
+\code{df} counts the tested parameters (0, with an \code{NA} statistic, if none).
+Whether a parameter can be tested is judged from the per-person scores and
+does not depend on the units of its moderator, nor on its origin when the
+parameter's baseline is free. A factor-mean candidate (baseline fixed at
+0), or a factor-variance candidate under variance identification, can get
+\code{df} 0 with a moderator far from 0; center the moderator.
+\code{print()} shows the first \code{n} rows with lavaan-style labels (\code{Aliens ~ Male}
+for threshold/intercept moderation, \verb{UB =~ Aliens x Age} for loading
+moderation, \code{UB ~ Age} for factor-mean moderation); \code{as.data.frame()}
+gives all columns with the parameter names.
 }
 \description{
 Tests whether moderation effects that are absent from a fitted model should
@@ -48,7 +72,9 @@ moderation, like modification indices in SEM.
 \details{
 The fit must have converged (see \code{\link[=mofia]{mofia()}}); otherwise the test is
 refused. Each test (parameter or item group) is checked for identification
-given the fitted model and reported as \code{NA} if it is not identified, or if
+given the fitted model. Parameters of an item group that are not identified
+on their own are left out of the group's test; a test is reported as \code{NA}
+if it is (still) not identified, or if
 the log-likelihood is not finite within a finite-difference step of the
 estimates in the direction of one of its parameters.
 }
@@ -66,6 +92,76 @@ chi-square with df equal to the number of tested parameters. The expected
 parameter change (EPC) \eqn{M^{-1}\tilde U_a} approximates the estimate the
 parameter would get if it were added. The exact observed information is
 used.
+}
+
+\section{What a screen can and cannot show}{
+
+Each test asks whether adding the effect improves the model as fitted: the
+effects already in the model stay free, and every other effect counts as
+absent (in the scalar model, all other items are treated as invariant). A
+flag therefore says that an item differs from what the model assumes, given
+the other items, not that it has DIF in an absolute sense:
+\itemize{
+\item The moderated factor mean and variance are estimated from all items
+the model treats as invariant. If several items have DIF in the same
+direction, the factor mean absorbs part of it: invariant items can then
+be flagged (with DIF of the opposite sign), and items with DIF missed.
+\item The tests share one fit and are not independent; one item with large
+DIF also changes the statistics of the others.
+\item The screen does not refit after a flag: there is no iterative
+purification of the anchor set.
+\item A score test is local: it uses the slope and curvature of the
+log-likelihood at the fitted model. A large effect, especially when the
+fitted model is far from it, can be understated. A warning says when the
+observed information of a test is not positive definite there (then
+\code{statistic_ML} and \code{epc} are \code{NA}); refit with the effect added before
+concluding that there is none.
+\item Choosing anchors or effects from the screen and then testing them on
+the same data is post-selection inference; the follow-up p-values are too
+small. Choose anchors on substantive grounds or from independent data,
+treat flags as hypotheses, and report how much the conclusions depend on
+the anchors.
+}
+}
+
+\section{Multiple testing}{
+
+\code{p_adj} adjusts across the rows returned, so the family is set by
+\code{candidates} and \code{by}: \code{by = "item"} gives fewer tests with more degrees of
+freedom than \code{by = "parameter"}. The default Holm adjustment controls the
+familywise error rate and is conservative with many tests. For a screen, in
+which some false flags are acceptable, \code{adjust = "BH"} controls the false
+discovery rate under positive dependence, \code{"BY"} under any dependence. Each
+adjustment keeps its error rate only if the individual p-values are
+calibrated far in the tail (Holm: at \eqn{\alpha/m} for \eqn{m} tests); see
+\emph{Which statistic}.
+}
+
+\section{Which statistic}{
+
+Under a correct model both statistics have the same chi-square limit. The
+robust statistic (default) keeps its chi-square limit when the distributional
+assumptions are wrong (under the usual regularity conditions); it then tests
+whether the effect is zero in the extended model that fits best. It is the
+counterpart of MLR standard errors and scaled likelihood-ratio tests. A large
+difference between \code{statistic} and \code{statistic_ML} points to misspecification
+or to too little information for the asymptotic distribution.
+
+In a simulation without DIF (one factor, six ordinal or six continuous items,
+a continuous and a binary moderator, moderated factor mean and variance;
+N = 250, 500 and 1000; 1000 replications each), the robust statistic was
+close to its nominal level or conservative for ordinal items: rejection rates
+of single tests at .05 were .030 to .052 by parameter type, and Holm-adjusted
+familywise error rates .021 to .058. For continuous items it was close to
+nominal from N = 500 on (.048 to .061, the highest for residual-variance
+moderation; familywise .043 to .048) and slightly liberal at N = 250 (.052 to
+.068; familywise .065 to .066). For intercept moderation at N = 250 the
+likelihood-ratio test was equally liberal (.058 in 3000 replications). The
+model-based statistic was liberal for loading moderation of ordinal items up
+to N = 500 (.059 to .072), more than the likelihood-ratio test (.059 at
+N = 250), with familywise error rates up to .090. Use \code{se = "ML"} only with a
+reason. The simulation code and results are in
+\code{system.file("examples", "score_test_calibration", package = "MoFIA")}.
 }
 
 \examples{

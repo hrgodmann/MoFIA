@@ -23,7 +23,8 @@ mofia_model(
   standardize = FALSE,
   sparse = 5,
   experimental_cor = FALSE,
-  rescor = NULL
+  rescor = NULL,
+  model = NULL
 )
 }
 \arguments{
@@ -34,8 +35,10 @@ is a named list.}
 
 \item{moderators}{The moderators: a character vector of numeric columns, or
 a one-sided formula such as \code{~ age + gender + age:gender + I(age^2)}. With a
-formula, factor and character variables are dummy-coded (treatment
-contrasts) and interactions and transformations are allowed; the resulting
+formula, factor and character variables are dummy-coded against their first
+level (treatment contrasts, also for ordered factors and whatever
+\code{options("contrasts")} says; levels without cases are dropped), and
+interactions and transformations are allowed; the resulting
 model-matrix columns are the moderators (a comma in a column name, as in
 \verb{poly(age, 2)1}, becomes a semicolon). Data-dependent transformations such
 as \code{scale()} or \code{poly()} keep the values learned from the fitted data when
@@ -43,11 +46,10 @@ new data are predicted. Cases with missing moderator values are removed
 with a warning; moderators must be finite, non-constant and not linearly
 dependent.}
 
-\item{loadings}{Which items load on which factors: a measurement string in
-lavaan style (\code{"f1 =~ y1 + y2 + y3; f2 =~ y4 + y5"}), a named list mapping
-factor names to item names (e.g. \code{list(f1 = c("y1", "y2"), f2 = ...)}), or
-a logical items x factors matrix. \code{NULL} gives one factor measured by all
-items.}
+\item{loadings}{Which items load on which factors: a named list mapping
+factor names to item names (e.g. \code{list(f1 = c("y1", "y2"), f2 = ...)}), a
+logical items x factors matrix, or measurement syntax as in \code{model}. \code{NULL}
+(and no \code{model}) gives one factor measured by all items.}
 
 \item{factors}{Factor names; taken from \code{loadings} when it is a list.}
 
@@ -57,8 +59,8 @@ thresholds/intercepts; see \emph{Specifying moderation}. Default: none.}
 \item{mean_mod, var_mod}{Moderation of factor means and variances. Default:
 all moderators.}
 
-\item{cor_mod}{Moderation of the factor correlations (two or more factors).
-Default: none.}
+\item{cor_mod}{Moderation of the factor correlations (two or more factors;
+with one factor any moderation requested here is an error). Default: none.}
 
 \item{cov_param}{\code{"fisherz"} (moderated correlation on the Fisher-z scale,
 recommended) or \code{"linear"} (linearly moderated covariance).}
@@ -68,8 +70,9 @@ all loadings free. \code{"marker"}: one loading per factor fixed to 1 and the
 baseline log variance \code{delta0} estimated.}
 
 \item{markers}{With \code{identification = "marker"}: one item per factor whose
-loading is fixed to 1 (it must not be moderated). Default: the first item
-with an unmoderated loading.}
+loading is fixed to 1 (it must not be moderated), named by factor (e.g.
+\code{c(f1 = "y1", f2 = "y4")}) or, unnamed, in the order of the factors.
+Default: the first item with an unmoderated loading.}
 
 \item{continuous}{Names of items treated as continuous (normal). All other
 items are categorical (binary or ordinal; any integer coding).}
@@ -96,6 +99,11 @@ factor of \code{rescor} does not count (its correlations are fixed at 0).}
 \code{list(items = c("i", "j"), sign = 1)} with \code{sign} 1 (positive, default) or
 -1 (negative). One pair, categorical items, variance identification; see
 \emph{Residual correlation}.}
+
+\item{model}{The factors in lavaan-style measurement syntax, e.g.
+\code{"f1 =~ y1 + y2 + y3; f2 =~ y4 + y5"} (statements separated by \verb{;} or new
+lines). Items are then taken from the syntax. The same as giving the string
+as \code{loadings}; give one of the two.}
 }
 \value{
 An object of class \code{mofia_model}. Among its components:
@@ -110,13 +118,22 @@ moderator values and for having no observed item response).}
 and two pure anchors (\code{n_quartet}); otherwise \code{NULL}.}
 \item{\code{identification_issues}}{A data frame (columns \code{factor},
 \code{parameter}, \code{moderators}, \code{status}, \code{message}) of the patterns that are
-identified only weakly (\code{status} \code{"identified_by_loading_moderation"}
-or \code{"identified_by_functional_form"}); empty if there are none. The
+identified only weakly (\code{status} \code{"identified_by_loading_moderation"},
+\code{"identified_by_moderation"} or \code{"identified_by_functional_form"}, e.g.
+a single factor with two indicators whose loadings are identified only
+through moderation or the logistic link); empty if there are none. The
 same data frame is attached as \verb{$issues} to the warning (class
 \code{"mofia_identification_warning"}) and, for exactly unidentified
 patterns (\code{status} \code{"not_identified"}), to the error (class
 \code{"mofia_identification_error"}), so that callers can handle them
 without parsing messages.}
+\item{\code{separation}}{Groups of a binary moderator in which a categorical
+item whose thresholds depend on that moderator has all its observed
+responses in its lowest or in its highest category (separation: the
+threshold moderation effect has no finite estimate); a data frame with
+one row per parameter (\code{item}, \code{moderator}, \code{evidence}, \code{parameters},
+\code{source}), \code{NULL} if there are none. \code{\link[=mofia]{mofia()}} reports it with a
+warning.}
 }
 }
 \description{
@@ -269,7 +286,7 @@ m
 
 # the same, with measurement syntax and a moderator formula
 m2 <- mofia_model(parabelief,
-  loadings = "EHA =~ HealingHands + LifeCoursePossessions + Graphology + Dowsing +
+  model = "EHA =~ HealingHands + LifeCoursePossessions + Graphology + Dowsing +
                      MindReading + Willpower + SeeingFuture + SeeingEvents
               UB =~ SpiritsGhosts + GnomesElves + Aliens + DevilPossession +
                     Sorcery + HauntedPlaces",

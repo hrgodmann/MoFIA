@@ -169,6 +169,10 @@ Moderating the thresholds improves the fit clearly, so at least some items show
 threshold DIF. Moderating the loadings gives no significant improvement, and AIC
 and BIC prefer the metric model.
 
+`mofia_invariance()` does these steps in one call: it fits the three models
+with the same anchors and compares them,
+`mofia_invariance(parabelief, anchors = "SpiritsGhosts", items = ub, moderators = c("Age", "Male"))`.
+
 A Wald test needs only the larger model and tests any set of parameters, named
 or matched by a regular expression: one item's DIF, and all Age DIF:
 
@@ -185,12 +189,13 @@ items is jointly significant (*p* = 1.5e-5).
 Like modification indices, `mofia_score_test()` tests, from one fit, every
 moderation effect the model lacks. `statistic` is the robust score statistic
 (Boos, 1992), `statistic_ML` the model-based one; `p_adj` is Holm-adjusted
-across all rows. `by = "item"` pools each item's threshold or loading effects
-over the moderators:
+across all rows, so the family depends on `by` and `candidates`. For a screen,
+`adjust = "BH"` (false discovery rate) is less strict. `by = "item"` pools each
+item's threshold or loading effects over the moderators:
 
 ```{r}
 screen <- mofia_score_test(scalar, by = "item")
-screen[, c("test", "df", "statistic", "p", "p_adj")]
+screen
 ```
 
 The screen flags threshold DIF for Aliens, DevilPossession and SpiritsGhosts
@@ -200,17 +205,19 @@ parameter change (`epc`), the approximate estimate if the effect were added:
 
 ```{r}
 mi <- mofia_score_test(metric)
-mi[grepl("Aliens|SpiritsGhosts", mi$test), c("test", "statistic", "p_adj", "epc")]
+mi[grepl("Aliens|SpiritsGhosts", mi$test), ]
 ```
 
 No loading effect survives the adjustment. The anchor's own threshold effects
 are `NA`: adding them would remove the anchor, so they are not identified.
 
-The flag on the anchor does not prove DIF (such tests are relative to the other
-items), but it calls for a sensitivity analysis. As alternative anchor we take
-GnomesElves, the item with the weakest evidence. That largely reflects little
-information (83% of its answers are in the lowest category): weak evidence of
-DIF is not evidence of invariance.
+The flag on the anchor does not prove DIF. In the scalar model each test treats
+all other items as invariant: if several items have DIF in the same direction,
+the moderated factor mean absorbs part of it, and the screen can flag invariant
+items instead (see `?mofia_score_test`). The flag calls for a sensitivity
+analysis. As alternative anchor we take GnomesElves, the item with the weakest
+evidence. That largely reflects little information (83% of its answers are in
+the lowest category): weak evidence of DIF is not evidence of invariance.
 
 ```{r}
 metric_ge <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"),
@@ -325,7 +332,7 @@ continuous moderators into z-scores (new data for `predict()` and plots stay on
 the original scale). The loading pattern can be written in lavaan style:
 
 ```{r}
-m_f <- mofia_model(parabelief, loadings = "UB =~ SpiritsGhosts + GnomesElves + Aliens +
+m_f <- mofia_model(parabelief, model = "UB =~ SpiritsGhosts + GnomesElves + Aliens +
                                            DevilPossession + Sorcery + HauntedPlaces",
                    moderators = ~ Age * Male, standardize = TRUE)
 m_f$moderators

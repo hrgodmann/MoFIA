@@ -1,5 +1,191 @@
 # MoFIA (development version)
 
+## Usability
+
+* `mofia(se = )` is renamed `compute_se` (whether to compute the information
+  matrix), so that `se` always means the type of standard error (`"MLR"`,
+  `"ML"`, `"MLF"`), as in `summary()`, `vcov()`, `confint()` and the tests.
+  `se = TRUE/FALSE` still works with a deprecation warning; `se = "MLR"` in
+  `mofia()` is an error that says where to choose the type.
+* New `mofia_invariance()`: fits the scalar, metric and configural models with
+  the same anchor items and compares them with `anova()` in one call. A model
+  that cannot be built or fitted is reported in `$errors`, and the others are
+  kept.
+* `?mofia` is about decisions: what to check after fitting (a table from
+  `status` and the warnings to what to do), and when to change each argument.
+  The estimation internals (quadrature, convergence and status, the residual
+  correlation at its bound, `$optimizer`) moved to the new `?mofia_details`.
+* `print()` of a fit that took more than 30 seconds on one thread suggests
+  `threads` when the build has OpenMP.
+* New argument `model` in `mofia_model()` for the factors in lavaan-style
+  measurement syntax (`model = "UB =~ y1 + y2 + y3"`), as in lavaan.
+  `loadings` keeps the list and matrix forms and still takes the string.
+  The abbreviation `mod =` for `moderators` no longer works, as it also
+  matches `model`.
+* `summary()` prints its tables as lavaan does: `Aliens|t1` for thresholds,
+  loadings under `UB =~`, threshold/intercept moderation under `Aliens ~`,
+  factor-mean and variance moderation under `UB ~`, a dot for residuals of
+  continuous items (`.y1`) and `A ~~ B` for factor correlations, with the
+  columns of all blocks aligned. Baseline variances are shown on the variance
+  scale (exp of `omega0`, `delta0`, delta-method standard errors) in a block
+  "Variances (baseline)"; the moderation of variances stays on the log scale,
+  now named in its heading. The returned table is unchanged.
+* `mofia_score_test()`, `mofia_wald()` and `mofia_lrt()` return data frames
+  with classes `mofia_score_test`, `mofia_wald` and `mofia_lrt` and print
+  them readably: a header with the statistic and the adjustment, fixed
+  decimals instead of scientific notation, and for the score tests one
+  lavaan-style label per row (`Aliens ~ Male`, `UB =~ Aliens x Age`) and the
+  first `n = 20` rows. Columns and values are unchanged; subsets of score
+  tests keep their class while they keep the columns `print()` needs, and
+  `rbind()` of score tests gives a plain data frame (results of different
+  calls are not one family of tests).
+
+## What fits, tests and predictions report
+
+* Models that are not identified are refused in more cases
+  (`"mofia_identification_error"`). The variance-vs-loadings check now covers
+  every design in which the moderation of one factor's loadings, mean and (with
+  `cov_param = "linear"`) covariances absorbs a rescaling of that factor, e.g. a
+  saturated design of binary moderators and their interactions (`~ g * z`), or
+  linear moderated covariances, also for moderators in large units (e.g.
+  calendar years); before, only a single binary moderator with nothing else
+  moderated was refused. Factor means are also checked jointly, which refuses
+  e.g. an only anchor item that loads on two factors whose means are moderated.
+  A joint rescaling of two factors at once (with a constant linear covariance)
+  is not checked before fitting; the status after fitting reports such a model
+  as `"singular"`. A single factor with fewer than three indicators, all
+  continuous, is refused unless its mean, variance or loadings, or its items'
+  residual variances, are moderated (then a warning says that its loadings are
+  identified only through the moderation). With a categorical item, a warning
+  says that only the logistic link's shape can identify the loadings; the
+  status after fitting decides.
+* The status of a fit separates "singular" from "saddle" more reliably: relative
+  eigenvalues of the scaled information matrix within `1e-5` of zero count as
+  zero (finite-difference noise had made unidentified models "saddle" points,
+  or even "ok"). A clearly negative eigenvalue is a saddle only if the
+  log-likelihood rises along it; with only continuous items (exact quadrature)
+  very shallow saddles are found as well. A singular fit's message says that
+  more starting values usually cannot help and gives the remedy for a
+  moderator far from 0, which can make an identified model look singular:
+  `mofia_model()` now warns about such moderators (e.g. calendar years or
+  dates) and suggests centering them, which gives an equivalent model only if
+  the parameters whose baselines move with the origin are free. A continuous
+  item whose residual variance is practically 0 relative to its conditional
+  variance, for all cases or in one group of a binary moderator of that
+  variance (a Heywood case, a maximum at the boundary), is named with a warning
+  and in `$heywood` at any status, instead of being called a saddle point or
+  passing silently.
+* Everything that reports tests or intervals of single parameters
+  (`summary()`, `tidy()`, `confint()`, `mofia_wald()`, score and
+  likelihood-ratio tests) says when separation, a large threshold shift or a
+  Heywood case affects them.
+* Separation is reported: a categorical item with all its observed responses
+  in its lowest or highest category within a group of a binary moderator that
+  moderates its thresholds gets a warning and an entry in `$separation` of the
+  model and the fit (one row per parameter), a note in `print()`, and warnings
+  in Wald, likelihood-ratio and score tests that involve it (once per model in
+  `anova()`). A fitted threshold shift spanning more than 15 logit (9 probit)
+  units over the cases that answered the item, which can be separation along a
+  continuous moderator or a large finite effect, gets a note (`$large_shift`),
+  a warning, and notes in the tests that involve it. Before, such fits were
+  reported as converged without a warning.
+* `anova()` stops for models not nested by parameter names, as `mofia_lrt()`
+  does; `check_nested = FALSE` gives the previous behaviour (a warning).
+* `mofia_lrt(sb2010 = TRUE)` warns when the scaling factor at the restricted
+  estimates differs from the 2001 one by more than a factor of 1.5 (the 2010
+  statistic is then unreliable, typically very conservative) or cannot be
+  computed; the help says when to use it.
+* `predict()` and `plot()`: a moderator formula with `scale()` or
+  `base::scale()` (base R's, not a function of that name defined where the
+  formula was written), also with explicit or positional `center`/`scale` arguments,
+  keeps the training values of the parts applied (R's `makepredictcall()`
+  recognises only an unqualified `scale()` and appends to positional arguments;
+  models created before need to be rebuilt); a logical moderator and its 0/1
+  coding give the same predictions either way; a moderator of a different kind
+  in `newdata` than in the fitted data (e.g. numbers as text), non-finite
+  moderator values, and terms that are not finite after a transformation (e.g.
+  `1/x` at 0) are errors.
+* Likelihood-ratio tests and `anova()` compare the moderator values of the two
+  models column by column, so that a moderator in large units cannot hide
+  changed values of another.
+
+## Input checks and smaller fixes
+
+* Factor moderators: levels without cases are dropped (before: an error about a
+  constant moderator), and every factor, ordered ones too, is dummy-coded
+  against its first level whatever `options("contrasts")` says (before:
+  `contr.sum` or ordered factors changed the coding).
+* `markers` named by factor are matched by name (before: by position).
+* `cor_mod` with one factor is an error for any requested moderation (before:
+  `TRUE` was ignored silently).
+* An item used in a moderator term (e.g. `~ I(y1^2)` with item `y1`) is an
+  error (before: accepted, and `mofia_simulate()` returned two `y1` columns).
+* Items with non-consecutive codes (e.g. 0/10) get a warning that shows the
+  recoding instead of listing codes "not observed".
+* Start values are checked (finite, increasing thresholds, a valid factor
+  covariance structure, a finite log-likelihood), with an error naming the
+  problem; random starts that fail are listed in `$starts$dropped` (with an
+  `NA` log-likelihood) and a message, instead of being dropped silently.
+* If the first outer iteration is undone, `$optimizer` no longer reports the
+  discarded run's convergence code, message and iterations.
+* `mofia_score_test()`: whether a candidate can be tested is decided from the
+  per-person scores (an aliased candidate, or one without information, has an
+  efficient score of 0 for every person), not from the observed curvature, which
+  can be indefinite when the fitted model is far from an effect. The robust
+  statistic is then reported, the model-based statistic and the EPC are `NA`,
+  and a warning suggests a likelihood-ratio test. With `by = "item"`, the
+  parameters of an item that cannot be tested on their own are left out and the
+  others tested (`not_tested`, `df` counting the tested ones, 0 if none);
+  before, the whole item was `NA`. The decision does not depend on the units or
+  the origin of the moderator (for item effects, and for factor-variance and
+  correlation moderation whose baselines are free), and a candidate explained
+  exactly by its baseline, e.g. for an item answered by one group only, is not
+  tested. Candidates are found in the parameter table, so
+  formula terms such as `I(x/x[1])` work; `mofia_model()` refuses item and
+  moderator names whose commas would make two parameter names the same.
+* `mofia_wald()` refuses duplicated names; `confint()` refuses unknown names or
+  positions (before: an `NA` row).
+* Likelihood-ratio tests and `anova()` refuse fits with `compute_se = FALSE` also
+  unscaled: their maximum is not verified.
+* `mofia_drop()` finds parameters in the parameter table (before: names with
+  commas or brackets, e.g. an item `yes,no` or a term `I(x/x[1])`, failed).
+* `plot(type = "items")` shows an item that loads on several factors in one
+  panel per factor (the others held at 0), or the factor given by the new
+  argument `factor` (by default for the moderated items that load on it);
+  before, only the first factor was varied.
+
+## Summaries, score tests and documentation
+
+* `summary()` and `tidy()` no longer give z statistics and p-values for the
+  baseline log variances (`omega0`, `delta0`); they tested a variance of 1,
+  which depends on the scale. Their standard errors stay.
+* `?mofia_score_test` describes what a screen can and cannot show (tests are
+  relative to the other items, dependent and not purified; choosing anchors
+  from them is post-selection inference), the multiple-testing family (set by
+  `candidates` and `by`; Holm vs `"BH"`/`"BY"`), and the robust vs model-based
+  statistic, with a simulation of their error rates without DIF (code and
+  results in `inst/examples/score_test_calibration`).
+* The comparison with Mplus now ships its results with provenance
+  (`inst/examples/comparisons/comparison_results.txt`), and the README quotes
+  them. A new README section describes related software (Mplus, OpenMx, mnlfa,
+  regDIF, aMNLFA).
+
+## Factor scores
+
+* `mofia_scores()` and `predict(type = "scores")` gain `method = c("EAP", "WLE")`.
+  `"WLE"` gives Warm's weighted likelihood estimates, which use no prior: the
+  moderators enter only through the person's (DIF-corrected) item parameters,
+  and the scores stay finite when every categorical item is answered in its
+  lowest or highest category. With only continuous items they are Bartlett
+  scores (closed form). Standard errors are 1/sqrt(test information). The
+  roots are searched on a grid scaled by the items, so the scores do not depend
+  on the units of the factor; with several maxima, the one with the largest
+  weighted likelihood is returned (log L + log(I)/2 for logit; for probit the
+  integral of Warm's adjusted score). WLE scores need each item to load on one factor and
+  are not available for models with a residual correlation. EAP stays the default, and its results are
+  unchanged. The help explains how the two kinds of score behave in later
+  analyses (Skrondal & Laake, 2001).
+
 ## Residual correlations
 
 * `mofia_model()` gains `rescor = list(items = c("i", "j"), sign = 1)`: a
@@ -19,7 +205,7 @@
   `g^2 / (2I)`, with a positive forward-difference curvature `I`, is below
   `1e-6`). The other parameters' information, standard errors and Newton
   decrement are computed without `psi`. Such a fit counts as a verified
-  maximum (`mofia_rescor()` status `"boundary"`) only with `se = TRUE` and a
+  maximum (`mofia_rescor()` status `"boundary"`) only with `compute_se = TRUE` and a
   positive definite information matrix; otherwise its status is
   `"boundary_unverified"`, and `mofia_lrt()` and `anova()` refuse it. At
   `psi = 0` the score is computed as its exact limit (a second-order term from

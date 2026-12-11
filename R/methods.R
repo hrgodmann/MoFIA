@@ -33,7 +33,7 @@
 vcov.mofia <- function(object, se = c("MLR", "ML", "MLF"), information = c("default", "reduced", "exact"), ...) {
   se <- match.arg(se)
   if (is.null(object$vcov))
-    stop("No standard errors available: ", object$se_note %||% "the model was fitted with se = FALSE", ".", call. = FALSE)
+    stop("No standard errors available: ", object$se_note %||% "the model was fitted with compute_se = FALSE", ".", call. = FALSE)
   info <- if (se == "MLF") "MLF" else .info_choice(object, information)
   V <- if (se == "MLF") object$vcov$MLF else object$vcov[[info]][[se]]
   if (is.null(V)) stop("The ", if (se == "MLF") "outer product of the scores" else paste(info, "information matrix"),
@@ -70,11 +70,28 @@ print.mofia <- function(x, digits = 3, ...) {
   status <- x$status %||% "ok"
   cat(sprintf("  %s%s\n", if (isTRUE(x$converged)) "Converged" else "NOT converged",
               if (status == "saddle") ": saddle point (information matrix not positive definite)"
+              else if (status == "singular" && length(x$heywood))
+                sprintf(": residual variance of %s practically 0 (Heywood case)", paste(x$heywood, collapse = ", "))
               else if (status == "singular") ": information matrix singular (model not identified by these data)"
               else if (is.finite(x$newton_decrement)) sprintf(" (Newton decrement %.1e)", x$newton_decrement) else ""))
+  if (!is.null(x$separation))
+    cat(sprintf("  Separation (no finite estimate; see $separation): %s\n",
+                paste(unique(x$separation$parameters), collapse = "; ")))
+  if (!is.null(x$large_shift))
+    cat(sprintf("  Large threshold shift (possibly diverging; see $large_shift): %s\n",
+                paste(x$large_shift$parameters, collapse = "; ")))
+  if (length(x$heywood) && identical(status, "ok"))
+    cat(sprintf("  Heywood case: residual variance of %s practically 0 (a boundary); the standard errors of %s are not valid\n",
+                paste(.heywood_label(x), collapse = ", "), paste(.heywood_pars(x), collapse = ", ")))
   if (!is.null(x$rescor)) .print_rescor(x$rescor, digits)
+  thr <- x$threads                   # a slow serial fit on a build with OpenMP: say how to use more threads
+  if (isTRUE(x$time > .slow_fit) && isTRUE(unname(thr["used"]) == 1) && isTRUE(unname(thr["openmp"]) > 1))
+    cat(sprintf("  Fitting took %.0f s on 1 thread; threads = %d in mofia() or options(mofia.threads = %d) can speed it up.\n",
+                x$time, thr[["openmp"]], thr[["openmp"]]))
   invisible(x)
 }
+
+.slow_fit <- 30                      # seconds after which print() suggests more threads
 
 .print_rescor <- function(r, digits = 3) {
   cat(sprintf("  Residual correlation of %s and %s (declared sign %s): rho = %s\n", r$items[1], r$items[2],
@@ -104,9 +121,22 @@ print.mofia <- function(x, digits = 3, ...) {
 #'   data frame with columns `estimate`, `se`, `z`, `p` and `type`. Standard
 #'   errors that are not available (no positive-definite information matrix, or
 #'   a non-positive variance) are `NA`, as are their z statistics and p-values.
+#'   The baseline log variances (`omega0`, `delta0`) keep their standard errors
+#'   but have no z statistic or p-value: their z tests would test a variance of
+#'   1, which depends on the scale of the item or factor.
 #'   With a residual correlation, its row is the correlation \eqn{\rho}
 #'   (`rho[item1,item2]`, type `"rescor"`, without standard error, z or p; see
 #'   [mofia_rescor()]); the variance of the residual factor stays in [coef()].
+#'
+#'   The rows of the table keep the parameter names of [coef()], which
+#'   [mofia_wald()], [mofia_drop()] and [mofia_score_test()] take. `print()`
+#'   labels them as lavaan does: `Aliens|t1` for a threshold, `UB =~ Aliens`
+#'   for a loading, `Aliens ~ Male` for threshold/intercept moderation (DIF),
+#'   `UB ~ Age` for factor-mean moderation, a dot for the residual of a
+#'   continuous item (`.y1`), and `UB ~~ F2` for a factor correlation. It shows
+#'   the baseline variances on the variance scale (exp of `omega0` and
+#'   `delta0`, with delta-method standard errors); their moderation stays on
+#'   the log scale, as in the model.
 #' @examples
 #' data(parabelief)
 #' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
@@ -122,6 +152,7 @@ summary.mofia <- function(object, se = c("MLR", "ML", "MLF"), information = c("d
   s <- if (is.null(V)) rep(NA_real_, length(th)) else .se_from_vcov(V)
   s[object$model$par$block == "psi"] <- NA_real_     # no Wald inference on a variance at its bound (see mofia_rescor())
   z <- th / s
+  z[object$model$par$block %in% c("omega0", "delta0")] <- NA_real_   # H0: variance = 1 depends on the scale
   tab <- data.frame(estimate = th, se = s, z = z, p = 2 * stats::pnorm(-abs(z)),
                     type = object$model$par$block, row.names = names(th), stringsAsFactors = FALSE)
   k <- which(tab$type == "psi")
@@ -135,6 +166,9 @@ summary.mofia <- function(object, se = c("MLR", "ML", "MLF"), information = c("d
             class = "summary.mofia")
 }
 
+#' @rdname summary.mofia
+#' @param x A `summary.mofia` object.
+#' @param digits Decimal places of estimates, standard errors and z statistics.
 #' @export
 print.summary.mofia <- function(x, digits = 3, ...) {
   print(x$fit)
@@ -145,29 +179,112 @@ print.summary.mofia <- function(x, digits = 3, ...) {
   if (!is.null(x$fit$vcov) && !isTRUE(x$fit$converged))
     cat("WARNING: the fit has not converged. Estimates and standard errors refer to an unfinished solution;",
         "do not use them for inference.\n")
-  if (is.null(x$fit$vcov)) cat("Standard errors not available: ", x$fit$se_note %||% "fitted with se = FALSE", ".\n", sep = "")
+  if (is.null(x$fit$vcov)) cat("Standard errors not available: ", x$fit$se_note %||% "fitted with compute_se = FALSE", ".\n", sep = "")
   else if (anyNA(x$coefficients$se[x$coefficients$type != "rescor"]))
     cat("Some standard errors are not available (non-positive variance estimates).\n")
+  # one block per parameter type, laid out as in lavaan; the baseline log variances (omega0, delta0) are shown
+  # together as variances
   groups <- list(tau = "Thresholds", nu0 = "Intercepts", lambda0 = "Loadings (baseline)",
                  lambda1 = "Loading moderation", beta = "Threshold/intercept moderation (DIF)",
-                 omega0 = "Log residual variances (baseline)", omega = "Residual-variance moderation",
-                 gamma = "Factor-mean moderation", delta0 = "Log factor variances (baseline)",
-                 delta = "Factor-variance moderation", r0 = "Factor correlations (baseline)",
+                 var0 = "Variances (baseline)", omega = "Residual-variance moderation (log scale)",
+                 gamma = "Factor-mean moderation", delta = "Factor-variance moderation (log scale)",
+                 r0 = "Factor correlations (baseline)",
                  r1 = "Factor-correlation moderation")      # rescor: the residual correlation is shown in the header
   if (identical(x$fit$model$cov_param, "linear")) { groups$r0 <- "Factor covariances (baseline)"; groups$r1 <- "Factor-covariance moderation" }
-  tab <- x$coefficients
+  if (identical(x$fit$model$cov_param, "fisherz")) { groups$r0 <- "Factor correlations (baseline, Fisher z)"; groups$r1 <- "Factor-correlation moderation (Fisher z)" }
+  tab <- x$coefficients; m <- x$fit$model
+  i <- match(rownames(tab), m$par$name)              # NA: the residual correlation
+  lab <- .par_labels(m$par, m)
+  grp <- ifelse(tab$type %in% c("omega0", "delta0"), "var0", tab$type)
+  blocks <- list()
   for (b in names(groups)) {
-    sel <- tab$type == b; if (!any(sel)) next
-    cat(sprintf("\n%s:\n", groups[[b]]))
-    out <- tab[sel, c("estimate", "se", "z", "p")]
-    rownames(out) <- sub("^[a-z0-9]+\\[(.*)\\]$", "\\1", rownames(out))
-    out$p <- format.pval(out$p, digits = 2, eps = 1e-4)
-    out[, 1:3] <- lapply(out[, 1:3], function(v) formatC(v, digits = digits, format = "f"))
-    print(out, right = TRUE)
+    s <- which(grp == b & !is.na(i)); if (!length(s)) next
+    h <- lab$head[i[s]]; s <- s[order(match(h, unique(h)))]      # rows of the same group line together
+    est <- tab$estimate[s]; se <- tab$se[s]
+    if (b == "var0") { est <- exp(est); se <- est * se }         # delta method
+    cols <- data.frame(estimate = formatC(est, digits = digits, format = "f"),
+                       se = formatC(se, digits = digits, format = "f"), stringsAsFactors = FALSE)
+    if (b == "var0") { cols$z <- ""; cols$p <- "" }               # see ?summary.mofia
+    else { cols$z <- formatC(tab$z[s], digits = digits, format = "f"); cols$p <- format.pval(tab$p[s], digits = 2, eps = 1e-4) }
+    blocks[[b]] <- list(title = groups[[b]], head = lab$head[i[s]], row = lab$row[i[s]], cols = cols)
   }
-  if (identical(x$fit$model$cov_param, "fisherz") && any(tab$type %in% c("r0", "r1")))
+  if (length(blocks)) {                              # the columns of all blocks line up
+    w <- max(unlist(lapply(blocks, function(bl) nchar(bl$row, type = "width")))) + 4
+    cw <- .col_widths(lapply(blocks, `[[`, "cols"))
+    for (bl in blocks) {
+      cat(sprintf("\n%s:\n", bl$title))
+      .print_rows(bl$row, bl$cols, head = bl$head, indent = "    ", w = w, cw = cw)
+    }
+  }
+  if (!is.null(blocks$var0))
+    cat("\nVariances (baseline) are exp(omega0) and exp(delta0) of coef(), with delta-method standard errors.",
+        "They have no z test: a test of variance = 1 depends on the scale.\n", sep = "\n")
+  if (identical(m$cov_param, "fisherz") && any(tab$type %in% c("r0", "r1")))
     cat("\nFactor correlations are on the Fisher-z scale: rho = tanh(zcor0 + x'zcor1).\n")
+  hp <- .heywood_pars(x$fit)
+  if (length(hp))
+    cat(sprintf("\nHeywood case: the residual variance of %s is practically 0 (a boundary); the standard errors, z and p of %s are not valid.\n",
+                paste(.heywood_label(x$fit), collapse = ", "),
+                paste(sprintf("%s (%s)", lab$inline[match(hp, m$par$name)], hp), collapse = ", ")))
   invisible(x)
+}
+
+# ---- lavaan-style labels and aligned tables for printing ------------------------------------------------
+
+# Labels of the parameters in a parameter table (model$par, or that of a model with added score-test
+# candidates): `head` is the line a row is grouped under ("UB =~", "Aliens ~"; NA: none), `row` the row label
+# under it, and `inline` the label on one line ("Aliens ~ Male", "UB =~ Aliens x Age").
+.par_labels <- function(pt, model) {
+  out <- lapply(seq_len(nrow(pt)), function(r)
+    .par_label(pt$block[r], pt$item[r], pt$factor[r], pt$pair[r], pt$k[r],
+               if (is.na(pt$mod[r])) NA_character_ else model$moderators[pt$mod[r]], model, pt$name[r]))
+  data.frame(head = vapply(out, `[`, "", 1), row = vapply(out, `[`, "", 2), inline = vapply(out, `[`, "", 3),
+             stringsAsFactors = FALSE)
+}
+
+# one label; `m` is a moderator or, for a group of effects, several joined by " + "
+.par_label <- function(block, j, d, p, k, m, model, name) {
+  it <- if (!is.na(j)) model$items[j]; fa <- if (!is.na(d)) model$factors[d]
+  pair <- if (!is.na(p)) sprintf("%s ~~ %s", model$factors[model$pairs[p, 1]], model$factors[model$pairs[p, 2]])
+  mx <- if (!is.na(m) && grepl(" + ", m, fixed = TRUE)) sprintf("(%s)", m) else m
+  switch(block,
+         tau     = c(NA, sprintf("%s|t%d", it, k), sprintf("%s|t%d", it, k)),
+         nu0     = c(NA, paste0(".", it), paste0(".", it)),
+         lambda0 = c(sprintf("%s =~", fa), it, sprintf("%s =~ %s", fa, it)),
+         lambda1 = c(sprintf("%s =~ %s", fa, it), m, sprintf("%s =~ %s x %s", fa, it, mx)),
+         beta    = c(sprintf("%s ~", it), m, sprintf("%s ~ %s", it, m)),
+         omega0  = c(NA, paste0(".", it), sprintf("var(.%s)", it)),
+         omega   = c(sprintf(".%s ~", it), m, sprintf("log var(.%s) ~ %s", it, m)),
+         gamma   = c(sprintf("%s ~", fa), m, sprintf("%s ~ %s", fa, m)),
+         delta0  = c(NA, fa, sprintf("var(%s)", fa)),
+         delta   = c(sprintf("%s ~", fa), m, sprintf("log var(%s) ~ %s", fa, m)),
+         r0      = c(NA, pair, pair),
+         r1      = c(pair, m, sprintf("%s x %s", pair, mx)),
+         c(NA, name, name))
+}
+
+# widths of the columns of one or more tables of formatted strings (with the same columns)
+.col_widths <- function(tabs) {
+  if (is.data.frame(tabs)) tabs <- list(tabs)
+  nm <- names(tabs[[1]])
+  vapply(nm, function(cn) max(nchar(cn), unlist(lapply(tabs, function(t) nchar(as.character(t[[cn]])))), na.rm = TRUE), 1)
+}
+
+# Rows of a table, lavaan style: labels left-aligned and indented, columns right-aligned. A group line
+# (`head`, NA for none) is printed before the first row of each run of the same group.
+.print_rows <- function(row, cols, head = rep(NA_character_, length(row)), indent = "", w = NULL,
+                        cw = .col_widths(cols)) {
+  if (is.null(w)) w <- max(0, nchar(paste0(indent, row), type = "width"))
+  line <- function(lab, v)
+    cat(format(lab, width = w), " ", paste(mapply(function(s, n) formatC(s, width = n), v, cw), collapse = " "),
+        "\n", sep = "")
+  line("", names(cols))
+  prev <- NA_character_
+  for (r in seq_along(row)) {
+    if (!is.na(head[r]) && !identical(head[r], prev)) cat("  ", head[r], "\n", sep = "")
+    prev <- head[r]
+    line(paste0(indent, row[r]), unlist(cols[r, , drop = TRUE]))
+  }
 }
 
 #' Compare nested moderated factor models
@@ -181,18 +298,23 @@ print.summary.mofia <- function(x, digits = 3, ...) {
 #'   likelihood-ratio test is reported.
 #' @param information `"default"` (exact), `"reduced"` or `"exact"` information
 #'   for the scaling factors; see [mofia()].
+#' @param check_nested Stop if, for a pair of consecutive models, the parameter
+#'   names of the smaller one are not a subset of those of the larger one? Set
+#'   to `FALSE` only for models that are nested in a way the names cannot show
+#'   (e.g. marker vs variance identification); such pairs are then compared
+#'   with a warning.
 #' @return A data frame of class `anova` with one row per model.
 #' @details All models must be fitted to the same cases and item responses
 #'   with the same link and must have converged; see [mofia_lrt()]. Nesting is
 #'   checked by parameter names: every parameter of the smaller model must also
-#'   be in the larger one. Models that fail this check are still compared, with
-#'   a warning, because some models are nested in a way the names cannot show
-#'   (e.g. marker vs variance identification); the test is only valid for truly
+#'   be in the larger one; otherwise the comparison stops (see
+#'   `check_nested`), as in [mofia_lrt()]. The test is only valid for truly
 #'   nested models. A pair whose larger model has a clearly lower
 #'   log-likelihood gets no test and a warning.
 #'   The scaled test can be negative-definite in small samples (scaling
-#'   factor below 0); the p-value is then `NA` and [mofia_lrt()] with
-#'   `sb2010 = TRUE` gives a strictly positive alternative.
+#'   factor below 0); the p-value is then `NA`, and [mofia_lrt()] with
+#'   `sb2010 = TRUE` gives a strictly positive alternative (see there for
+#'   when it is reliable).
 #' @references
 #' Satorra, A., & Bentler, P. M. (2001). A scaled difference chi-square test
 #' statistic for moment structure analysis. *Psychometrika, 66*, 507--514.
@@ -206,7 +328,8 @@ print.summary.mofia <- function(x, digits = 3, ...) {
 #' anova(scalar, dif)
 #' anova(scalar, dif, scaled = FALSE)
 #' @export
-anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "reduced", "exact")) {
+anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "reduced", "exact"),
+                        check_nested = TRUE) {
   fits <- c(list(object), list(...))
   nm <- vapply(as.list(substitute(list(object, ...)))[-1], function(e) paste(deparse(e), collapse = ""), "")
   if (length(fits) < 2) stop("Give at least two fitted models.")
@@ -219,17 +342,23 @@ anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "
                     Chisq = NA_real_, Df = NA_real_, Scaling = NA_real_, `Pr(>Chisq)` = NA_real_,
                     row.names = nm, check.names = FALSE)
   for (i in seq_len(n)[-1]) {
-    .lrt_check(fits[[i - 1]], fits[[i]], nm[c(i - 1, i)])
-    if (!all(names(fits[[i - 1]]$coefficients) %in% names(fits[[i]]$coefficients)))
+    .lrt_check(fits[[i - 1]], fits[[i]], nm[c(i - 1, i)], warn_separation = c(i == 2, TRUE))   # once per model
+    if (!all(names(fits[[i - 1]]$coefficients) %in% names(fits[[i]]$coefficients))) {
+      if (check_nested)
+        stop(sprintf("'%s' is not nested in '%s' (parameter names); use check_nested = FALSE to override.",
+                     nm[i - 1], nm[i]), call. = FALSE)
       warning(sprintf("'%s' is not nested in '%s' by parameter names; the test is only valid for nested models.",
                       nm[i - 1], nm[i]), call. = FALSE)
+    }
     LR <- -2 * (fits[[i - 1]]$loglik - fits[[i]]$loglik)
     if (LR < -0.01) {
       warning(sprintf("'%s' has a lower log-likelihood than the smaller model '%s' (LR = %.3f): not nested, or a fit did not reach its maximum; no test.",
                       nm[i], nm[i - 1], LR), call. = FALSE)
       next
     }
-    tst <- mofia_lrt(fits[[i - 1]], fits[[i]], scaled = scaled, information = information, check_nested = FALSE)
+    # its checks ran above with the models' names; mofia_lrt() would repeat their warnings as 'fit0' and 'fit1'
+    tst <- suppressWarnings(mofia_lrt(fits[[i - 1]], fits[[i]], scaled = scaled, information = information,
+                                      check_nested = FALSE))
     out$Chisq[i] <- tst$statistic; out$Df[i] <- tst$df; out$`Pr(>Chisq)`[i] <- tst$p_value
     if (scaled) out$Scaling[i] <- tst$cd
   }
@@ -264,7 +393,7 @@ anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "
 #'   (the variance of the residual factor is at its bound 0, so that
 #'   \eqn{\hat\rho = 0}, at a verified constrained maximum) or
 #'   `"boundary_unverified"` (at the bound, but the fit has not converged, was
-#'   fitted with `se = FALSE`, or has no positive definite information; such a
+#'   fitted with `compute_se = FALSE`, or has no positive definite information; such a
 #'   point can be a saddle, and [mofia_lrt()] and [anova()] refuse it). At the bound the data show no
 #'   dependence in the declared direction: there may be little dependence, the
 #'   sign may be reversed, or a small positive dependence may end there by
