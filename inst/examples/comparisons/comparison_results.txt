@@ -1,0 +1,34 @@
+Results of compare_MoFIA_Mplus.R (12 models: see README.md in this folder)
+
+MoFIA:  0.1.1, built from commit 9b341a6 (branch fix/julius-review); fitted with MoFIA/MoFIA_Comp.R
+        in R 4.5.3 (2026-03-11), aarch64-apple-darwin20, on 2026-12-10.
+Mplus:  VERSION 8 (Mac), outputs in MPLUS/ (run on 2026-11-22); ESTIMATOR = MLR,
+        ALGORITHM = INTEGRATION.
+Standard errors: MLR in both programs; MoFIA with the exact information for continuous items and
+        the reduced information for ordinal items (column information_MoFIA).
+Likelihood-ratio tests: Satorra-Bentler (2001) scaled difference tests in both programs.
+Mplus prints 3 decimals, so differences of about 0.0005 in estimates and SE ratios of about
+        0.99 to 1.01 are rounding.
+
+    model   type N_MoFIA N_Mplus npar_MoFIA npar_Mplus logLik_MoFIA logLik_Mplus max_abs_estimate_difference se_ratio_min se_ratio_max information_MoFIA
+1  Model1   conf    2608    2608        129        129   -36514.477   -36514.498                      0.0017        0.986        1.007           reduced
+2  Model1 metric    2608    2608        105        105   -36552.544   -36552.565                      0.0019        0.989        1.018           reduced
+3  Model1 scalar    2608    2608         81         81   -36937.044   -36937.066                      0.0021        0.987        1.016           reduced
+4  Model2   conf     301     301         40         40    -2530.523    -2530.523                      0.0005        0.996        1.005             exact
+5  Model2 metric     301     301         35         35    -2531.307    -2531.307                      0.0005        0.996        1.005             exact
+6  Model2 scalar     301     301         31         31    -2551.356    -2551.356                      0.0005        0.994        1.005             exact
+7  Model3   conf     301     301         59         59    -3666.313    -3666.313                      0.0005        0.995        1.005             exact
+8  Model3 metric     301     301         52         52    -3670.286    -3670.286                      0.0005        0.995        1.005             exact
+9  Model3 scalar     301     301         46         46    -3690.930    -3690.930                      0.0005        0.994        1.006             exact
+10 Model4   conf    1733    1733         75         75   -18159.011   -18159.012                      0.0008        0.993        1.006           reduced
+11 Model4 metric    1733    1733         63         63   -18178.651   -18178.652                      0.0006        0.995        1.007           reduced
+12 Model4 scalar    1733    1733         51         51   -18256.625   -18256.626                      0.0006        0.990        1.006           reduced
+   model             test df chisq_MoFIA chisq_Mplus
+1 Model1   metric vs conf 24      74.443      74.499
+2 Model1 scalar vs metric 24     776.411     776.162
+3 Model2   metric vs conf  5       1.457       1.458
+4 Model2 scalar vs metric  4      43.322      43.291
+5 Model3   metric vs conf  7       7.029       7.035
+6 Model3 scalar vs metric  6      42.737      42.735
+7 Model4   metric vs conf 12      33.695      33.713
+8 Model4 scalar vs metric 12     161.997     161.957

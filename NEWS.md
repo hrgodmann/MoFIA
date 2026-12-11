@@ -69,6 +69,22 @@
   panel per factor (the others held at 0), or the factor given by the new
   argument `factor`; before, only the first factor was varied.
 
+## Summaries, score tests and documentation
+
+* `summary()` and `tidy()` no longer give z statistics and p-values for the
+  baseline log variances (`omega0`, `delta0`); they tested a variance of 1,
+  which depends on the scale. Their standard errors stay.
+* `?mofia_score_test` describes what a screen can and cannot show (tests are
+  relative to the other items, dependent and not purified; choosing anchors
+  from them is post-selection inference), the multiple-testing family (set by
+  `candidates` and `by`; Holm vs `"BH"`/`"BY"`), and the robust vs model-based
+  statistic, with a simulation of their error rates without DIF (code and
+  results in `inst/examples/score_test_calibration`).
+* The comparison with Mplus now ships its results with provenance
+  (`inst/examples/comparisons/comparison_results.txt`), and the README quotes
+  them. A new README section describes related software (Mplus, OpenMx, mnlfa,
+  regDIF, aMNLFA).
+
 ## Factor scores
 
 * `mofia_scores()` and `predict(type = "scores")` gain `method = c("EAP", "WLE")`.

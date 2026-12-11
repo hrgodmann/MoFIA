@@ -12,10 +12,12 @@ moderators such as age or gender.
 * **Compare latent means and variances on a common scale** across the same
   moderators.
 * **Binary, ordinal, continuous and mixed items**, with one or more factors.
-* **Screen items for DIF from one fit**: score tests flag candidate items
-  without refitting the model; scaled likelihood-ratio and Wald tests follow
-  up.
-* **Open source, compared with Mplus** on 12 models
+* **Screen for DIF from one fit**: score tests point to candidate effects
+  without refitting the model. They compare each item with the others, so
+  treat flags as hypotheses (see `?mofia_score_test`); scaled likelihood-ratio
+  and Wald tests compare the models you specify.
+* **Open source, compared with Mplus** on 12 models: log-likelihoods within
+  0.022, estimates within 0.0021, standard errors within 2%
   ([details](https://github.com/hrgodmann/MoFIA/tree/main/inst/examples/comparisons)).
 
 ## Installation
@@ -95,7 +97,8 @@ skips the vignette by default; to get it, install with
   (Lagrange multiplier) tests that screen all items for DIF from one fit.
 * Model syntax (`"f1 =~ y1 + y2"`) and moderator formulas with factors,
   interactions and optional standardization.
-* EAP factor scores, model-implied predictions, confidence intervals, broom-style
+* EAP and WLE factor scores (for continuous items the WLE is the Bartlett
+  score), model-implied predictions, confidence intervals, broom-style
   `tidy()`/`glance()`, and plots of moderated parameters and item response
   functions.
 * Safeguards: unidentified moderation patterns are refused, saddle points and
@@ -126,6 +129,35 @@ script compares the log-likelihoods, estimates, standard errors and scaled
 likelihood-ratio tests of the two programs. The README in that folder describes
 the models and data and how to rerun the comparison.
 
+Its stored results (`comparison_results.txt`, with the versions used): the
+log-likelihoods agree within 0.022 (MoFIA's is equal or higher in all 12
+models), the largest difference between estimates is 0.0005 to 0.0021 per
+model, the ratios of the standard errors are 0.986 to 1.018, and the scaled
+likelihood-ratio statistics differ by at most 0.25 (776.41 vs 776.16 on 24
+df).
+
+## Related software
+
+* **Mplus** fits MNLFA by writing the item and factor parameters as functions of
+  the moderators (`MODEL CONSTRAINT`), as in the comparison above. It is
+  commercial.
+* **OpenMx** (R) fits general structural equation models; its definition
+  variables let parameters vary with observed person-level variables, so an
+  MNLFA can be specified by hand.
+* **mnlfa** (R, CRAN) fits MNLFA for one factor and dichotomous items (1PL or
+  2PL) by an EM algorithm on a fixed grid, with lasso, SCAD or MCP
+  regularization of the DIF effects.
+* **regDIF** (R, CRAN) detects DIF by regularization (penalized EM; Belzak &
+  Bauer, 2020) in IRT and CFA models with one latent variable and many
+  covariates.
+* **aMNLFA** (R) automated MNLFA model building in Mplus; it was archived on
+  CRAN in October 2026, and CRAN suggests regDIF instead.
+
+MoFIA adds, without a commercial program: several factors with moderated
+correlations, mixed binary, ordinal and continuous items, adaptive quadrature
+with an accuracy check, robust (MLR) standard errors and tests, and score tests.
+It has no regularization; for regularized DIF detection use mnlfa or regDIF.
+
 ## Data
 
 The example data `parabelief` are a subset of the data of Hoogeveen, S.,
@@ -145,6 +177,10 @@ the data.
 * Bauer, D. J. (2017). A more general model for testing measurement invariance
   and differential item functioning. *Psychological Methods, 22*(3), 507–526.
   <https://doi.org/10.1037/met0000077>
+* Belzak, W., & Bauer, D. J. (2020). Improving the assessment of measurement
+  invariance: Using regularization to select anchor items and identify
+  differential item functioning. *Psychological Methods, 25*(6), 673–690.
+  <https://doi.org/10.1037/met0000253>
 
 ## Citation
 

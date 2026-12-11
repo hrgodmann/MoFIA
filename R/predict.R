@@ -398,7 +398,9 @@ confint.mofia <- function(object, parm, level = 0.95, se = c("MLR", "ML", "MLF")
 #' @param conf.level Confidence level.
 #' @param se,information Standard-error type and information; see [vcov.mofia()].
 #' @param ... Not used.
-#' @return A data frame.
+#' @return A data frame. For `tidy()`, `statistic` and `p.value` are the z
+#'   statistics and p-values of [summary.mofia()]; they are `NA` for the
+#'   baseline log variances (`omega0`, `delta0`).
 #' @examples
 #' data(parabelief)
 #' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")

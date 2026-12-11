@@ -25,6 +25,9 @@ An object of class \code{summary.mofia}; its \code{coefficients} element is a
 data frame with columns \code{estimate}, \code{se}, \code{z}, \code{p} and \code{type}. Standard
 errors that are not available (no positive-definite information matrix, or
 a non-positive variance) are \code{NA}, as are their z statistics and p-values.
+The baseline log variances (\code{omega0}, \code{delta0}) keep their standard errors
+but have no z statistic or p-value: their z tests would test a variance of
+1, which depends on the scale of the item or factor.
 With a residual correlation, its row is the correlation \eqn{\rho}
 (\code{rho[item1,item2]}, type \code{"rescor"}, without standard error, z or p; see
 \code{\link[=mofia_rescor]{mofia_rescor()}}); the variance of the residual factor stays in \code{\link[=coef]{coef()}}.

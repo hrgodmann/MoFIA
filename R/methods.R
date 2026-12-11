@@ -109,6 +109,9 @@ print.mofia <- function(x, digits = 3, ...) {
 #'   data frame with columns `estimate`, `se`, `z`, `p` and `type`. Standard
 #'   errors that are not available (no positive-definite information matrix, or
 #'   a non-positive variance) are `NA`, as are their z statistics and p-values.
+#'   The baseline log variances (`omega0`, `delta0`) keep their standard errors
+#'   but have no z statistic or p-value: their z tests would test a variance of
+#'   1, which depends on the scale of the item or factor.
 #'   With a residual correlation, its row is the correlation \eqn{\rho}
 #'   (`rho[item1,item2]`, type `"rescor"`, without standard error, z or p; see
 #'   [mofia_rescor()]); the variance of the residual factor stays in [coef()].
@@ -127,6 +130,7 @@ summary.mofia <- function(object, se = c("MLR", "ML", "MLF"), information = c("d
   s <- if (is.null(V)) rep(NA_real_, length(th)) else .se_from_vcov(V)
   s[object$model$par$block == "psi"] <- NA_real_     # no Wald inference on a variance at its bound (see mofia_rescor())
   z <- th / s
+  z[object$model$par$block %in% c("omega0", "delta0")] <- NA_real_   # H0: variance = 1 depends on the scale
   tab <- data.frame(estimate = th, se = s, z = z, p = 2 * stats::pnorm(-abs(z)),
                     type = object$model$par$block, row.names = names(th), stringsAsFactors = FALSE)
   k <- which(tab$type == "psi")
@@ -168,8 +172,11 @@ print.summary.mofia <- function(x, digits = 3, ...) {
     rownames(out) <- sub("^[a-z0-9]+\\[(.*)\\]$", "\\1", rownames(out))
     out$p <- format.pval(out$p, digits = 2, eps = 1e-4)
     out[, 1:3] <- lapply(out[, 1:3], function(v) formatC(v, digits = digits, format = "f"))
+    if (b %in% c("omega0", "delta0")) out$z <- out$p <- ""   # see ?summary.mofia
     print(out, right = TRUE)
   }
+  if (any(tab$type %in% c("omega0", "delta0")))
+    cat("\nLog variances (baseline) have no z test: a test of variance = 1 depends on the scale.\n")
   if (identical(x$fit$model$cov_param, "fisherz") && any(tab$type %in% c("r0", "r1")))
     cat("\nFactor correlations are on the Fisher-z scale: rho = tanh(zcor0 + x'zcor1).\n")
   invisible(x)

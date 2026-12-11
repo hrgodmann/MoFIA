@@ -23,6 +23,60 @@
 #' parameter would get if it were added. The exact observed information is
 #' used.
 #'
+#' @section What a screen can and cannot show:
+#' Each test asks whether adding the effect improves the model as it is, with
+#' every other item treated as invariant. A flag therefore says that an item
+#' differs from the others, not that it has DIF in an absolute sense:
+#' \itemize{
+#'   \item The moderated factor mean and variance are estimated from all items
+#'     the model treats as invariant. If several items have DIF in the same
+#'     direction, the factor mean absorbs part of it: invariant items can then
+#'     be flagged (with DIF of the opposite sign), and items with DIF missed.
+#'   \item The tests share one fit and are not independent; one item with large
+#'     DIF also changes the statistics of the others.
+#'   \item The screen does not refit after a flag: there is no iterative
+#'     purification of the anchor set.
+#'   \item Choosing anchors or effects from the screen and then testing them on
+#'     the same data is post-selection inference; the follow-up p-values are too
+#'     small. Choose anchors on substantive grounds or from independent data,
+#'     treat flags as hypotheses, and report how much the conclusions depend on
+#'     the anchors.
+#' }
+#'
+#' @section Multiple testing:
+#' `p_adj` adjusts across the rows returned, so the family is set by
+#' `candidates` and `by`: `by = "item"` gives fewer tests with more degrees of
+#' freedom than `by = "parameter"`. The default Holm adjustment controls the
+#' familywise error rate and is conservative with many tests. For a screen, in
+#' which some false flags are acceptable, `adjust = "BH"` controls the false
+#' discovery rate under positive dependence, `"BY"` under any dependence. Each
+#' adjustment keeps its error rate only if the individual p-values are
+#' calibrated far in the tail (Holm: at \eqn{\alpha/m} for \eqn{m} tests); see
+#' *Which statistic*.
+#'
+#' @section Which statistic:
+#' Under a correct model both statistics have the same chi-square limit. The
+#' robust statistic (default) also holds when the model is misspecified and
+#' matches MLR standard errors and scaled likelihood-ratio tests. A large
+#' difference between `statistic` and `statistic_ML` points to misspecification
+#' or to too little information for the asymptotic distribution.
+#'
+#' In a simulation without DIF (one factor, six ordinal or six continuous items,
+#' a continuous and a binary moderator, moderated factor mean and variance;
+#' N = 250, 500 and 1000; 1000 replications each), the robust statistic was
+#' close to its nominal level or conservative for ordinal items: rejection rates
+#' of single tests at .05 were .030 to .052 by parameter type, and Holm-adjusted
+#' familywise error rates .021 to .058. For continuous items it was close to
+#' nominal from N = 500 on (.048 to .061, the highest for residual-variance
+#' moderation; familywise .043 to .048) and slightly liberal at N = 250 (.052 to
+#' .068; familywise .065 to .066). For intercept moderation at N = 250 the
+#' likelihood-ratio test was equally liberal (.058 in 3000 replications). The
+#' model-based statistic was liberal for loading moderation of ordinal items up
+#' to N = 500 (.059 to .072), more than the likelihood-ratio test (.059 at
+#' N = 250), with familywise error rates up to .090. Use `se = "ML"` only with a
+#' reason. The simulation code and results are in
+#' `system.file("examples", "score_test_calibration", package = "MoFIA")`.
+#'
 #' @param fit A fitted `mofia` object (the restricted model).
 #' @param candidates Character vector of parameter names to test (in the
 #'   naming of [mofia_model()], e.g. `"beta[Aliens,Age]"`). Default: all

@@ -185,8 +185,9 @@ items is jointly significant (*p* = 1.5e-5).
 Like modification indices, `mofia_score_test()` tests, from one fit, every
 moderation effect the model lacks. `statistic` is the robust score statistic
 (Boos, 1992), `statistic_ML` the model-based one; `p_adj` is Holm-adjusted
-across all rows. `by = "item"` pools each item's threshold or loading effects
-over the moderators:
+across all rows, so the family depends on `by` and `candidates`. For a screen,
+`adjust = "BH"` (false discovery rate) is less strict. `by = "item"` pools each
+item's threshold or loading effects over the moderators:
 
 ```{r}
 screen <- mofia_score_test(scalar, by = "item")
@@ -206,9 +207,11 @@ mi[grepl("Aliens|SpiritsGhosts", mi$test), c("test", "statistic", "p_adj", "epc"
 No loading effect survives the adjustment. The anchor's own threshold effects
 are `NA`: adding them would remove the anchor, so they are not identified.
 
-The flag on the anchor does not prove DIF (such tests are relative to the other
-items), but it calls for a sensitivity analysis. As alternative anchor we take
-GnomesElves, the item with the weakest evidence. That largely reflects little
+The flag on the anchor does not prove DIF. Each test treats all other items as
+invariant: if several items have DIF in the same direction, the moderated factor
+mean absorbs part of it, and the screen can flag invariant items instead (see
+`?mofia_score_test`). The flag calls for a sensitivity analysis. As alternative
+anchor we take GnomesElves, the item with the weakest evidence. That largely reflects little
 information (83% of its answers are in the lowest category): weak evidence of
 DIF is not evidence of invariance.
 
