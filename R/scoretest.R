@@ -261,12 +261,14 @@ mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item")
   # lavaan-style labels for print(), from the parameter table of the model with the candidates, of the tested
   # parameters of each group. The key (.score_key) holds the tested and the untested parameters, which determine
   # the label: a row of another result (rbind, bind_rows) can miss its label but cannot get a wrong one
+  nt <- if (by == "item") vapply(res, `[[`, "", "not_tested") else rep("", length(res))
   labels <- stats::setNames(vapply(seq_along(groups), function(g) {
     a <- setdiff(groups[[g]], strsplit(res[[g]]$not_tested, ", ", fixed = TRUE)[[1]])
+    if (!length(a)) a <- groups[[g]]                    # none tested (df 0): labelled by all of them
     r <- ext$par[match(a, ext$par$name), , drop = FALSE]
     .par_label(r$block[1], r$item[1], r$factor[1], r$pair[1], r$k[1],
                paste(ext$moderators[r$mod], collapse = " + "), ext, r$name[1])[3]
-  }, ""), .score_key(vapply(groups, paste, "", collapse = ", "), vapply(res, `[[`, "", "not_tested")))
+  }, ""), .score_key(vapply(groups, paste, "", collapse = ", "), nt))
   structure(out, se = se, adjust = adjust, n_tests = sum(!is.na(out$p)), labels = labels,
             class = c("mofia_score_test", "data.frame"))
 }
@@ -306,7 +308,8 @@ print.mofia_score_test <- function(x, n = 20, digits = 3, ...) {
   if (nrow(x) > length(k)) cat(sprintf("... %d more; print(x, n = Inf) shows all\n", nrow(x) - length(k)))
   nt <- if (item) x$not_tested[k][!is.na(x$not_tested[k]) & nzchar(x$not_tested[k])] else character(0)
   if (length(nt)) cat("Not tested, as not identified on their own: ", paste(nt, collapse = ", "), "\n", sep = "")
-  if (any(is.na(x$statistic[k]) & !is.na(x$test[k]))) cat("NA: not identified given the model (e.g. the effects of an anchor item).\n")
+  if (any(is.na(x$statistic[k]) & !is.na(x$test[k]))) cat("NA: cannot be tested in this model, e.g. the effects of an anchor item, or a factor-mean or -variance",
+      "effect of a moderator far from 0 (center it); see ?mofia_score_test.\n")
   cat("Parameter names and statistic_ML: as.data.frame(x).\n")
   invisible(x)
 }

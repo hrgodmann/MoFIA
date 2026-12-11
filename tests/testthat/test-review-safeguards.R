@@ -88,6 +88,11 @@ test_that("score tests: a candidate without information is left out by name, the
   s2 <- mofia_score_test(f2, cs, by = "item")
   expect_identical(s2$df, 0); expect_true(is.na(s2$statistic))
   expect_setequal(strsplit(s2$not_tested, ", ")[[1]], cs)
+  # printed with labels also when nothing could be tested, by item and by parameter
+  expect_output(print(s2), "y1 ~ z \\+ x.*NA: cannot be tested in this model")
+  p2 <- mofia_score_test(f2, cs)
+  out <- capture.output(print(p2))
+  expect_true(any(grepl("^y1 ~ z ", out)) && any(grepl("^y1 ~ x ", out))); expect_false(any(grepl("beta\\[", out)))
 })
 
 test_that("score tests find candidates of formula terms with brackets", {
@@ -443,7 +448,7 @@ test_that("a residual variance at its boundary in one group is named, and its te
   expect_warning(generics::tidy(f, conf.int = TRUE), "Heywood case")
   # the baseline is group 0's residual variance, estimated from its cases alone: no note
   expect_no_warning(confint(f, "omega0[y1]"))
-  expect_output(print(summary(f)), "'y1' \\(z = 1\\).*of omega\\[y1,z\\] are not valid")
+  expect_output(print(summary(f)), "'y1' \\(z = 1\\).*of log var\\(\\.y1\\) ~ z \\(omega\\[y1,z\\]\\) are not valid")
   # a model comparison names the same parameters
   f0 <- suppressWarnings(mofia(mofia_model(d, items = it, continuous = it, moderators = "z", mean_mod = FALSE,
                                            var_mod = FALSE, threshold_mod = TRUE, loading_mod = FALSE, resvar_mod = TRUE)))

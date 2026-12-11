@@ -224,7 +224,8 @@ print.summary.mofia <- function(x, digits = 3, ...) {
   hp <- .heywood_pars(x$fit)
   if (length(hp))
     cat(sprintf("\nHeywood case: the residual variance of %s is practically 0 (a boundary); the standard errors, z and p of %s are not valid.\n",
-                paste(.heywood_label(x$fit), collapse = ", "), paste(hp, collapse = ", ")))
+                paste(.heywood_label(x$fit), collapse = ", "),
+                paste(sprintf("%s (%s)", lab$inline[match(hp, m$par$name)], hp), collapse = ", ")))
   invisible(x)
 }
 
