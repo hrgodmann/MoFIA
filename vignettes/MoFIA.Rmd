@@ -211,13 +211,13 @@ mi[grepl("Aliens|SpiritsGhosts", mi$test), c("test", "statistic", "p_adj", "epc"
 No loading effect survives the adjustment. The anchor's own threshold effects
 are `NA`: adding them would remove the anchor, so they are not identified.
 
-The flag on the anchor does not prove DIF. Each test treats all other items as
-invariant: if several items have DIF in the same direction, the moderated factor
-mean absorbs part of it, and the screen can flag invariant items instead (see
-`?mofia_score_test`). The flag calls for a sensitivity analysis. As alternative
-anchor we take GnomesElves, the item with the weakest evidence. That largely reflects little
-information (83% of its answers are in the lowest category): weak evidence of
-DIF is not evidence of invariance.
+The flag on the anchor does not prove DIF. In the scalar model each test treats
+all other items as invariant: if several items have DIF in the same direction,
+the moderated factor mean absorbs part of it, and the screen can flag invariant
+items instead (see `?mofia_score_test`). The flag calls for a sensitivity
+analysis. As alternative anchor we take GnomesElves, the item with the weakest
+evidence. That largely reflects little information (83% of its answers are in
+the lowest category): weak evidence of DIF is not evidence of invariance.
 
 ```{r}
 metric_ge <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"),

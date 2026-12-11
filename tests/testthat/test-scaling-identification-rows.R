@@ -154,9 +154,11 @@ id_data <- function(N = 240, seed = 3) {
              y4 = sample(0:2, N, TRUE), y5 = sample(0:2, N, TRUE),
              z = rep(0:1, N / 2), a = rep(c(0, 0, 1, 1), N / 4), w = round(stats::rnorm(N), 3))
 }
+# the identification condition of a model; the warning about moderators far from 0 is expected where a test uses them
 id_cond <- function(expr) tryCatch(withCallingHandlers(expr, warning = function(w) {
-  if (inherits(w, "mofia_identification_warning")) stop(w) }), mofia_identification_error = function(e) e,
-  mofia_identification_warning = function(w) w)
+  if (inherits(w, "mofia_identification_warning")) stop(w)
+  if (grepl("far from 0 relative to their spread", conditionMessage(w))) invokeRestart("muffleWarning") }),
+  mofia_identification_error = function(e) e, mofia_identification_warning = function(w) w)
 its3 <- c("y1", "y2", "y3")
 
 test_that("mean + all thresholds + loadings by the same binary moderator is refused (exact alias)", {
@@ -434,10 +436,12 @@ test_that("the origin of a continuous moderator does not turn near dependence in
   e <- id_cond(mofia_model(d, items = its3, moderators = ~ z2 * a2, threshold_mod = TRUE, loading_mod = TRUE,
                            var_mod = FALSE, sparse = 0))
   expect_s3_class(e, "mofia_identification_error")
-  # far-origin moderators are not mistaken for linearly dependent ones
-  d <- dat; d$x <- 1e4 + d$w
-  expect_silent(mofia_model(d, items = its3, moderators = ~ x + I(x^2), threshold_mod = "y2", sparse = 0,
-                            var_mod = FALSE))
+  # far-origin moderators are not mistaken for linearly dependent ones: the only warning is that they are far from 0
+  d <- dat; d$x <- 1e4 + d$w; w <- character(0)
+  m <- withCallingHandlers(mofia_model(d, items = its3, moderators = ~ x + I(x^2), threshold_mod = "y2", sparse = 0,
+                                       var_mod = FALSE),
+                           warning = function(x) { w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") })
+  expect_s3_class(m, "mofia_model"); expect_length(w, 1); expect_match(w, "far from 0 relative to their spread")
 })
 
 test_that("models from 0.1.0 keep their row names and claim no original positions", {

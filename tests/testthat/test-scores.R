@@ -1,11 +1,21 @@
 # Factor scores: EAP (default) and Warm's weighted likelihood estimates (WLE; Bartlett scores with only continuous
 # items), checked against mirt and against an independently specified WLE equation.
 
+# category probabilities of a graded item and their first two derivatives in eta, in closed form (checked against
+# numerical derivatives below): P(Y > k) = 1 - F(t_k), t_k = tau_k - shift - lam eta, has derivative lam f(t_k) and
+# second derivative -lam^2 f'(t_k)
+cat_probs <- function(eta, p, link) {
+  Fn <- if (link == "logit") stats::plogis else stats::pnorm
+  f <- if (link == "logit") stats::dlogis else stats::dnorm
+  f1 <- if (link == "logit") function(t) stats::dlogis(t) * (1 - 2 * stats::plogis(t)) else function(t) -t * stats::dnorm(t)
+  t <- p$tau - p$shift - p$lam * eta
+  list(P = -diff(c(1, 1 - Fn(t), 0)), d1 = -diff(c(0, p$lam * f(t), 0)), d2 = -diff(c(0, -p$lam^2 * f1(t), 0)))
+}
+
 # an independent WLE: the person's item parameters by hand from the coefficients and model$X, category probabilities
-# by hand, their first and second derivatives by numDeriv, Warm's equation l' + J / (2 I) = 0 solved by uniroot
+# and their derivatives from cat_probs(), Warm's equation l' + J / (2 I) = 0 solved by uniroot
 wle_reference <- function(fit, i, near) {
   cf <- coef(fit); m <- fit$model; x <- m$X[i, ]; y <- unname(m$Y[i, ])
-  Fn <- if (fit$link == "logit") stats::plogis else stats::pnorm
   pick <- function(pat) cf[grep(pat, names(cf))]
   at_x <- function(v) sum(v * x[sub(".*,([^,]+)\\]$", "\\1", names(v))])
   pars <- lapply(m$items, function(it) {
@@ -15,7 +25,6 @@ wle_reference <- function(fit, i, near) {
          tau = unname(pick(sprintf("^tau\\[%s,", it))),
          rv = if (length(om0)) exp(unname(om0) + at_x(pick(sprintf("^omega\\[%s,", it)))) else NA_real_)
   })
-  probs <- function(eta, p) -diff(c(1, 1 - Fn(p$tau - p$shift - p$lam * eta), 0))
   parts <- function(eta) {
     s <- I <- J <- 0
     for (j in seq_along(pars)) {
@@ -23,8 +32,7 @@ wle_reference <- function(fit, i, near) {
       if (m$cont[j]) {
         s <- s + p$lam * (y[j] - p$shift - p$lam * eta) / p$rv; I <- I + p$lam^2 / p$rv; next
       }
-      P <- probs(eta, p); d1 <- numDeriv::jacobian(function(e) probs(e, p), eta)[, 1]
-      d2 <- numDeriv::jacobian(function(e) numDeriv::jacobian(function(f) probs(f, p), e)[, 1], eta)[, 1]
+      cp <- cat_probs(eta, p, fit$link); P <- cp$P; d1 <- cp$d1; d2 <- cp$d2
       s <- s + d1[y[j] + 1] / P[y[j] + 1]; I <- I + sum(d1^2 / P); J <- J + sum(d1 * d2 / P)
     }
     c(h = s + J / (2 * I), I = I)
@@ -59,8 +67,17 @@ test_that("WLE scores equal mirt's for a graded and a 2PL model at the same para
   }
 })
 
-test_that("WLE scores solve Warm's equation at each person's moderated item parameters (logit, probit, mixed)", {
+test_that("the WLE reference's closed-form category derivatives agree with numerical ones", {
   skip_if_not_installed("numDeriv")
+  p <- list(tau = c(-1, 0.4, 2), shift = 0.3, lam = 1.7)
+  for (link in c("logit", "probit")) for (eta in c(-1.2, 0.5)) {
+    cp <- cat_probs(eta, p, link)
+    expect_equal(cp$d1, numDeriv::jacobian(function(e) cat_probs(e, p, link)$P, eta)[, 1], tolerance = 1e-6)
+    expect_equal(cp$d2, numDeriv::jacobian(function(e) cat_probs(e, p, link)$d1, eta)[, 1], tolerance = 1e-6)
+  }
+})
+
+test_that("WLE scores solve Warm's equation at each person's moderated item parameters (logit, probit, mixed)", {
   data(parabelief, package = "MoFIA")
   m <- mofia_model(parabelief, items = ub, moderators = c("Age", "Male"), threshold_mod = ub[c(2, 4)],
                    loading_mod = ub[c(3, 5)])
@@ -71,8 +88,8 @@ test_that("WLE scores solve Warm's equation at each person's moderated item para
     w <- mofia_scores(f, method = "WLE")
     for (i in c(1, 17, 230, 455)) {                     # (row 1 answers 1 to every item)
       ref <- wle_reference(f, i, w[i, 1])
-      # absolute tolerances: the reference's second derivatives are nested numerical derivatives (about 1e-6)
-      expect_lt(abs(w[i, 1] - ref[["est"]]), 2e-5); expect_lt(abs(w[i, 2] - ref[["se"]]), 2e-6)
+      # the reference's derivatives are exact, so only root finding and rounding separate the two
+      expect_lt(abs(w[i, 1] - ref[["est"]]), 1e-8); expect_lt(abs(w[i, 2] - ref[["se"]]), 1e-8)
     }
   }
 })

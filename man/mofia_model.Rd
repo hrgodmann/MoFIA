@@ -113,19 +113,22 @@ moderator values and for having no observed item response).}
 and two pure anchors (\code{n_quartet}); otherwise \code{NULL}.}
 \item{\code{identification_issues}}{A data frame (columns \code{factor},
 \code{parameter}, \code{moderators}, \code{status}, \code{message}) of the patterns that are
-identified only weakly (\code{status} \code{"identified_by_loading_moderation"}
-or \code{"identified_by_functional_form"}); empty if there are none. The
+identified only weakly (\code{status} \code{"identified_by_loading_moderation"},
+\code{"identified_by_moderation"} or \code{"identified_by_functional_form"}, e.g.
+a single factor with two indicators whose loadings are identified only
+through moderation or the logistic link); empty if there are none. The
 same data frame is attached as \verb{$issues} to the warning (class
 \code{"mofia_identification_warning"}) and, for exactly unidentified
 patterns (\code{status} \code{"not_identified"}), to the error (class
 \code{"mofia_identification_error"}), so that callers can handle them
 without parsing messages.}
 \item{\code{separation}}{Groups of a binary moderator in which a categorical
-item whose thresholds or loadings depend on that moderator has all its
+item whose thresholds depend on that moderator has all its observed
 responses in its lowest or in its highest category (separation: the
-moderation effect has no finite estimate); a data frame (\code{item},
-\code{moderator}, \code{evidence}, \code{parameters}, \code{source}), \code{NULL} if there are
-none. \code{\link[=mofia]{mofia()}} reports it with a warning.}
+threshold moderation effect has no finite estimate); a data frame with
+one row per parameter (\code{item}, \code{moderator}, \code{evidence}, \code{parameters},
+\code{source}), \code{NULL} if there are none. \code{\link[=mofia]{mofia()}} reports it with a
+warning.}
 }
 }
 \description{

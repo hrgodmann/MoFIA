@@ -43,13 +43,21 @@ link in both programs.
 
 ## Results
 
-In `comparison_results.txt`: the log-likelihoods of the two programs agree
-within 0.022 (MoFIA's is equal or higher in all 12 models); the largest
-difference between the estimates of a model is 0.0005 to 0.0021; the ratios of
-the standard errors are 0.986 to 1.018; and the scaled likelihood-ratio
-statistics differ by at most 0.25 (Model1 scalar vs metric: 776.41 in MoFIA,
-776.16 in Mplus, 24 df). The differences in estimates and standard errors are
-of the size of the rounding of the Mplus output (3 decimals).
+In `comparison_results.txt`: the log-likelihoods of the continuous models
+(Model2, Model3) agree to the three decimals Mplus prints; those of the ordinal
+models differ by at most 0.022. The largest difference between the estimates of
+a model is 0.0005 to 0.0021. For the continuous models this is the size of the
+rounding of the Mplus output (3 decimals); for the ordinal models it is larger.
+
+The standard errors and scaled likelihood-ratio tests use MoFIA's exact
+information for continuous items and its reduced information for ordinal items
+(column `information_MoFIA`; `compare_MoFIA_Mplus.R` chooses it), which
+reproduces Mplus: the ratios of the standard errors (Mplus/MoFIA) are 0.986 to
+1.018, and the scaled statistics differ by at most 0.25 (Model1 scalar vs
+metric: 776.41 in MoFIA, 776.16 in Mplus, 24 df). With MoFIA's default exact
+information, the ordinal models' ratios are 0.90 to 1.54 and the scaled
+statistics differ by up to 2.65. The reduced information is robust only when
+the model is correctly specified (see `?mofia_details`).
 
 ## Rerunning the comparison
 

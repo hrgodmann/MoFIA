@@ -26,8 +26,8 @@
 formula moderators). Default: the first.}
 
 \item{items}{Items to show (\code{"loadings"}, \code{"items"}). Default: items with
-moderated loadings (\code{"loadings"}) or with any moderation (\code{"items"}), at
-most six.}
+moderated loadings (\code{"loadings"}) or with any moderation (\code{"items"}; with
+\code{factor}, those that load on it), at most six.}
 
 \item{values}{For \code{type = "items"}: moderator values at which to draw the
 curves. Default: mean - 1 SD, mean, mean + 1 SD for a continuous

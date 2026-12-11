@@ -36,8 +36,10 @@ models (e.g. \code{list(link = "probit", starts = 5, threads = 4)}).}
 An object of class \code{mofia_invariance}: a list with the fits
 \code{scalar}, \code{metric} and \code{configural} (\code{NULL} if a model could not be
 fitted; the reason is in \code{errors}), \code{anova} (the comparison of the
-converged fits, or \code{NULL} if fewer than two converged), \code{anchors} and
-\code{errors}. Warnings from fitting a model name that model.
+converged fits, or \code{NULL}), \code{comparison_note} (why there is no
+comparison), \code{anchors} and \code{errors} (why a model could not be built or
+fitted; the other models are kept). Warnings from fitting a model name
+that model.
 }
 \description{
 Fits the usual invariance sequence with the same anchor items and compares

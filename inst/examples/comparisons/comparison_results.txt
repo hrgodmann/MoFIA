@@ -1,7 +1,8 @@
 Results of compare_MoFIA_Mplus.R (12 models: see README.md in this folder)
 
 MoFIA:  0.1.1, built from commit 9b341a6 (branch fix/julius-review); fitted with MoFIA/MoFIA_Comp.R
-        in R 4.5.3 (2026-03-11), aarch64-apple-darwin20, on 2026-12-10.
+        in R 4.5.3 (2026-03-11), aarch64-apple-darwin20, on 2026-12-10. Refitted on 2026-12-11 with the
+        branch after its final review: identical output.
 Mplus:  VERSION 8 (Mac), outputs in MPLUS/ (run on 2026-11-22); ESTIMATOR = MLR,
         ALGORITHM = INTEGRATION.
 Standard errors: MLR in both programs; MoFIA with the exact information for continuous items and

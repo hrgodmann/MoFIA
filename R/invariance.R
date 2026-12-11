@@ -38,8 +38,10 @@
 #' @return An object of class `mofia_invariance`: a list with the fits
 #'   `scalar`, `metric` and `configural` (`NULL` if a model could not be
 #'   fitted; the reason is in `errors`), `anova` (the comparison of the
-#'   converged fits, or `NULL` if fewer than two converged), `anchors` and
-#'   `errors`. Warnings from fitting a model name that model.
+#'   converged fits, or `NULL`), `comparison_note` (why there is no
+#'   comparison), `anchors` and `errors` (why a model could not be built or
+#'   fitted; the other models are kept). Warnings from fitting a model name
+#'   that model.
 #' @seealso [mofia_model()], [mofia()], [anova.mofia()], [mofia_score_test()]
 #' @examples
 #' data(parabelief)
@@ -70,7 +72,9 @@ mofia_invariance <- function(data, anchors, ..., fit_args = list(), scaled = TRU
   if (length(bad)) stop(sprintf("Anchor(s) not among the items: %s.", paste(bad, collapse = ", ")), call. = FALSE)
   free <- setdiff(m0$items, anchors)
   if (!length(free)) stop("All items are anchors: the three models would be the same.", call. = FALSE)
-  substantive <- !startsWith(m0$factors, ".rc")          # not the residual factor of a residual correlation
+  if (!m0$Q) stop("mofia_invariance() needs at least one moderator; without one the three models are the same.",
+                  call. = FALSE)
+  substantive <- seq_along(m0$factors) != (m0$rescor$factor %||% 0L)   # not the residual factor of a residual pair
   lo <- m0$loadings[, m0$factors[substantive], drop = FALSE]
   none <- colnames(lo)[colSums(lo[anchors, , drop = FALSE]) == 0]
   if (length(none)) stop(sprintf("No anchor loads on factor(s) %s; give each factor at least one anchor.",
@@ -86,18 +90,27 @@ mofia_invariance <- function(data, anchors, ..., fit_args = list(), scaled = TRU
   }
   quiet <- function(expr) withCallingHandlers(expr, warning = function(w)   # data warnings already given
     if (conditionMessage(w) %in% seen) invokeRestart("muffleWarning"))
-  models <- list(scalar = m0, metric = quiet(build(threshold_mod = free)),
-                 configural = quiet(build(threshold_mod = free, loading_mod = free)))
+  specs <- list(scalar = list(), metric = list(threshold_mod = free),
+                configural = list(threshold_mod = free, loading_mod = free))
 
+  # each model is built and fitted on its own: a model that cannot be built or fitted is reported in 'errors', and
+  # the others are kept
   fits <- list(); errors <- character()
-  for (k in names(models)) {
-    f <- tryCatch(withCallingHandlers(do.call(mofia, c(list(models[[k]]), fit_args)), warning = function(w) {
-      warning(sprintf("%s model: %s", k, conditionMessage(w)), call. = FALSE)
-      invokeRestart("muffleWarning")
-    }), error = function(e) e)
+  for (k in names(specs)) {
+    f <- tryCatch({
+      mk <- if (k == "scalar") m0 else quiet(do.call(build, specs[[k]]))
+      withCallingHandlers(do.call(mofia, c(list(mk), fit_args)), warning = function(w) {
+        warning(sprintf("%s model: %s", k, conditionMessage(w)), call. = FALSE)
+        invokeRestart("muffleWarning")
+      })
+    }, error = function(e) e)
     if (inherits(f, "error")) {
-      errors[k] <- conditionMessage(f)
-      warning(sprintf("The %s model could not be fitted: %s", k, conditionMessage(f)), call. = FALSE)
+      msg <- conditionMessage(f)
+      if (inherits(f, "mofia_identification_error") && sum(substantive) > 1)
+        msg <- paste(msg, "With several factors, give each factor an anchor of its own: an anchor that loads on two",
+                     "factors anchors only one of their mean (or variance) shifts.")
+      errors[k] <- msg
+      warning(sprintf("The %s model could not be built or fitted: %s", k, msg), call. = FALSE)
       fits[k] <- list(NULL)
     } else fits[[k]] <- f
   }
@@ -105,14 +118,18 @@ mofia_invariance <- function(data, anchors, ..., fit_args = list(), scaled = TRU
   skipped <- setdiff(names(fits), c(ok, names(errors)))
   if (length(skipped))
     warning(sprintf("Not converged, left out of the comparison: %s model.", paste(skipped, collapse = ", ")), call. = FALSE)
-  tab <- NULL
+  tab <- NULL; why <- if (length(ok) < 2) "fewer than two models converged" else NULL
   if (length(ok) >= 2) {
     env <- list2env(fits[ok], parent = environment())
     tab <- tryCatch(do.call(anova.mofia, c(lapply(ok, as.name), list(scaled = scaled, information = information)),
                             envir = env),
-                    error = function(e) { warning("The models could not be compared: ", conditionMessage(e), call. = FALSE); NULL })
+                    error = function(e) {
+                      why <<- conditionMessage(e)
+                      warning("The models could not be compared: ", why, call. = FALSE); NULL
+                    })
   }
-  structure(c(fits, list(anova = tab, anchors = anchors, errors = errors)), class = "mofia_invariance")
+  structure(c(fits, list(anova = tab, anchors = anchors, errors = errors, comparison_note = why)),
+            class = "mofia_invariance")
 }
 
 #' @export
@@ -120,13 +137,14 @@ print.mofia_invariance <- function(x, ...) {
   cat(sprintf("Invariance sequence with anchor(s): %s\n\n", paste(x$anchors, collapse = ", ")))
   for (k in c("scalar", "metric", "configural")) {
     f <- x[[k]]
-    cat(sprintf("  %-10s %s\n", k, if (is.null(f)) sprintf("not fitted: %s", x$errors[[k]])
+    cat(sprintf("  %-10s %s\n", k, if (is.null(f)) sprintf("not fitted: %s", x$errors[[k]] %||% "")
                 else sprintf("%d parameters, logLik = %.3f, %s", f$npar, f$loglik,
                              if (isTRUE(f$converged)) "converged"
                              else if (!is.null(f$status) && f$status != "ok") sprintf("NOT converged (%s)", f$status)
                              else "NOT converged")))
   }
   cat("\n")
-  if (is.null(x$anova)) cat("No comparison (fewer than two converged models).\n") else print(x$anova)
+  if (is.null(x$anova)) cat(sprintf("No comparison: %s.\n", sub("[.]$", "", x$comparison_note %||% "not available")))
+  else print(x$anova)
   invisible(x)
 }

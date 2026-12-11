@@ -97,13 +97,26 @@
 #' the model is not identified does not give an exactly zero eigenvalue:
 #' relative eigenvalues within `1e-5` of zero count as zero (`"singular"`: the
 #' model is not identified, or not identified by these data; more starting
-#' values cannot help). A clearly negative eigenvalue is a `"saddle"` only if the
-#' log-likelihood rises along its direction (evaluated at a few steps);
-#' otherwise the fit is `"singular"` as well. A fit whose information matrix is
-#' not positive definite because a continuous item's residual variance is
-#' practically 0 (below `1e-6` of the item's variance for every case: a Heywood
-#' case, a maximum at the boundary) is `"singular"`, with that item named in
-#' the warning and in `$heywood`. With `compute_se = FALSE` only the gradient is
+#' values usually cannot help). An identified model can also fall in this band
+#' when it is very ill-conditioned, typically with a moderator far from 0
+#' relative to its spread (e.g. calendar years or dates): [mofia_model()] warns
+#' about such moderators. Centering them (or `standardize = TRUE`) removes the
+#' problem; the centered model is equivalent only if every parameter whose
+#' baseline moves with the moderator's origin is free (not, e.g., with the
+#' factor mean fixed at 0 and invariant intercepts of items with moderated
+#' loadings), otherwise it differs at the reference point. Inference is
+#' withheld rather than given for a model that may not be identified. A clearly negative
+#' eigenvalue is a `"saddle"` only if the log-likelihood rises along its
+#' direction (evaluated at a few steps; with only continuous items, whose
+#' quadrature is exact, down to gains of about `1e-7`); otherwise the fit is
+#' `"singular"` as well. A continuous item whose residual variance is
+#' practically 0 (below `1e-6` of the item's conditional variance given the
+#' moderators, for every case: a Heywood case, a maximum at the boundary) is
+#' named in a warning and in `$heywood`; if the information matrix is not
+#' positive definite the fit is `"singular"`, otherwise standard errors are
+#' reported, but those of that item's residual variance parameters are not
+#' valid, and [summary.mofia()], [confint.mofia()] and [mofia_wald()] say so.
+#' With `compute_se = FALSE` only the gradient is
 #' checked (maximum absolute gradient below `1e-3`, which does depend on units),
 #' and `status` is `NULL`.
 #'
@@ -209,6 +222,17 @@ NULL
 #'     moderation. If the warning names an item whose residual variance is
 #'     practically 0 (a Heywood case, `$heywood`), the data may support no
 #'     residual variance for that item, or the model may be misspecified.}
+#'   \item{Warning "far from 0"}{([mofia_model()]) A moderator is far from 0
+#'     relative to its spread (e.g. calendar years or dates). The information
+#'     matrix can then be too ill-conditioned to tell an identified model from
+#'     an unidentified one, and the fit may be reported as `"singular"`.
+#'     Centering the moderator (or `standardize = TRUE`) helps; the centered
+#'     model is equivalent only if the parameters whose baselines move with the
+#'     origin are free, so check that it is the model you intend.}
+#'   \item{Heywood warning}{A continuous item's residual variance is
+#'     practically 0 (`$heywood`). The standard error of that variance is not
+#'     valid; the data may support no residual variance for the item, or the
+#'     model may be misspecified.}
 #'   \item{Not converged, `status = "ok"`}{The optimizer stopped before the
 #'     maximum (warning "The model may not have converged"). Use several starts,
 #'     or start from the estimates of a simpler model
@@ -297,11 +321,16 @@ NULL
 #'   residual correlation's variance is 0), with a residual correlation,
 #'   `rescor` (see [mofia_rescor()]), and, if a moderation effect of a
 #'   categorical item has no finite estimate, `separation`: the separation
-#'   found in the data (see [mofia_model()]) and after fitting (a moderated
-#'   threshold shift spanning more than 15 logit or 9 probit units over the
-#'   fitted cases), with a warning. Such estimates diverge; their standard
-#'   errors are not meaningful, and Wald, likelihood-ratio and score tests that
-#'   involve the fit warn.
+#'   found in the data (see [mofia_model()]), with a warning. Such estimates
+#'   diverge; their standard errors are not meaningful, and Wald,
+#'   likelihood-ratio and score tests that involve the fit warn. And
+#'   `large_shift`, if a moderated threshold shift spans more than 15 logit or
+#'   9 probit units over the cases that answered the item (`item`, `span`,
+#'   `parameters`; one row per parameter): its response probabilities are then
+#'   practically 0 or 1 at some moderator values. That can be separation along
+#'   a moderator (also a continuous one), which the fitted value cannot tell
+#'   from a large finite effect, so it is reported as a note, with a warning,
+#'   and repeated by tests that involve it.
 #' @seealso [mofia_model()], [summary.mofia()], [anova.mofia()],
 #'   [mofia_wald()], [mofia_simulate()]
 #' @references
@@ -361,12 +390,13 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   failed <- rep(NA_character_, starts)                # why a random start was dropped
   for (r in seq_len(starts)[-1]) {
     if (verbose) message(sprintf("random start %d", r))
-    runs[[r]] <- tryCatch({
+    # runs[r] <- list(...): a failed start keeps its (NULL) slot; runs[[r]] <- NULL would delete it
+    runs[r] <- list(tryCatch({
       sr <- .perturb_start(st, model)
       why <- tryCatch({ .check_start(sr, model, link, nodes); NULL }, error = function(e) conditionMessage(e))
       if (!is.null(why)) stop(why)
       .mofia_optimize(model, link, nodes, sr, ctrl, verbose, tol)
-    }, error = function(e) { failed[r] <<- conditionMessage(e); NULL })
+    }, error = function(e) { failed[r] <<- conditionMessage(e); NULL }))
   }
   if (any(!is.na(failed)))
     message(sprintf("%d of %d random starts were dropped (see $starts): %s", sum(!is.na(failed)), starts - 1,
@@ -474,7 +504,7 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
                     paste(incomplete, collapse = "; ")), call. = FALSE)
   }
   if (!is.null(model$rescor)) fit$rescor <- .rescor_result(fit)
-  sep <- rbind(model$separation, .separation_fit(fit))
+  sep <- model$separation                              # established by the data (see mofia_model())
   if (!is.null(sep)) {
     fit$separation <- sep
     warning(sprintf(paste0("Separation: %s. These moderation effects have no finite estimate (they diverge): their ",
@@ -483,6 +513,16 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
                     paste(sprintf("item '%s' by '%s' (%s; %s)", sep$item, sep$moderator, sep$evidence, sep$parameters),
                           collapse = "; ")), call. = FALSE)
   }
+  big <- .large_shift(fit)
+  if (!is.null(big)) {
+    fit$large_shift <- big
+    warning(sprintf(paste0("Large threshold shift: %s, so the response probabilities are practically 0 or 1 at some ",
+                           "moderator values. If the responses are separated there, the estimate diverges (no finite ",
+                           "maximum) and tests of it are not valid; check the item's responses across the moderator."),
+                    paste(vapply(split(big, factor(big$item, unique(big$item))), function(b)
+                      sprintf("'%s' spans %.1f %s units over the cases that answered it (%s)", b$item[1], b$span[1],
+                              fit$link, paste(b$parameters, collapse = ", ")), ""), collapse = "; ")), call. = FALSE)
+  }
   if (is.null(incomplete) && !isTRUE(fit$converged) && identical(fit$status %||% "ok", "ok"))
     warning("The model may not have converged (max |gradient| = ", signif(fit$max_abs_grad, 3),
             if (is.finite(fit$newton_decrement)) paste0(", Newton decrement = ", signif(fit$newton_decrement, 3)), ").",
@@ -490,23 +530,23 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   fit
 }
 
-# Separation found after fitting: a categorical item whose moderated threshold shift spans more than 15 logit units
-# (9 probit units) over the fitted cases, so that its response probabilities are practically 0 or 1 for some
-# moderator values; the shift diverges along its moderators (also continuous ones). The moderators whose own
-# contribution |beta_q| range(x_q) exceeds the limit are named (all of the item's, if none does alone). Findings
-# already explained by the data (.separation_groups) are not repeated. NULL if there is none.
-.separation_fit <- function(fit) {
+# A large fitted threshold shift: a categorical item whose moderated threshold shift spans more than 15 logit units
+# (9 probit units) over the cases that answered it, so that its response probabilities are practically 0 or 1 for
+# some moderator values. That can be a diverging estimate (separation along a moderator, also a continuous one) or a
+# large finite effect; a fitted value cannot tell which, so this is reported as a note, not as separation. Effects
+# already known to diverge from the data (.separation_groups) are not repeated. One row per parameter; NULL if none.
+.large_shift <- function(fit) {
   m <- fit$model; pr <- .unpack(fit$coefficients, m); lim <- if (fit$link == "logit") 15 else 9; out <- NULL
-  known <- trimws(unlist(strsplit(m$separation$parameters %||% character(0), ", ", fixed = TRUE)))
+  known <- m$separation$parameters %||% character(0)
   for (j in which(!m$cont)) {
-    tq <- which(m$threshold_mod[j, ]); if (!length(tq)) next
-    r <- diff(range(drop(m$X[, tq, drop = FALSE] %*% pr$B[j, tq]))); if (r <= lim) next
-    own <- abs(pr$B[j, tq]) * apply(m$X[, tq, drop = FALSE], 2, function(x) diff(range(x)))
+    tq <- which(m$threshold_mod[j, ]); o <- !is.na(m$Y[, j]); if (!length(tq) || sum(o) < 2) next
+    Xo <- m$X[o, tq, drop = FALSE]
+    r <- diff(range(drop(Xo %*% pr$B[j, tq]))); if (r <= lim) next
+    own <- abs(pr$B[j, tq]) * apply(Xo, 2, function(x) diff(range(x)))
     q <- if (any(own > lim)) tq[own > lim] else tq
-    par <- sprintf("beta[%s,%s]", m$items[j], m$moderators[q]); if (all(par %in% known)) next
-    out <- rbind(out, data.frame(item = m$items[j], moderator = paste(m$moderators[q], collapse = ", "),
-                                 evidence = sprintf("fitted threshold shift spans %.1f %s units", r, fit$link),
-                                 parameters = paste(par, collapse = ", "), source = "fit", stringsAsFactors = FALSE))
+    k <- which(m$par$block == "beta" & m$par$item == j & m$par$mod %in% q)
+    par <- setdiff(m$par$name[k], known); if (!length(par)) next
+    out <- rbind(out, data.frame(item = m$items[j], span = r, parameters = par, stringsAsFactors = FALSE))
   }
   out
 }
@@ -787,7 +827,9 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
 # identified) does not come out as zero: in MoFIA's tests and reviews, unidentified models gave smallest scaled
 # eigenvalues of -1.6e-7, +1.5e-7 and -3.7e-5, identified ones at least 7.3e-4 (real-data comparisons: at least
 # 0.012). Eigenvalues within this band count as zero (singular); a clearly negative one is a saddle only if the
-# log-likelihood actually rises along it (.saddle_ascent()).
+# log-likelihood actually rises along it (.saddle_ascent()). An identified model can also fall in the band when it is
+# ill-conditioned (e.g. a moderator in calendar years); mofia_model() warns about such moderators, and the message of a
+# singular fit gives the remedy (centering).
 .zero_tol <- 1e-5
 
 # Positive-definiteness classification and inverse of a symmetric information-type
@@ -848,15 +890,78 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   invisible(TRUE)
 }
 
-# Continuous items whose residual variance is practically 0 for every case (below 1e-6 of the item's observed
-# variance): a Heywood case, a maximum at the boundary of the parameter space (the log-variance diverges).
+# Continuous items whose residual variance is practically 0 (below 1e-6 of the item's conditional variance given the
+# moderators: common variance lambda' Sigma lambda plus residual variance; not its observed variance, which a modeled
+# mean shift inflates) for every case, or for every case of a group of a binary moderator of that residual variance
+# (an independently modeled group at its boundary): a Heywood case, a maximum at the boundary of the parameter space.
+# Attribute "where": "all cases" or the group (e.g. "z = 1"), by item. Attribute "pars": the residual-variance
+# parameters at the boundary, by item: all of the item's for all cases; for a group, the group's contrast
+# omega[item, z], and the baseline omega0[item] unless the other group is coded 0 (then the baseline is that group's
+# log variance, estimated from its cases alone).
 .heywood_items <- function(fit) {
-  m <- fit$model; if (!any(m$cont)) return(character(0))
-  ei <- .engine_inputs(fit$coefficients, m); if (is.null(ei)) return(character(0))
-  j <- which(m$cont)
-  v <- vapply(j, function(k) stats::var(m$Y[, k], na.rm = TRUE), 1)
-  r <- apply(ei$RV[, j, drop = FALSE], 2, max) / v
-  m$items[j][is.finite(r) & r < 1e-6]
+  m <- fit$model; out <- character(0); where <- character(0); pars <- list()
+  none <- structure(out, where = where, pars = pars)
+  if (!any(m$cont)) return(none)
+  ei <- .engine_inputs(fit$coefficients, m); if (is.null(ei)) return(none)
+  P <- m$P; D <- m$D; pt <- m$par
+  for (j in which(m$cont)) {
+    common <- numeric(m$N)
+    for (e in seq_len(D)) {                             # || L' lambda ||^2 with L the Cholesky factor of Sigma_i
+      v <- numeric(m$N)
+      for (d in e:D) v <- v + ei$LAM[, j + P * (d - 1)] * ei$CL[, .lt_index(d, e)]
+      common <- common + v^2
+    }
+    tiny <- ei$RV[, j] / (common + ei$RV[, j]) < 1e-6
+    if (!all(is.finite(tiny))) next
+    rv <- pt$block %in% c("omega0", "omega") & pt$item %in% j
+    if (all(tiny)) { w <- "all cases"; pj <- pt$name[rv] } else {
+      g <- character(0); pj <- character(0)
+      for (q in which(m$resvar_mod[j, ])) {
+        vals <- unique(m$X[, q]); if (length(vals) != 2) next
+        for (k in 1:2) if (all(tiny[m$X[, q] == vals[k]])) {
+          g <- c(g, sprintf("%s = %s", m$moderators[q], format(vals[k])))
+          pj <- c(pj, pt$name[rv & pt$block == "omega" & pt$mod %in% q],
+                  if (vals[3 - k] != 0) pt$name[rv & pt$block == "omega0"])
+        }
+      }
+      w <- paste(g, collapse = ", ")
+    }
+    if (nzchar(w)) { out <- c(out, m$items[j]); where <- c(where, w); pars[[m$items[j]]] <- unique(pj) }
+  }
+  structure(out, where = stats::setNames(where, out), pars = pars)
+}
+
+# names of the residual-variance parameters at the boundary in the Heywood cases of a fit (their standard errors are
+# not valid)
+.heywood_pars <- function(fit) {
+  if (!length(fit$heywood)) return(character(0))
+  unique(unlist(attr(.heywood_items(fit), "pars"), use.names = FALSE))
+}
+
+# the Heywood items of a fit with where they are at the boundary, e.g. "'y1' (z = 1)"
+.heywood_label <- function(fit) {
+  if (!length(fit$heywood)) return(character(0))
+  hw <- .heywood_items(fit); w <- attr(hw, "where"); hw <- as.vector(hw)
+  sprintf("'%s' (%s)", hw, w[hw])
+}
+
+# Notes on parameters whose inference the fit already knows to be invalid or doubtful: separation established by the
+# data, a large fitted threshold shift (possibly diverging), a Heywood boundary. 'what' names the inference, plural
+# (e.g. "Wald tests"). Used by every function that reports tests or intervals of single parameters.
+.inference_notes <- function(fit, params, what) {
+  sep <- intersect(params, fit$separation$parameters %||% character(0))
+  if (length(sep))
+    warning(sprintf("Separation: %s diverge (no finite estimate), so their %s are not valid.",
+                    paste(sep, collapse = ", "), what), call. = FALSE)
+  big <- intersect(params, fit$large_shift$parameters %||% character(0))
+  if (length(big))
+    warning(sprintf("Large threshold shift: %s may diverge (see $large_shift); if the responses are separated, their %s are not valid.",
+                    paste(big, collapse = ", "), what), call. = FALSE)
+  hw <- intersect(params, .heywood_pars(fit))
+  if (length(hw))
+    warning(sprintf("Heywood case: %s are at the boundary (residual variance practically 0), so their %s are not valid.",
+                    paste(hw, collapse = ", "), what), call. = FALSE)
+  invisible()
 }
 
 # Does the log-likelihood rise along the direction of most negative curvature of the information I (over the free
@@ -868,6 +973,8 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
 # does not depend on how the information is scaled (near a saddle its diagonal can be close to zero). The likelihood
 # is evaluated with the quadrature re-adapted. Ascent: an observed gain of at least half the predicted one and above
 # 1e-6 (the Newton-decrement tolerance), so that quadrature differences between nearby points are not taken for it.
+# With only continuous items the adapted quadrature is exact: predicted gains from 1e-7 and observed gains above
+# rounding (1e-9, or 1e-12 of |logLik|).
 .saddle_ascent <- function(fit, I, free) {
   s <- sqrt(abs(diag(I))); s[s == 0] <- 1
   e <- eigen(I / outer(s, s), symmetric = TRUE); k <- which.min(e$values)
@@ -882,10 +989,15 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   }
   l0 <- ll(th0)
   if (!is.finite(l0)) return(TRUE)                     # cannot tell: keep the saddle classification
-  for (pred in c(1e-4, 1e-3, 1e-2, 0.1)) for (sg in c(-1, 1)) {
+  # with only continuous items the adapted quadrature is exact, so much smaller gains can be told from rounding: a
+  # shallow saddle (a total gain of 3e-5 at a zero-loading point) is then found as well
+  exact <- all(model$cont)
+  preds <- if (exact) c(1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 0.1) else c(1e-4, 1e-3, 1e-2, 0.1)
+  floor_gain <- if (exact) max(1e-9, 1e-12 * abs(l0)) else 1e-6
+  for (pred in preds) for (sg in c(-1, 1)) {
     th <- th0; th[free] <- th0[free] + sg * sqrt(2 * pred / abs(kappa)) * u
     gain <- ll(th) - l0
-    if (gain > 1e-6 && gain >= pred / 2) return(TRUE)
+    if (gain > floor_gain && gain >= pred / 2) return(TRUE)
   }
   FALSE
 }
@@ -1000,9 +1112,10 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   ex <- .info_inverse(I_exact, tol = .zero_tol)
   flat <- FALSE
   if (identical(ex$status, "saddle") && !.saddle_ascent(fit, I_exact, free)) { ex$status <- "singular"; flat <- TRUE }
-  # a residual variance at its boundary 0 (a Heywood case): no interior maximum, whatever the sign of the eigenvalue
-  hw <- if (!identical(ex$status, "ok")) .heywood_items(fit) else character(0)
-  if (length(hw)) { ex$status <- "singular"; fit$heywood <- hw }
+  # a residual variance at its boundary 0 (a Heywood case), at any status: no interior maximum in that direction
+  hw <- .heywood_items(fit); hw_where <- attr(hw, "where")
+  hw_pars <- unique(unlist(attr(hw, "pars"), use.names = FALSE)); hw <- as.vector(hw)
+  if (length(hw)) { fit$heywood <- hw; if (!identical(ex$status, "ok")) ex$status <- "singular" }
   ev <- if (all(is.finite(I_exact))) eigen(I_exact, symmetric = TRUE, only.values = TRUE)$values else NA_real_
   fit$information_eigen <- c(min = min(ev), max = max(ev))
   fit$information_eigen_scaled <- ex$eigen
@@ -1025,10 +1138,22 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
             if (fit$status == "saddle") "Try other starting values (starts > 1)."
             else if (length(hw)) paste0("More starting values cannot help; the data may support no residual variance ",
                                         "for that item, or the model may be misspecified.")
-            else "More starting values cannot help; check the anchor items and the moderation.",
+            else paste0("More starting values usually cannot help (a very shallow saddle point can look like this); ",
+                        "check the anchor items and the moderation. If a moderator is far from 0 relative to its ",
+                        "spread (e.g. calendar years or dates), the model may be identified but too ill-conditioned ",
+                        "for this check: centering it (or standardize = TRUE) can help, but gives an equivalent model ",
+                        "only if every parameter whose baseline moves with the origin is free, so check that the ",
+                        "centered model is the one you intend."),
             call. = FALSE)
     return(fit)
   }
+  if (check && length(hw))
+    warning(sprintf(paste0("The residual variance of %s is practically 0 (a Heywood case): the maximum lies at the ",
+                           "boundary of the parameter space, so the standard errors of %s and tests of them are not ",
+                           "valid. The data may support no residual variance for the item (in that group), or the ",
+                           "model may be misspecified."),
+                    paste(sprintf("'%s' (%s)", hw, hw_where[hw]), collapse = ", "),
+                    paste(hw_pars, collapse = ", ")), call. = FALSE)
 
   # sandwich, scaling factor and Newton decrement in equilibrated coordinates, then
   # back to the parameter units: A^-1 B A^-1 = (C^-1 (B/ss') C^-1) / ss'

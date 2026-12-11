@@ -43,10 +43,12 @@ their responses and moderator values, with the posterior standard deviation
 as their standard error. The prior is the moderated factor distribution, so
 EAP scores include the moderated factor means and variances: each score is
 pulled towards the mean predicted for the person's moderator values, the more
-so the less informative the responses. For a person who gives the lowest (or
-highest) answer to every categorical item, the score is determined by the
-moderators. The posterior is taken at the estimated parameters, so the SD
-does not include the uncertainty of the parameter estimates.
+so the less informative the responses. Responses always update the prior:
+even a person who gives the lowest (or highest) answer to every categorical
+item gets a score below (or above) the prior mean, but how far depends on
+the prior, and so on the person's moderator values. The posterior is taken at
+the estimated parameters, so the SD does not include the uncertainty of the
+parameter estimates.
 
 \strong{WLE} scores (Warm, 1989) use no prior. They solve Warm's weighted
 likelihood equation for the person's responses at the person's moderated item
@@ -60,10 +62,13 @@ closed form. Its standard error is \eqn{1/\sqrt{I}}, with \eqn{I} the test
 information at the estimate, a large-sample approximation that is poor with
 few items or extreme response patterns. WLE scores need each item to load on
 one factor (the likelihood given the factors then separates by factor) and
-are not available for models with a residual correlation. If the WLE
-equation has several roots (rare), the one with the largest weighted
-likelihood \eqn{L\sqrt{I}} is returned, and their rows are listed in
-attribute \code{"multiple_roots"}.
+are not available for models with a residual correlation. The roots are
+searched on a grid scaled by the items (their locations and slopes), so
+ordinary changes of the factor's units do not change the result. If the WLE equation has
+several maxima (rare), the one with the largest weighted likelihood is
+returned: its logarithm is the integral of Warm's adjusted score, which for
+the logit link equals \eqn{\log L + \log(I)/2} and for the probit link is
+integrated numerically. The rows of such persons are listed in attribute \code{"multiple_roots"}.
 
 Both kinds of score are on the scale of the model's factors (mean 0 and
 variance 1 for a person with all moderators at 0, under variance

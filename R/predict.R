@@ -10,10 +10,12 @@
 #' as their standard error. The prior is the moderated factor distribution, so
 #' EAP scores include the moderated factor means and variances: each score is
 #' pulled towards the mean predicted for the person's moderator values, the more
-#' so the less informative the responses. For a person who gives the lowest (or
-#' highest) answer to every categorical item, the score is determined by the
-#' moderators. The posterior is taken at the estimated parameters, so the SD
-#' does not include the uncertainty of the parameter estimates.
+#' so the less informative the responses. Responses always update the prior:
+#' even a person who gives the lowest (or highest) answer to every categorical
+#' item gets a score below (or above) the prior mean, but how far depends on
+#' the prior, and so on the person's moderator values. The posterior is taken at
+#' the estimated parameters, so the SD does not include the uncertainty of the
+#' parameter estimates.
 #'
 #' **WLE** scores (Warm, 1989) use no prior. They solve Warm's weighted
 #' likelihood equation for the person's responses at the person's moderated item
@@ -27,10 +29,13 @@
 #' information at the estimate, a large-sample approximation that is poor with
 #' few items or extreme response patterns. WLE scores need each item to load on
 #' one factor (the likelihood given the factors then separates by factor) and
-#' are not available for models with a residual correlation. If the WLE
-#' equation has several roots (rare), the one with the largest weighted
-#' likelihood \eqn{L\sqrt{I}} is returned, and their rows are listed in
-#' attribute `"multiple_roots"`.
+#' are not available for models with a residual correlation. The roots are
+#' searched on a grid scaled by the items (their locations and slopes), so
+#' ordinary changes of the factor's units do not change the result. If the WLE equation has
+#' several maxima (rare), the one with the largest weighted likelihood is
+#' returned: its logarithm is the integral of Warm's adjusted score, which for
+#' the logit link equals \eqn{\log L + \log(I)/2} and for the probit link is
+#' integrated numerically. The rows of such persons are listed in attribute `"multiple_roots"`.
 #'
 #' Both kinds of score are on the scale of the model's factors (mean 0 and
 #' variance 1 for a person with all moderators at 0, under variance
@@ -127,8 +132,8 @@ mofia_scores <- function(object, method = c("EAP", "WLE")) {
 # and P''_k / P_k = lambda^2 (f'(u_k) - f'(v_k)) / P_k with f' = f kap. A continuous item adds
 # l' = lambda (y - a) / sigma^2, I = lambda^2 / sigma^2 and nothing to J, so with only continuous items the WLE is the
 # maximum-likelihood (Bartlett) score, in closed form. Otherwise the roots are bracketed on a grid of eta (sign changes
-# from + to -) and refined by bisection; of several roots, the one with the largest log L + log(I) / 2 is taken. A
-# person without an observed item on a factor has no score on it (NA).
+# from + to -) and refined by bisection (.wle_roots); of several maxima, the one with the largest weighted likelihood is
+# taken. A person without an observed item on a factor has no score on it (NA).
 .wle_scores <- function(object) {
   model <- object$model; N <- model$N; P <- model$P; D <- model$D
   if (!is.null(model$rescor))
@@ -152,21 +157,25 @@ mofia_scores <- function(object, method = c("EAP", "WLE")) {
       n <- length(rows); s <- I <- J <- ll <- numeric(n)
       for (k in seq_along(its)) {
         j <- its[k]; o <- obs[rows, k]; l <- lam[rows, k]; a <- nu[rows, k] + l * eta; y <- Y[rows, j]
+        # unobserved responses contribute 0 (set to 0, not multiplied: their terms need not be finite)
         if (ei$cont[j]) {
-          rv <- ei$RV[rows, j]; r <- ifelse(o, y - a, 0)
-          s <- s + ifelse(o, l * r / rv, 0); I <- I + ifelse(o, l^2 / rv, 0)
-          ll <- ll + ifelse(o, -0.5 * log(2 * pi * rv) - r^2 / (2 * rv), 0)
+          rv <- ei$RV[rows, j]; r <- y - a; r[!o] <- 0
+          ds <- l * r / rv; dI <- l^2 / rv; dl <- -0.5 * log(2 * pi * rv) - r^2 / (2 * rv)
+          ds[!o] <- 0; dI[!o] <- 0; dl[!o] <- 0
+          s <- s + ds; I <- I + dI; ll <- ll + dl
           next
         }
         te <- c(-Inf, tau[[j]], Inf)
         for (c in seq_len(length(te) - 1)) {
           u <- te[c + 1] - a; v <- te[c] - a
           cp <- .cat_logp(u, v, link); p <- exp(cp$logp); g <- cp$rlo - cp$rhi
-          # P'' / (lambda^2 P)
-          h2 <- ifelse(is.finite(u), cp$rhi * kap(u), 0) - ifelse(is.finite(v), cp$rlo * kap(v), 0)
-          I <- I + ifelse(o, l^2 * p * g^2, 0); J <- J + ifelse(o, l^3 * p * g * h2, 0)
-          at <- o & y == c - 1
-          s <- s + ifelse(at, l * g, 0); ll <- ll + ifelse(at, cp$logp, 0)
+          # P'' / (lambda^2 P); an infinite threshold contributes 0
+          h2 <- (if (is.finite(te[c + 1])) cp$rhi * kap(u) else 0) - (if (is.finite(te[c])) cp$rlo * kap(v) else 0)
+          dI <- l^2 * p * g^2; dJ <- l^3 * p * g * h2; dI[!o] <- 0; dJ[!o] <- 0
+          I <- I + dI; J <- J + dJ
+          at <- o & y == c - 1; at[is.na(at)] <- FALSE
+          ds <- l * g; dl <- cp$logp; ds[!at] <- 0; dl[!at] <- 0
+          s <- s + ds; ll <- ll + dl
         }
       }
       list(s = s, I = I, J = J, ll = ll)
@@ -179,20 +188,10 @@ mofia_scores <- function(object, method = c("EAP", "WLE")) {
     h <- function(eta, rows = seq_len(N)) {
       q <- parts(eta, rows); out <- q$s + q$J / (2 * q$I); out[!(q$I > 0) | !is.finite(out)] <- NA_real_; out
     }
-    grid <- seq(-50, 50, by = 1)
-    H <- vapply(grid, function(e) h(rep(e, N)), numeric(N)); H <- matrix(H, N)
-    cross <- H[, -ncol(H), drop = FALSE] > 0 & H[, -1, drop = FALSE] <= 0; cross[is.na(cross)] <- FALSE
-    at <- which(cross, arr.ind = TRUE)                    # (person, grid interval) of each root
-    lo <- grid[at[, 2]]; hi <- grid[at[, 2] + 1]; rows <- at[, 1]
-    for (it in seq_len(50)) {                             # bisection of all brackets at once
-      mid <- (lo + hi) / 2; hm <- h(mid, rows); up <- !is.na(hm) & hm > 0
-      lo[up] <- mid[up]; hi[!up] <- mid[!up]
-    }
-    root <- (lo + hi) / 2; q <- parts(root, rows); wl <- q$ll + log(q$I) / 2
-    best <- !duplicated(rows[order(rows, -wl)])           # per person, the root with the largest weighted likelihood
-    pick <- order(rows, -wl)[best]
-    est[rows[pick], d] <- root[pick]; se[rows[pick], d] <- 1 / sqrt(q$I[pick])
-    several <- union(several, unique(rows[duplicated(rows)]))
+    r <- .wle_roots(h, parts, .wle_ranges(lam, nu, obs, tau[its], ei$cont[its], ei$RV[, its, drop = FALSE],
+                                           Y[, its, drop = FALSE]), N, none[, d], logit = link == "logit")
+    est[r$rows, d] <- r$root; se[r$rows, d] <- 1 / sqrt(r$I)
+    several <- union(several, r$several)
   }
   miss <- is.na(est) & !none
   if (any(miss))
@@ -203,6 +202,123 @@ mofia_scores <- function(object, method = c("EAP", "WLE")) {
   attr(out, "row_index") <- ids$index
   if (length(several)) attr(out, "multiple_roots") <- sort(several)
   out
+}
+
+# Search grid of Warm's equation per person, scaled by the items (so that rescaling the factor rescales it): a coarse
+# grid over the items' locations (thresholds (tau - nu) / lambda, or the response (y - nu) / lambda of a continuous
+# item) widened by 10 units of the flattest observed item, with a step of a quarter of that unit (unit: 1 / |lambda|,
+# or sqrt(residual variance) / |lambda| for a continuous item), and around every threshold of an observed categorical
+# item a fine grid from 6 of its own units below its lowest threshold to 6 above its highest, in quarter units, where
+# the steep items make h change fast. About the same number of points for every person, however steep or flat the
+# items.
+.wle_ranges <- function(lam, nu, obs, tau, cont, RV, Y) {
+  N <- nrow(lam); lo <- rep(Inf, N); hi <- rep(-Inf, N); smin <- rep(Inf, N); smax <- rep(0, N)
+  flo <- fhi <- NULL; nf <- integer(0)
+  for (k in seq_len(ncol(lam))) {
+    l <- lam[, k]; ok <- obs[, k] & is.finite(l) & abs(l) > 1e-12
+    sl <- if (cont[k]) abs(l) / sqrt(RV[, k]) else abs(l)
+    lk <- if (cont[k]) cbind((Y[, k] - nu[, k]) / l) else outer(-nu[, k], tau[[k]], "+") / l
+    lo[ok] <- pmin(lo[ok], apply(lk[ok, , drop = FALSE], 1, min))
+    hi[ok] <- pmax(hi[ok], apply(lk[ok, , drop = FALSE], 1, max))
+    smin[ok] <- pmin(smin[ok], sl[ok]); smax[ok] <- pmax(smax[ok], sl[ok])
+    if (!cont[k]) {
+      a <- apply(lk, 1, min) - 6 / sl; b <- apply(lk, 1, max) + 6 / sl; a[!ok] <- b[!ok] <- NA
+      flo <- cbind(flo, a); fhi <- cbind(fhi, b)
+      nf <- c(nf, if (any(ok)) min(4001L, as.integer(ceiling(max(((b - a) * sl)[ok]) / 0.25)) + 1L) else 2L)
+    }
+  }
+  bad <- !is.finite(lo) | !is.finite(hi) | !(smin > 0)
+  out <- list(lo = lo - 10 / smin, hi = hi + 10 / smin, step = 0.25 / smin, fine = 0.25 / smax, flo = flo, fhi = fhi,
+              nf = nf)
+  out$lo[bad] <- out$hi[bad] <- out$step[bad] <- NA_real_
+  out
+}
+
+# Roots of Warm's equation h(eta) = 0 per person (h > 0 far below the items, h < 0 far above). The range is widened
+# while h has the wrong sign at an end; the grid is refined around turning points of h that do not cross 0, so that
+# two close roots are not missed. Descending crossings are maxima of the weighted likelihood; with several, the one
+# with the largest weighted likelihood is returned. Its logarithm is the integral of h (Warm, 1989): for the logit
+# link (binary and graded items, J = dI/deta) that is log(L) + log(I) / 2 in closed form; for probit it is integrated
+# in pieces of a quarter unit of the steepest item (8-point Gauss-Legendre), where h changes fast. Returns the persons
+# with a root, the root, the information there and the persons with several maxima.
+.wle_roots <- function(h, parts, rng, N, none, logit = TRUE) {
+  lo <- rng$lo; hi <- rng$hi; step <- rng$step
+  todo <- which(!none & is.finite(lo))
+  for (k in seq_len(8)) {                                 # widen an end where h has the wrong (finite) sign
+    if (!length(todo)) break
+    hl <- h(lo[todo], todo); hh <- h(hi[todo], todo); w <- hi[todo] - lo[todo]
+    badl <- !is.na(hl) & hl <= 0; badh <- !is.na(hh) & hh >= 0
+    lo[todo[badl]] <- lo[todo[badl]] - w[badl]; hi[todo[badh]] <- hi[todo[badh]] + w[badh]
+    todo <- todo[badl | badh]
+  }
+  persons <- which(!none & is.finite(lo))
+  bl <- bh <- br <- numeric(0)                            # brackets [bl, bh] of descending crossings of person br
+  crossings <- function(E, H, rows) {                    # descending sign changes between grid columns
+    cr <- H[, -ncol(H), drop = FALSE] > 0 & H[, -1, drop = FALSE] <= 0; cr[is.na(cr)] <- FALSE
+    at <- which(cr, arr.ind = TRUE)
+    list(lo = E[at], hi = E[cbind(at[, 1], at[, 2] + 1)], row = rows[at[, 1]])
+  }
+  K <- pmin(ceiling((hi - lo) / step) + 1, 4001)        # the coarse part
+  nl <- sum(rng$nf)                                     # the fine part: per categorical item, in its own units
+  for (pc in split(persons, ceiling(seq_along(persons) / max(1, floor(2e6 / (max(K[persons], 1) + nl)))))) {
+    Kc <- max(K[pc]); z <- seq(0, 1, length.out = Kc)
+    E <- lo[pc] + outer(hi[pc] - lo[pc], z)
+    if (nl) {
+      fine <- do.call(cbind, lapply(seq_along(rng$nf), function(l)
+        rng$flo[pc, l] + outer(rng$fhi[pc, l] - rng$flo[pc, l], seq(0, 1, length.out = rng$nf[l]))))
+      fine[fine < lo[pc] | fine > hi[pc]] <- NA
+      E <- t(apply(cbind(E, fine), 1, sort, na.last = TRUE))
+      if (length(pc) == 1) E <- matrix(E, 1)
+    }
+    H <- matrix(NA_real_, length(pc), ncol(E))
+    for (k in seq_len(ncol(E))) { ok <- !is.na(E[, k]); if (any(ok)) H[ok, k] <- h(E[ok, k], pc[ok]) }
+    Kc <- ncol(E)
+    b <- crossings(E, H, pc); bl <- c(bl, b$lo); bh <- c(bh, b$hi); br <- c(br, b$row)
+    # turning points of h without a sign change: two roots can lie between grid points there
+    if (Kc >= 3) {
+      a <- H[, 1:(Kc - 2), drop = FALSE]; m <- H[, 2:(Kc - 1), drop = FALSE]; c3 <- H[, 3:Kc, drop = FALSE]
+      turn <- (m - a) * (c3 - m) < 0 & sign(a) == sign(m) & sign(m) == sign(c3); turn[is.na(turn)] <- FALSE
+      at <- which(turn, arr.ind = TRUE)
+      if (nrow(at)) {
+        zf <- seq(0, 1, length.out = 33)
+        Ef <- E[at] + outer(E[cbind(at[, 1], at[, 2] + 2)] - E[at], zf)
+        rows <- pc[at[, 1]]; Hf <- matrix(NA_real_, length(rows), 33)
+        for (k in seq_len(33)) Hf[, k] <- h(Ef[, k], rows)
+        b <- crossings(Ef, Hf, rows); bl <- c(bl, b$lo); bh <- c(bh, b$hi); br <- c(br, b$row)
+      }
+    }
+  }
+  if (!length(br)) return(list(rows = integer(0), root = numeric(0), I = numeric(0), several = integer(0)))
+  for (it in seq_len(60)) {                               # bisection of all brackets at once
+    mid <- (bl + bh) / 2; hm <- h(mid, br); up <- !is.na(hm) & hm > 0
+    bl[up] <- mid[up]; bh[!up] <- mid[!up]
+  }
+  root <- (bl + bh) / 2
+  ord <- order(br, root); root <- root[ord]; br <- br[ord]
+  keep <- !(duplicated(br) & c(FALSE, abs(diff(root)) < 1e-9))   # the same root found from two brackets
+  root <- root[keep]; br <- br[keep]
+  several <- unique(br[duplicated(br)])
+  pick <- !duplicated(br)                                 # one root per person: the first, unless several
+  if (length(several)) {
+    rows_of <- split(seq_along(br), br)
+    if (logit) { q <- parts(root, br); wl <- q$ll + log(q$I) / 2 }
+    else gl <- statmod::gauss.quad(8, kind = "legendre")
+    for (i in several) {
+      ri <- rows_of[[as.character(i)]]
+      w <- if (logit) wl[ri] else {                    # log weighted likelihood relative to the first root
+        w <- numeric(length(ri))
+        for (m in seq_along(ri)[-1]) {
+          a <- root[ri[m - 1]]; b <- root[ri[m]]; n <- min(20000, max(1, ceiling((b - a) / rng$fine[i])))
+          e <- a + (b - a) * as.vector(outer((gl$nodes + 1) / 2, 0:(n - 1), "+")) / n
+          w[m] <- w[m - 1] + sum(rep(gl$weights / 2, n) * h(e, rep(i, length(e)))) * (b - a) / n
+        }
+        w
+      }
+      pick[ri] <- FALSE; pick[ri[if (anyNA(w)) 1L else which.max(w)]] <- TRUE
+    }
+  }
+  q <- parts(root[pick], br[pick])
+  list(rows = br[pick], root = root[pick], I = q$I, several = several)
 }
 
 # identities of the fitted cases: positions in and row names of the original data
@@ -286,12 +402,19 @@ mofia_scores <- function(object, method = c("EAP", "WLE")) {
 #'
 #' Category probabilities and expected item scores implied by a fitted model
 #' for given moderator values, averaged over the factors' moderated
-#' distribution (not conditional on a person's responses), or EAP factor
-#' scores for the fitted data.
+#' distribution (not conditional on a person's responses), or factor scores
+#' (EAP or WLE) for the fitted data.
 #'
 #' @param object A fitted `mofia` object.
 #' @param newdata Optional data frame with the moderator variables (on their
-#'   original scale). Default: the fitted data.
+#'   original scale). Default: the fitted data. Data-dependent transformations
+#'   in the moderator formula (`scale()`, `poly()`) keep their training values;
+#'   nested inside another function (e.g. `I(scale(x)^2)`), they are recomputed
+#'   from `newdata` (as in [stats::predict.lm()]). R also passes the stored
+#'   centering and scaling values back into a function of your own named
+#'   `scale()`, which can give an error or change the predictions even for the
+#'   fitted cases. Compute such terms in the data instead, with the training
+#'   constants.
 #' @param type `"expected"` (expected item scores, in the items' original
 #'   coding), `"prob"` (category probabilities) or `"scores"` (factor scores
 #'   for the fitted data; see [mofia_scores()]).
@@ -358,7 +481,8 @@ fitted.mofia <- function(object, ...) predict.mofia(object, type = "expected")
 #' @param se,information Standard-error type and information; see [vcov.mofia()].
 #' @param ... Not used.
 #' @return A matrix with lower and upper limits (`NA` where the standard error
-#'   is not available).
+#'   is not available). A warning says when separation, a large threshold
+#'   shift or a Heywood case affects requested parameters (see [mofia()]).
 #' @examples
 #' data(parabelief)
 #' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
@@ -382,6 +506,7 @@ confint.mofia <- function(object, parm, level = 0.95, se = c("MLR", "ML", "MLF")
       stop("'parm' must be parameter names or positions (1 to ", length(est), ").", call. = FALSE)
     est <- est[parm]; s <- s[parm]
   }
+  if (!isFALSE(list(...)$notes)) .inference_notes(object, names(est), "Wald intervals")
   a <- (1 - level) / 2; z <- stats::qnorm(1 - a)
   out <- cbind(est - z * s, est + z * s)
   colnames(out) <- paste(format(100 * c(a, 1 - a), trim = TRUE, scientific = FALSE, digits = 3), "%")
@@ -420,8 +545,9 @@ tidy.mofia <- function(x, conf.int = FALSE, conf.level = 0.95, se = c("MLR", "ML
   s <- summary.mofia(x, se = se, information = information)$coefficients
   out <- data.frame(term = rownames(s), type = s$type, estimate = s$estimate, std.error = s$se,
                     statistic = s$z, p.value = s$p, stringsAsFactors = FALSE)
+  .inference_notes(x, out$term, if (conf.int) "statistics, p-values and intervals" else "statistics and p-values")
   if (conf.int) {
-    ci <- confint.mofia(x, level = conf.level, se = se, information = information)
+    ci <- confint.mofia(x, level = conf.level, se = se, information = information, notes = FALSE)
     i <- match(out$term, rownames(ci))               # by name: a residual correlation's row has no interval
     out$conf.low <- ci[i, 1]; out$conf.high <- ci[i, 2]
   }

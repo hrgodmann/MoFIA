@@ -24,8 +24,8 @@
 #' @param moderator The moderator variable to vary (a variable name, also for
 #'   formula moderators). Default: the first.
 #' @param items Items to show (`"loadings"`, `"items"`). Default: items with
-#'   moderated loadings (`"loadings"`) or with any moderation (`"items"`), at
-#'   most six.
+#'   moderated loadings (`"loadings"`) or with any moderation (`"items"`; with
+#'   `factor`, those that load on it), at most six.
 #' @param values For `type = "items"`: moderator values at which to draw the
 #'   curves. Default: mean - 1 SD, mean, mean + 1 SD for a continuous
 #'   moderator, all values otherwise.
@@ -141,12 +141,13 @@ plot.mofia <- function(x, type = c("factors", "loadings", "items"), moderator = 
   }
 
   # item response functions
-  if (is.null(items)) {
-    modded <- apply(model$loading_mod, 1, any) | apply(model$threshold_mod, 1, any)
-    items <- model$items[modded]
-    if (!length(items)) items <- model$items
-  }
   if (!is.null(factor) && !factor %in% model$factors) stop("Unknown factor: ", factor)
+  if (is.null(items)) {                                 # default: the moderated items (of the chosen factor)
+    on_f <- if (is.null(factor)) rep(TRUE, model$P) else model$loadings[, match(factor, model$factors)]
+    modded <- (apply(model$loading_mod, 1, any) | apply(model$threshold_mod, 1, any)) & on_f
+    items <- model$items[modded]
+    if (!length(items)) items <- model$items[on_f]
+  }
   # one panel per item and factor it loads on (or the chosen factor); the other factors are held at 0
   panels <- list()
   for (it in items) {

@@ -82,11 +82,16 @@ of covariance matrices), \code{scaling} (robust scaling correction factors),
 residual correlation's variance is 0), with a residual correlation,
 \code{rescor} (see \code{\link[=mofia_rescor]{mofia_rescor()}}), and, if a moderation effect of a
 categorical item has no finite estimate, \code{separation}: the separation
-found in the data (see \code{\link[=mofia_model]{mofia_model()}}) and after fitting (a moderated
-threshold shift spanning more than 15 logit or 9 probit units over the
-fitted cases), with a warning. Such estimates diverge; their standard
-errors are not meaningful, and Wald, likelihood-ratio and score tests that
-involve the fit warn.
+found in the data (see \code{\link[=mofia_model]{mofia_model()}}), with a warning. Such estimates
+diverge; their standard errors are not meaningful, and Wald,
+likelihood-ratio and score tests that involve the fit warn. And
+\code{large_shift}, if a moderated threshold shift spans more than 15 logit or
+9 probit units over the cases that answered the item (\code{item}, \code{span},
+\code{parameters}; one row per parameter): its response probabilities are then
+practically 0 or 1 at some moderator values. That can be separation along
+a moderator (also a continuous one), which the fitted value cannot tell
+from a large finite effect, so it is reported as a note, with a warning,
+and repeated by tests that involve it.
 }
 \description{
 Estimates a moderated (nonlinear) factor model by marginal maximum
@@ -113,6 +118,17 @@ moderator (see \code{\link[=mofia_model]{mofia_model()}}, \emph{Identification})
 moderation. If the warning names an item whose residual variance is
 practically 0 (a Heywood case, \verb{$heywood}), the data may support no
 residual variance for that item, or the model may be misspecified.}
+\item{Warning "far from 0"}{(\code{\link[=mofia_model]{mofia_model()}}) A moderator is far from 0
+relative to its spread (e.g. calendar years or dates). The information
+matrix can then be too ill-conditioned to tell an identified model from
+an unidentified one, and the fit may be reported as \code{"singular"}.
+Centering the moderator (or \code{standardize = TRUE}) helps; the centered
+model is equivalent only if the parameters whose baselines move with the
+origin are free, so check that it is the model you intend.}
+\item{Heywood warning}{A continuous item's residual variance is
+practically 0 (\verb{$heywood}). The standard error of that variance is not
+valid; the data may support no residual variance for the item, or the
+model may be misspecified.}
 \item{Not converged, \code{status = "ok"}}{The optimizer stopped before the
 maximum (warning "The model may not have converged"). Use several starts,
 or start from the estimates of a simpler model

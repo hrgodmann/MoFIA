@@ -104,13 +104,26 @@ derivative at the point where the optimizer stopped, so a direction in which
 the model is not identified does not give an exactly zero eigenvalue:
 relative eigenvalues within \code{1e-5} of zero count as zero (\code{"singular"}: the
 model is not identified, or not identified by these data; more starting
-values cannot help). A clearly negative eigenvalue is a \code{"saddle"} only if the
-log-likelihood rises along its direction (evaluated at a few steps);
-otherwise the fit is \code{"singular"} as well. A fit whose information matrix is
-not positive definite because a continuous item's residual variance is
-practically 0 (below \code{1e-6} of the item's variance for every case: a Heywood
-case, a maximum at the boundary) is \code{"singular"}, with that item named in
-the warning and in \verb{$heywood}. With \code{compute_se = FALSE} only the gradient is
+values usually cannot help). An identified model can also fall in this band
+when it is very ill-conditioned, typically with a moderator far from 0
+relative to its spread (e.g. calendar years or dates): \code{\link[=mofia_model]{mofia_model()}} warns
+about such moderators. Centering them (or \code{standardize = TRUE}) removes the
+problem; the centered model is equivalent only if every parameter whose
+baseline moves with the moderator's origin is free (not, e.g., with the
+factor mean fixed at 0 and invariant intercepts of items with moderated
+loadings), otherwise it differs at the reference point. Inference is
+withheld rather than given for a model that may not be identified. A clearly negative
+eigenvalue is a \code{"saddle"} only if the log-likelihood rises along its
+direction (evaluated at a few steps; with only continuous items, whose
+quadrature is exact, down to gains of about \code{1e-7}); otherwise the fit is
+\code{"singular"} as well. A continuous item whose residual variance is
+practically 0 (below \code{1e-6} of the item's conditional variance given the
+moderators, for every case: a Heywood case, a maximum at the boundary) is
+named in a warning and in \verb{$heywood}; if the information matrix is not
+positive definite the fit is \code{"singular"}, otherwise standard errors are
+reported, but those of that item's residual variance parameters are not
+valid, and \code{\link[=summary.mofia]{summary.mofia()}}, \code{\link[=confint.mofia]{confint.mofia()}} and \code{\link[=mofia_wald]{mofia_wald()}} say so.
+With \code{compute_se = FALSE} only the gradient is
 checked (maximum absolute gradient below \code{1e-3}, which does depend on units),
 and \code{status} is \code{NULL}.
 

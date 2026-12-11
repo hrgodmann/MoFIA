@@ -36,8 +36,15 @@ threshold moderation of one item).}
 A data frame sorted by the statistic, with columns \code{test},
 \code{parameters}, \code{df}, \code{statistic}, \code{p}, \code{p_adj}, \code{statistic_ML} and (for
 single parameters) \code{epc}, or (for item groups) \code{not_tested}: the
-parameters of the group that are not identified on their own and were
-left out of its test (\code{df} counts the tested ones).
+parameters of the group that cannot be tested on their own (without
+information, or aliased with the fitted parameters) and were left out of
+its test, or all of them if the rest cannot be tested jointly either.
+\code{df} counts the tested parameters (0, with an \code{NA} statistic, if none).
+Whether a parameter can be tested is judged from the per-person scores and
+does not depend on the units of its moderator, nor on its origin when the
+parameter's baseline is free. A factor-mean candidate (baseline fixed at
+0), or a factor-variance candidate under variance identification, can get
+\code{df} 0 with a moderator far from 0; center the moderator.
 }
 \description{
 Tests whether moderation effects that are absent from a fitted model should
@@ -74,9 +81,11 @@ used.
 
 \section{What a screen can and cannot show}{
 
-Each test asks whether adding the effect improves the model as it is, with
-every other item treated as invariant. A flag therefore says that an item
-differs from the others, not that it has DIF in an absolute sense:
+Each test asks whether adding the effect improves the model as fitted: the
+effects already in the model stay free, and every other effect counts as
+absent (in the scalar model, all other items are treated as invariant). A
+flag therefore says that an item differs from what the model assumes, given
+the other items, not that it has DIF in an absolute sense:
 \itemize{
 \item The moderated factor mean and variance are estimated from all items
 the model treats as invariant. If several items have DIF in the same
@@ -86,6 +95,12 @@ be flagged (with DIF of the opposite sign), and items with DIF missed.
 DIF also changes the statistics of the others.
 \item The screen does not refit after a flag: there is no iterative
 purification of the anchor set.
+\item A score test is local: it uses the slope and curvature of the
+log-likelihood at the fitted model. A large effect, especially when the
+fitted model is far from it, can be understated. A warning says when the
+observed information of a test is not positive definite there (then
+\code{statistic_ML} and \code{epc} are \code{NA}); refit with the effect added before
+concluding that there is none.
 \item Choosing anchors or effects from the screen and then testing them on
 the same data is post-selection inference; the follow-up p-values are too
 small. Choose anchors on substantive grounds or from independent data,
@@ -110,8 +125,10 @@ calibrated far in the tail (Holm: at \eqn{\alpha/m} for \eqn{m} tests); see
 \section{Which statistic}{
 
 Under a correct model both statistics have the same chi-square limit. The
-robust statistic (default) also holds when the model is misspecified and
-matches MLR standard errors and scaled likelihood-ratio tests. A large
+robust statistic (default) keeps its chi-square limit when the distributional
+assumptions are wrong (under the usual regularity conditions); it then tests
+whether the effect is zero in the extended model that fits best. It is the
+counterpart of MLR standard errors and scaled likelihood-ratio tests. A large
 difference between \code{statistic} and \code{statistic_ML} points to misspecification
 or to too little information for the asymptotic distribution.
 

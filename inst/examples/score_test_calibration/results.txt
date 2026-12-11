@@ -1,6 +1,7 @@
 Results of score_test_null.R
-MoFIA 0.1.1, built from commit 9b341a6 (fix/julius-review; fitting and score-test code unchanged since);
-R version 4.5.3 (2026-03-11), aarch64-apple-darwin20, 2026-12-10.
+MoFIA 0.1.1, built from commit 9b341a6 (fix/julius-review), R version 4.5.3 (2026-03-11), aarch64-apple-darwin20,
+2026-12-10. A seeded subset (60 screen and 40 LR replications per condition, 2026-12-11) was rerun with the
+later score-test code and gave the same p-values (to 1e-8).
 Rates of rejection at .05 and .01; below_05_m: rate below .05/m (m tests per replication);
 fwer_*: familywise error rate (any rejection among the m tests), unadjusted, Holm and BH.
 Errors (failed or nonconverged fits): 0 in all conditions.

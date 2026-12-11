@@ -58,7 +58,7 @@ test_that("mofia_invariance() keeps going when a model fails or does not converg
     warning = function(x) { w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") })
   expect_null(inv$scalar); expect_null(inv$configural); expect_null(inv$anova)
   expect_named(inv$errors, c("scalar", "metric", "configural"))
-  expect_true(any(grepl("The metric model could not be fitted", w)))
+  expect_true(any(grepl("The metric model could not be built or fitted", w)))
   expect_true(any(grepl("No comparison", capture.output(print(inv)))))
 
   w <- character()

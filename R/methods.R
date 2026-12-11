@@ -77,6 +77,12 @@ print.mofia <- function(x, digits = 3, ...) {
   if (!is.null(x$separation))
     cat(sprintf("  Separation (no finite estimate; see $separation): %s\n",
                 paste(unique(x$separation$parameters), collapse = "; ")))
+  if (!is.null(x$large_shift))
+    cat(sprintf("  Large threshold shift (possibly diverging; see $large_shift): %s\n",
+                paste(x$large_shift$parameters, collapse = "; ")))
+  if (length(x$heywood) && identical(status, "ok"))
+    cat(sprintf("  Heywood case: residual variance of %s practically 0 (a boundary); the standard errors of %s are not valid\n",
+                paste(.heywood_label(x), collapse = ", "), paste(.heywood_pars(x), collapse = ", ")))
   if (!is.null(x$rescor)) .print_rescor(x$rescor, digits)
   thr <- x$threads                   # a slow serial fit on a build with OpenMP: say how to use more threads
   if (isTRUE(x$time > .slow_fit) && isTRUE(unname(thr["used"]) == 1) && isTRUE(unname(thr["openmp"]) > 1))
@@ -185,6 +191,10 @@ print.summary.mofia <- function(x, digits = 3, ...) {
     cat("\nLog variances (baseline) have no z test: a test of variance = 1 depends on the scale.\n")
   if (identical(x$fit$model$cov_param, "fisherz") && any(tab$type %in% c("r0", "r1")))
     cat("\nFactor correlations are on the Fisher-z scale: rho = tanh(zcor0 + x'zcor1).\n")
+  hp <- .heywood_pars(x$fit)
+  if (length(hp))
+    cat(sprintf("\nHeywood case: the residual variance of %s is practically 0 (a boundary); the standard errors, z and p of %s are not valid.\n",
+                paste(.heywood_label(x$fit), collapse = ", "), paste(hp, collapse = ", ")))
   invisible(x)
 }
 
@@ -243,7 +253,7 @@ anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "
                     Chisq = NA_real_, Df = NA_real_, Scaling = NA_real_, `Pr(>Chisq)` = NA_real_,
                     row.names = nm, check.names = FALSE)
   for (i in seq_len(n)[-1]) {
-    .lrt_check(fits[[i - 1]], fits[[i]], nm[c(i - 1, i)])
+    .lrt_check(fits[[i - 1]], fits[[i]], nm[c(i - 1, i)], warn_separation = c(i == 2, TRUE))   # once per model
     if (!all(names(fits[[i - 1]]$coefficients) %in% names(fits[[i]]$coefficients))) {
       if (check_nested)
         stop(sprintf("'%s' is not nested in '%s' (parameter names); use check_nested = FALSE to override.",
@@ -257,7 +267,9 @@ anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "
                       nm[i], nm[i - 1], LR), call. = FALSE)
       next
     }
-    tst <- mofia_lrt(fits[[i - 1]], fits[[i]], scaled = scaled, information = information, check_nested = FALSE)
+    # its checks ran above with the models' names; mofia_lrt() would repeat their warnings as 'fit0' and 'fit1'
+    tst <- suppressWarnings(mofia_lrt(fits[[i - 1]], fits[[i]], scaled = scaled, information = information,
+                                      check_nested = FALSE))
     out$Chisq[i] <- tst$statistic; out$Df[i] <- tst$df; out$`Pr(>Chisq)`[i] <- tst$p_value
     if (scaled) out$Scaling[i] <- tst$cd
   }

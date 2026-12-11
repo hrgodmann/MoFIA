@@ -129,7 +129,7 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
 }
 
 # Can two fits be compared by a likelihood-ratio test? Stops with the reason if not.
-.lrt_check <- function(fit0, fit1, nm = c("fit0", "fit1")) {
+.lrt_check <- function(fit0, fit1, nm = c("fit0", "fit1"), warn_separation = c(TRUE, TRUE)) {
   m0 <- fit0$model; m1 <- fit1$model; why <- NULL
   if (!setequal(m0$items, m1$items) || length(m0$items) != length(m1$items)) why <- "they use different items"
   else if (m0$N != m1$N) why <- "they were fitted to different numbers of cases"
@@ -146,7 +146,10 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
       if (length(extra)) why <- paste0("the smaller model uses moderator(s) the larger one lacks: ", paste(extra, collapse = ", "))
       else if (length(m0$moderators)) {
         X0 <- m0$X; X1 <- m1$X[, m0$moderators, drop = FALSE]
-        if (max(abs(X0 - X1)) > 1e-8 * max(1, max(abs(X1))))
+        # per column, relative to that column's own size: a moderator in large (or small) units must not loosen the
+        # check of the others or of itself (a 0/1 column is then compared practically exactly)
+        tolc <- 1e-8 * apply(abs(X1), 2, max)
+        if (any(apply(abs(X0 - X1), 2, max) > tolc))
           why <- "the moderator values differ (e.g. standardized in only one model)"
       }
     }
@@ -173,10 +176,18 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
   for (k in 1:2) if (is.null(fits[[k]][["status"]]))
     stop(sprintf(paste0("'%s' was fitted with compute_se = FALSE, so it is not verified as a maximum (the gradient ",
                         "alone cannot exclude a saddle point); refit it with compute_se = TRUE."), nm[k]), call. = FALSE)
-  for (k in 1:2) if (!is.null(fits[[k]]$separation))
+  for (k in which(warn_separation)) if (!is.null(fits[[k]]$separation))
     warning(sprintf(paste0("'%s' has separation (%s): estimates that diverge, so the asymptotic distribution of the ",
                            "test is not valid."), nm[k],
                     paste(unique(fits[[k]]$separation$parameters), collapse = "; ")), call. = FALSE)
+  for (k in which(warn_separation)) if (length(fits[[k]]$heywood))
+    warning(sprintf("'%s' has a Heywood case (residual variance of %s practically 0): tests of %s are not valid.",
+                    nm[k], paste(.heywood_label(fits[[k]]), collapse = ", "),
+                    paste(.heywood_pars(fits[[k]]), collapse = ", ")), call. = FALSE)
+  for (k in which(warn_separation)) if (!is.null(fits[[k]]$large_shift))
+    warning(sprintf(paste0("'%s' has a large threshold shift (%s) that may diverge; if the responses are separated, ",
+                           "the test is not valid."), nm[k], paste(fits[[k]]$large_shift$parameters, collapse = "; ")),
+            call. = FALSE)
   if (!identical(fit0$nq, fit1$nq))
     warning(sprintf("'%s' and '%s' use different numbers of quadrature nodes; their log-likelihoods differ slightly in accuracy.",
                     nm[1], nm[2]), call. = FALSE)
@@ -228,11 +239,7 @@ mofia_wald <- function(fit, params, se = c("MLR", "ML", "MLF"), information = c(
   if (anyNA(idx)) stop("Unknown parameter(s): ", paste(params[is.na(idx)], collapse = ", "))
   if (any(fit$model$par$block[idx] == "psi"))
     stop("No Wald test of the residual-factor variance: under no residual correlation it is at its bound 0.", call. = FALSE)
-  sep <- intersect(nms[idx], trimws(unlist(strsplit(fit$separation$parameters %||% character(0), ", ",
-                                                     fixed = TRUE))))
-  if (length(sep))
-    warning(sprintf("Separation: %s diverge (no finite estimate); the Wald test of them is not valid.",
-                    paste(sep, collapse = ", ")), call. = FALSE)
+  .inference_notes(fit, nms[idx], "Wald tests")
   V <- vcov(fit, se, information)
   th <- fit$coefficients[idx]
   Vs <- V[idx, idx, drop = FALSE]

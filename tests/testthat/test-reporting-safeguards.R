@@ -58,7 +58,7 @@ test_that("a direction in which the model is not identified gives status singula
   # unchanged when F1 is rescaled in the group z = 1)
   expect_identical(f$status, "singular"); expect_false(f$converged)
   expect_lt(abs(f$information_eigen_scaled[["min"]]), 1e-5)
-  expect_true(any(grepl("More starting values cannot help", w)))
+  expect_true(any(grepl("More starting values usually cannot help", w)))
 })
 
 test_that("a residual variance at its boundary 0 is named, not reported as a saddle or as unidentified (5)", {
@@ -88,11 +88,16 @@ test_that("separation is reported in the fit, its print, and the tests that invo
   f0 <- suppressWarnings(mofia(mofia_model(d, items = c(ub, "Sep"), moderators = c("Age", "Male"))))
   expect_warning(mofia_lrt(f0, f), "has separation")
   expect_warning(mofia_score_test(f, by = "item"), "has separation")
-  # along a continuous moderator: found after fitting (the threshold shift spans thousands of logits)
+  # along a continuous moderator: a note after fitting (the threshold shift spans thousands of logits); a fitted value
+  # cannot tell divergence from a large finite effect, so it is a large shift, not separation
   d$Sep2 <- as.integer(d$Age > stats::median(d$Age))
-  g <- suppressWarnings(mofia(mofia_model(d, items = c(ub, "Sep2"), moderators = c("Age", "Male"),
-                                          threshold_mod = "Sep2")))
-  expect_identical(g$separation$parameters, "beta[Sep2,Age]"); expect_identical(g$separation$source, "fit")
+  w <- character(0)
+  g <- withCallingHandlers(mofia(mofia_model(d, items = c(ub, "Sep2"), moderators = c("Age", "Male"),
+                                             threshold_mod = "Sep2")),
+                           warning = function(x) { w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") })
+  expect_null(g$separation); expect_identical(g$large_shift$parameters, "beta[Sep2,Age]")
+  expect_true(any(grepl("Large threshold shift: 'Sep2'", w)))
+  expect_output(print(g), "Large threshold shift")
   # none in an ordinary model
   h <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"), threshold_mod = ub[-1]))
   expect_null(h$separation)

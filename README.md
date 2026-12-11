@@ -17,7 +17,9 @@ moderators such as age or gender.
   treat flags as hypotheses (see `?mofia_score_test`); scaled likelihood-ratio
   and Wald tests compare the models you specify.
 * **Open source, compared with Mplus** on 12 models: log-likelihoods within
-  0.022, estimates within 0.0021, standard errors within 2%
+  0.022 and estimates within 0.0021; with MoFIA's reduced information for
+  ordinal and exact information for continuous items, standard errors within
+  2%
   ([details](https://github.com/hrgodmann/MoFIA/tree/main/inst/examples/comparisons)).
 
 ## Installation
@@ -132,11 +134,17 @@ likelihood-ratio tests of the two programs. The README in that folder describes
 the models and data and how to rerun the comparison.
 
 Its stored results (`comparison_results.txt`, with the versions used): the
-log-likelihoods agree within 0.022 (MoFIA's is equal or higher in all 12
-models), the largest difference between estimates is 0.0005 to 0.0021 per
-model, the ratios of the standard errors are 0.986 to 1.018, and the scaled
-likelihood-ratio statistics differ by at most 0.25 (776.41 vs 776.16 on 24
-df).
+log-likelihoods of the continuous models agree to the three decimals Mplus
+prints, and those of the ordinal models differ by at most 0.022. The largest
+difference between estimates is 0.0005 to 0.0021 per model. For the standard
+errors and scaled likelihood-ratio tests, the comparison uses MoFIA's exact
+information for continuous items and its reduced information for ordinal items,
+which reproduces Mplus: the ratios of the standard errors are then 0.986 to
+1.018, and the scaled statistics differ by at most 0.25 (776.41 vs 776.16 on
+24 df). With MoFIA's default (exact) information, the robust standard errors of
+the ordinal models differ more (Mplus/MoFIA ratios 0.90 to 1.54), and so do the
+scaled statistics (by up to 2.65): the reduced information is robust only when
+the model is correctly specified (see `?mofia_details`).
 
 ## Related software
 
