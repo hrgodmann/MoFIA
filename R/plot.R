@@ -91,7 +91,9 @@ plot.mofia <- function(x, type = c("factors", "loadings", "items"), moderator = 
 
   if (type == "factors") {
     out <- list(); op <- graphics::par(mfrow = c(1, 2)); on.exit(graphics::par(op))
-    res <- lapply(seq_len(model$D), function(d) {
+    fs <- if (is.null(model$rescor)) seq_len(model$D) else setdiff(seq_len(model$D), model$rescor$factor)
+    nf <- length(fs)                                   # substantive factors (the residual factor is not shown)
+    res <- lapply(fs, function(d) {
       im <- match(sprintf("gamma[%s,%s]", model$factors[d], model$moderators), pt$name)
       iv <- match(sprintf("delta[%s,%s]", model$factors[d], model$moderators), pt$name)
       b0 <- if (identical(model$identification, "marker")) match(sprintf("delta0[%s]", model$factors[d]), pt$name) else NULL
@@ -104,11 +106,11 @@ plot.mofia <- function(x, type = c("factors", "loadings", "items"), moderator = 
                      ylab = if (k == "mean") "Factor mean" else "Factor SD", ...)
       axis_x()
       if (k == "mean") graphics::abline(h = 0, col = "grey80") else graphics::abline(h = 1, col = "grey80")
-      for (d in seq_len(model$D)) band(xs + if (cont) 0 else (d - (model$D + 1) / 2) * 0.08, res[[d]][[k]], cols[d])
-      if (model$D > 1) graphics::legend("topright", model$factors, col = cols[seq_len(model$D)], lwd = 2, bty = "n")
+      for (d in seq_len(nf)) band(xs + if (cont) 0 else (d - (nf + 1) / 2) * 0.08, res[[d]][[k]], cols[d])
+      if (nf > 1) graphics::legend("topright", model$factors[fs], col = cols[seq_len(nf)], lwd = 2, bty = "n")
     }
-    out <- do.call(rbind, lapply(seq_len(model$D), function(d)
-      data.frame(factor = model$factors[d], value = grid, mean = res[[d]]$mean[, "est"], mean_lo = res[[d]]$mean[, "lo"],
+    out <- do.call(rbind, lapply(seq_len(nf), function(d)
+      data.frame(factor = model$factors[fs[d]], value = grid, mean = res[[d]]$mean[, "est"], mean_lo = res[[d]]$mean[, "lo"],
                  mean_hi = res[[d]]$mean[, "hi"], sd = res[[d]]$sd[, "est"], sd_lo = res[[d]]$sd[, "lo"], sd_hi = res[[d]]$sd[, "hi"])))
     return(invisible(out))
   }
@@ -118,7 +120,7 @@ plot.mofia <- function(x, type = c("factors", "loadings", "items"), moderator = 
     if (is.null(items)) items <- model$items[apply(lm, 1, any)]
     if (!length(items)) stop("No item has moderated loadings.")
     curves <- list()
-    for (it in items) for (d in which(model$loadings[it, ])) {
+    for (it in items) for (d in setdiff(which(model$loadings[it, ]), model$rescor$factor)) {
       im <- match(sprintf("lambda1[%s,%s,%s]", it, model$factors[d], model$moderators), pt$name)
       b0 <- match(sprintf("lambda0[%s,%s]", it, model$factors[d]), pt$name)
       m <- if (is.na(b0)) { r <- lincomb(im); r + 1 } else lincomb(im, b0)     # marker loading fixed to 1
@@ -158,7 +160,8 @@ plot.mofia <- function(x, type = c("factors", "loadings", "items"), moderator = 
       Reduce(`+`, Map(function(p, l) p * l, pk, model$levels[[j]]))[1, ]
     })
     graphics::matplot(eta, E, type = "l", lty = 1, lwd = 2, col = cols[seq_along(grid)],
-                      xlab = paste("Factor", model$factors[d]), ylab = "Expected score", main = it, ...)
+                      xlab = paste("Factor", model$factors[d]), ylab = "Expected score",
+                      main = if (it %in% model$rescor$items) paste(it, "(given the residual factor)") else it, ...)
     lab <- if (cont) format(signif(grid, 3)) else as.character(grid)
     graphics::legend("topleft", paste(moderator, "=", lab), col = cols[seq_along(grid)], lwd = 2, bty = "n", cex = 0.8)
     out[[it]] <- data.frame(item = it, eta = rep(eta, length(grid)), value = rep(grid, each = length(eta)), expected = as.vector(E))

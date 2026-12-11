@@ -56,12 +56,15 @@ mofia_scores <- function(object) {
   ids <- .case_ids(model)
   cov <- array(0, c(N, D, D), dimnames = list(ids$names, model$factors, model$factors))
   for (d in seq_len(D)) for (f in seq_len(D)) cov[, d, f] <- rowSums(M[, d, , drop = FALSE] * M[, f, , drop = FALSE])
-  sds <- vapply(seq_len(D), function(d) sqrt(pmax(cov[, d, d], 0)), numeric(N))
-  out <- data.frame(mean, matrix(sds, N, D))
-  names(out) <- c(model$factors, paste0(model$factors, "_sd"))
+  # the posterior is computed over all factors; the residual factor of a residual correlation is not reported
+  keep <- if (is.null(model$rescor)) seq_len(D) else setdiff(seq_len(D), model$rescor$factor); Dk <- length(keep)
+  cov <- cov[, keep, keep, drop = FALSE]
+  sds <- vapply(seq_len(Dk), function(d) sqrt(pmax(cov[, d, d], 0)), numeric(N))
+  out <- data.frame(mean[, keep, drop = FALSE], matrix(sds, N, Dk))
+  names(out) <- c(model$factors[keep], paste0(model$factors[keep], "_sd"))
   rownames(out) <- ids$names
   attr(out, "row_index") <- ids$index
-  if (D > 1) attr(out, "cov") <- cov
+  if (Dk > 1) attr(out, "cov") <- cov
   out
 }
 
@@ -230,6 +233,7 @@ confint.mofia <- function(object, parm, level = 0.95, se = c("MLR", "ML", "MLF")
     warning("The fit has not converged; these intervals refer to an unfinished solution.", call. = FALSE)
   est <- object$coefficients
   s <- .se_from_vcov(vcov(object, se, information))
+  s[object$model$par$block == "psi"] <- NA_real_     # no Wald interval for the residual-factor variance
   if (!missing(parm)) { est <- est[parm]; s <- s[parm] }
   a <- (1 - level) / 2; z <- stats::qnorm(1 - a)
   out <- cbind(est - z * s, est + z * s)
@@ -269,7 +273,8 @@ tidy.mofia <- function(x, conf.int = FALSE, conf.level = 0.95, se = c("MLR", "ML
                     statistic = s$z, p.value = s$p, stringsAsFactors = FALSE)
   if (conf.int) {
     ci <- confint.mofia(x, level = conf.level, se = se, information = information)
-    out$conf.low <- ci[, 1]; out$conf.high <- ci[, 2]
+    i <- match(out$term, rownames(ci))               # by name: a residual correlation's row has no interval
+    out$conf.low <- ci[i, 1]; out$conf.high <- ci[i, 2]
   }
   rownames(out) <- NULL
   out

@@ -67,8 +67,21 @@ with the node count \code{nq}, its \code{iter_max} for \code{\link[stats:nlminb]
 re-adapted log-likelihood at its start and end, the number of step
 \code{halvings} (\code{NA} if it was undone) and the resulting \code{loglik}; and, only
 if there were any, \code{exact_outer}, the number of outer iterations in which
-the adaptation was recomputed at every evaluation), \code{model}, \code{link} and
-\code{nq}.
+the adaptation was recomputed at every evaluation; with a residual
+correlation, \code{psi_trials}, one row per transition between a free variance
+and the bound (node count, outer iteration, action, variance and
+re-adapted log-likelihood; a row records the point the action starts
+from, i.e. the free point for \code{"floor; try psi = 0"} and the bound for a
+\code{"return"}, except that a \code{"leave"} row records the point the variance
+moves to, an \code{"accepted"} or \code{"kept"} row the point kept, a \code{"check"}
+row the visited variance found higher at the bound's other parameters,
+and a \code{"finer rule"} row, with \code{outer} \code{NA}, the bound with the rule of
+the quadrature check), and
+\code{incomplete}, why its optimization did not finish, if it did not),
+\code{model}, \code{link},
+\code{nq}, \code{at_bound} (names of parameters at a bound: \code{psi[.rc1]} when a
+residual correlation's variance is 0) and, with a residual correlation,
+\code{rescor} (see \code{\link[=mofia_rescor]{mofia_rescor()}}).
 }
 \description{
 Estimates a moderated (nonlinear) factor model by marginal maximum
@@ -110,9 +123,47 @@ of about \code{1e-18} or below can cause, estimation fails (see \emph{Convergenc
 With categorical items, after fitting, the log-likelihood at
 the estimates is recomputed with a finer rule; if it changes by more than
 \code{accuracy}, the model is refitted with the finer rule (up to three times, with
-a warning if the check still fails). Very discriminating categorical items
-can need many more nodes than the default. The nodes used and the check are
-stored in \verb{$nq} and \verb{$quadrature}.
+a warning if the check still fails). Where the next finer rule would exceed
+the cap for the number of dimensions, no further refit is made; after a
+refit, the last rule is still checked against it by one evaluation, and a
+warning is given only if that check fails. Very discriminating categorical
+items can need many more nodes than the default. The nodes used and the check
+are stored in \verb{$nq} and \verb{$quadrature}. With a residual correlation, the
+variance of the residual factor is, during the optimization, either free or
+held at its bound 0. While it is free, an optimization run cannot take it
+below a quarter of the value at which the quadrature was adapted (the next
+outer iteration re-adapts there). When the optimizer pushes it to that
+temporary floor, the bound is tried: the other parameters are fitted with the
+variance held at 0 (the model without the pair). There the residual
+coordinate does not enter the likelihood, its adapted rule is its standard
+normal prior, and the score of the variance at 0 is exact. The bound is the
+solution if that score leaves no ascent into positive values (see
+\emph{Convergence}) and the log-likelihood is not lower than at the free point
+the trial started from by more than \code{1e-6}; otherwise the variance stays
+free (leaving the bound with a Newton step), and the bound is tried again
+only when the variance reaches \code{1e-10}, below which it is not estimated.
+Earlier iterates may have a higher log-likelihood, by up to the tolerance of
+the outer loop per step, as in any fit (the solution is a fixed point of the
+adapted quadrature). But the score at 0 is that of the prior rule, and on a
+coarse rule the likelihood can still rise into positive values. So whenever
+the optimization returns the bound and nothing else already makes the fit
+not converged (also when it stops there at its iteration limit), every
+positive variance accepted during the optimization, and one found higher on
+a coarser rule, is evaluated with the other parameters held at their values
+at the bound; if one is higher by more than \code{1e-6}, and with categorical
+items also if the finer rule of the quadrature check shows ascent at 0, the
+model is refitted with the finer rule. If that is not possible (the cap, the
+third refit, or \code{accuracy = NULL}), the bound is reported as not verified. A
+trial may lower the log-likelihood until it is resolved; the transitions are
+recorded in \verb{$optimizer$psi_trials}. If the optimization stops (after 20
+outer iterations, or when no iteration improves) with a trial unfinished,
+the bound is kept unless its log-likelihood is lower than the free point's
+by more than \code{1e-6}. The fit is reported as not converged, with a warning
+and the reason in \verb{$optimizer$incomplete}, if a trial was unfinished, if the
+variance stopped at a lower bound of the optimizer, if the maximum appears
+to lie between 0 and \code{1e-10} (0 is returned unless its log-likelihood is
+lower than at \code{1e-10} by more than \code{1e-6}), if the score at 0 shows ascent
+that no step can follow, or if the bound is not verified (above).
 }
 
 \section{Convergence}{
@@ -151,6 +202,25 @@ adaptation is instead recomputed at every evaluation, so that the optimizer
 maximizes the exact log-likelihood.
 These actions are recorded in \verb{$optimizer$monotone}. A fit that stopped this
 way is usually not at a maximum, which \code{status} and \code{converged} then show.
+
+With a residual correlation (\code{\link[=mofia_model]{mofia_model()}}, \code{rescor}), the variance
+\eqn{\psi} of the residual factor is bounded below by 0, and \eqn{\psi = 0}
+is the model without the pair. A solution at the bound is checked as a
+constrained maximum: there \eqn{\psi} is held fixed, and no ascent may be
+left into \eqn{\psi > 0}: its score \eqn{g} is not positive, or it is
+positive but so small that the gain still available in that direction,
+\eqn{g^2 / (2I)} with \eqn{I} the forward-difference curvature (which must be
+positive), is below \code{1e-6}, the tolerance of the Newton decrement. The
+gradient, the Newton decrement, the information matrix and the standard
+errors refer to the other parameters; the covariance matrices have zero rows
+and columns for \code{psi[.rc1]}. The other parameters' standard errors are then
+those of the model without the pair. Only with \code{se = TRUE}, when the
+information matrix of the other parameters is positive definite, is such a
+solution verified as a maximum (\code{\link[=mofia_rescor]{mofia_rescor()}} status \code{"boundary"};
+otherwise \code{"boundary_unverified"}, which likelihood-ratio tests refuse). At
+\eqn{\psi = 0} the score is computed as its
+exact limit (half the expected second derivative in the residual
+direction), where the chain rule through \eqn{\sqrt{\psi}} would be 0/0.
 
 Estimation fails, and \code{mofia()} stops with an error of class
 \code{"mofia_estimation_error"} (message "Estimation failed: ..."), when the

@@ -141,7 +141,8 @@ mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item")
   tm <- model$threshold_mod; tm[] <- TRUE
   rm_ <- model$resvar_mod; rm_[model$cont, ] <- TRUE
   mm <- model$mean_mod; mm[] <- TRUE; vm <- model$var_mod; vm[] <- TRUE
-  cm <- model$cor_mod; if (model$D == 2 || isTRUE(model$experimental_cor)) cm[] <- TRUE
+  Dsub <- model$D - !is.null(model$rescor)           # the residual factor has no correlations to moderate
+  cm <- model$cor_mod; if (Dsub == 2 || isTRUE(model$experimental_cor)) cm[] <- TRUE
   full <- .rebuild(model, loading_mod = lm, threshold_mod = tm, mean_mod = mm, var_mod = vm, cor_mod = cm,
                    resvar_mod = rm_, check_identification = FALSE)
   setdiff(full$par$name, model$par$name)

@@ -21,7 +21,9 @@
 #'   the names cannot show (e.g. the same model under marker and variance
 #'   identification).
 #' @return A data frame with the test statistic, degrees of freedom, scaling
-#'   factors and p-value.
+#'   factors and p-value. For models with a residual correlation, column
+#'   `psi_at_bound` names the fits whose residual-factor variance is at its
+#'   bound 0 (`"none"`, `"fit0"`, `"fit1"` or `"both"`).
 #' @details Both models must be fitted to the same cases and item responses,
 #'   use the same link for categorical items, and have converged (positive
 #'   definite information, see [mofia()]); every moderator of `fit0` must be a
@@ -30,6 +32,17 @@
 #'   that the models are not nested or that a fit did not reach its maximum, and
 #'   is an error. Scaled statistics are asymptotic mean corrections; their
 #'   finite-sample calibration is not guaranteed.
+#'
+#'   With a residual correlation ([mofia_model()], `rescor`), both models need
+#'   the same pair and sign, and a fit at the bound must be a verified maximum
+#'   ([mofia_rescor()] status `"boundary"`, which needs `se = TRUE`). A variance
+#'   at its bound is held fixed: the scaling
+#'   factors use the traces over the free parameters, so a comparison of two
+#'   fits at the bound equals the comparison of the models without the pair,
+#'   while the degrees of freedom stay those of the nested models. Whether the
+#'   residual variance ends at the bound depends on the data, so p-values of
+#'   comparisons with a fit at the bound are conditional on a data-selected
+#'   event; their calibration is checked by simulation, not guaranteed here.
 #' @references
 #' Satorra, A., & Bentler, P. M. (2001). A scaled difference chi-square test
 #' statistic for moment structure analysis. *Psychometrika, 66*, 507--514.
@@ -59,14 +72,19 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
     stop(sprintf(paste0("The larger model has the lower log-likelihood (LR = %.3f): the models are not nested, ",
                         "or one fit did not reach its maximum (try starts > 1)."), LR), call. = FALSE)
   LR <- max(LR, 0)
-  if (!scaled)
-    return(data.frame(test = "Likelihood ratio", LR = LR, df = df, statistic = LR,
-                      p_value = stats::pchisq(LR, df, lower.tail = FALSE)))
+  if (!scaled) {
+    out <- data.frame(test = "Likelihood ratio", LR = LR, df = df, statistic = LR,
+                      p_value = stats::pchisq(LR, df, lower.tail = FALSE))
+    if (!is.null(fit1$model$rescor)) out$psi_at_bound <- .bound_label(fit0, fit1)
+    return(out)
+  }
   info <- .info_choice(fit1, information)
-  c0 <- fit0$scaling[[info]]; c1 <- fit1$scaling[[info]]
+  c0 <- fit0[["scaling"]][[info]]; c1 <- fit1[["scaling"]][[info]]
   if (is.null(c0) || is.null(c1) || !is.finite(c0) || !is.finite(c1))
     stop("Scaling factors are not available (fit with se = TRUE; the ", info, " information must be positive definite).")
-  cd <- (p0 * c0 - p1 * c1) / (p0 - p1)
+  # trace = scaling factor x number of free parameters (a residual-correlation variance at its bound is not free)
+  f0 <- fit0[["npar_free"]] %||% p0; f1 <- fit1[["npar_free"]] %||% p1
+  cd <- (f0 * c0 - f1 * c1) / (p0 - p1)
   out <- data.frame(test = "Satorra-Bentler (2001)", LR = LR, df = df, c0 = c0, c1 = c1, cd = cd,
                     statistic = LR / cd)
   if (sb2010) {
@@ -76,13 +94,22 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
            "identification (the test statistic does not depend on it).", call. = FALSE)
     th10 <- stats::setNames(numeric(p1), names(fit1$coefficients))
     th10[names(fit0$coefficients)] <- fit0$coefficients
-    c10 <- .scaling_at(fit1, th10)[[info]] %||% NA_real_
-    cd10 <- (p0 * c0 - p1 * c10) / (p0 - p1)
+    s10 <- .scaling_at(fit1, th10)
+    c10 <- s10[["scaling"]][[info]] %||% NA_real_
+    cd10 <- (f0 * c0 - s10$df * c10) / (p0 - p1)
     out <- rbind(out, data.frame(test = "Satorra-Bentler (2010)", LR = LR, df = df, c0 = c0, c1 = c10,
                                  cd = cd10, statistic = LR / cd10))
   }
   out$p_value <- ifelse(is.finite(out$cd) & out$cd > 0, stats::pchisq(out$statistic, out$df, lower.tail = FALSE), NA)
+  if (!is.null(fit1$model$rescor)) out$psi_at_bound <- .bound_label(fit0, fit1)
   out
+}
+
+# which of two fits with a residual correlation have its variance at the bound 0 ("none", "fit0", "fit1", "both"):
+# such comparisons are data-selected; see ?mofia_lrt
+.bound_label <- function(fit0, fit1) {
+  b <- c(length(fit0$at_bound) > 0, length(fit1$at_bound) > 0)
+  c("none", "fit0", "fit1", "both")[1 + b[1] + 2 * b[2]]
 }
 
 # Can two fits be compared by a likelihood-ratio test? Stops with the reason if not.
@@ -110,11 +137,22 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
   }
   if (is.null(why) && any(!m1$cont) && !identical(fit0$link, fit1$link))
     why <- "they use different links, so their likelihoods are not nested"
+  # the same residual correlation: the same unordered pair and sign (reversing the items, or the residual factor's
+  # direction for a negative pair, gives the same model)
+  same_rc <- is.null(m0$rescor) == is.null(m1$rescor) &&
+    (is.null(m0$rescor) || (setequal(m0$rescor$items, m1$rescor$items) && m0$rescor$sign == m1$rescor$sign))
+  if (is.null(why) && !same_rc)
+    why <- "they model different residual correlations (both models need the same pair and sign)"
   if (!is.null(why)) stop(sprintf("'%s' and '%s' cannot be compared: %s.", nm[1], nm[2], why), call. = FALSE)
   fits <- list(fit0, fit1)
   for (k in 1:2) if (!isTRUE(fits[[k]]$converged))
     stop(sprintf("'%s' has not converged%s; a likelihood-ratio test needs the maximum of both models.", nm[k],
                  if (!is.null(fits[[k]]$se_note)) paste0(" (", fits[[k]]$se_note, ")") else ""), call. = FALSE)
+  # a residual correlation at its bound counts only as a verified maximum (positive definite information of the
+  # other parameters, which needs se = TRUE); an unverified point at the bound can be a saddle
+  for (k in 1:2) if (identical(fits[[k]][["rescor"]][["status"]], "boundary_unverified"))
+    stop(sprintf(paste0("'%s' has its residual correlation at the bound (psi = 0), but that solution is not verified as ",
+                        "a maximum (see ?mofia_rescor); refit it with se = TRUE."), nm[k]), call. = FALSE)
   if (!identical(fit0$nq, fit1$nq))
     warning(sprintf("'%s' and '%s' use different numbers of quadrature nodes; their log-likelihoods differ slightly in accuracy.",
                     nm[1], nm[2]), call. = FALSE)
@@ -126,7 +164,8 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
   nodes <- .mofia_nodes(fit$nq, fit$model$D)
   pseudo <- fit; pseudo$coefficients <- theta; pseudo$optimizer <- NULL   # not fit's optimizer result
   pseudo$adapt <- .mofia_adapt(theta, fit$model, fit$link, nodes)
-  .mofia_se(pseudo)$scaling
+  se <- .mofia_se(pseudo)
+  list(scaling = se[["scaling"]], df = se[["npar_free"]] %||% length(theta))   # [[ ]]: no partial matching
 }
 
 #' Wald test that a set of parameters is zero
@@ -157,6 +196,8 @@ mofia_wald <- function(fit, params, se = c("MLR", "ML", "MLF"), information = c(
   idx <- if (regex) grep(params, nms) else match(params, nms)
   if (regex && !length(idx)) stop("No parameter matches '", params, "'.")
   if (anyNA(idx)) stop("Unknown parameter(s): ", paste(params[is.na(idx)], collapse = ", "))
+  if (any(fit$model$par$block[idx] == "psi"))
+    stop("No Wald test of the residual-factor variance: under no residual correlation it is at its bound 0.", call. = FALSE)
   V <- vcov(fit, se, information)
   th <- fit$coefficients[idx]
   Vs <- V[idx, idx, drop = FALSE]

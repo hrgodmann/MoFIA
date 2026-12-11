@@ -91,7 +91,41 @@
 #' `delta0[factor]` baseline log factor variance (marker identification only);
 #' `delta[factor,moderator]` factor-variance moderation; `zcor0[f1,f2]`,
 #' `zcor1[f1,f2,moderator]` Fisher-z factor correlation (or `cov0`, `cov1` for
-#' the linear covariance).
+#' the linear covariance); `psi[.rc1]` the variance of the residual factor of a
+#' residual correlation (see *Residual correlation*).
+#'
+#' @section Residual correlation:
+#' `rescor = list(items = c("i", "j"), sign = 1)` adds a residual correlation
+#' between two categorical items as part of the model definition. It is
+#' represented by a residual factor `.rc1` with loadings fixed at 1 (item i) and
+#' `sign` (item j), mean 0, correlations 0 with all other factors, no moderation
+#' and variance \eqn{\psi \ge 0}, estimated on its natural scale
+#' (`psi[.rc1]`; \eqn{\psi = 0} is the model without the pair). The residual
+#' correlation of the two items' latent responses, conditional on the substantive
+#' factors and moderators (with `.rc1` integrated out), is
+#' \deqn{\rho = s\,\psi / (v + \psi),}
+#' with \eqn{s} the declared sign and \eqn{v} the variance of the link's error
+#' (\eqn{\pi^2/3} for logit, 1 for probit); see [mofia_rescor()]. The loadings
+#' and thresholds of i and j are conditional on `.rc1`. The sign is part of the
+#' specification: the estimate is 0 if the data show no dependence in the
+#' declared direction.
+#'
+#' `mofia_model()` checks a support under which the residual correlation is
+#' identified (given an identified model without the pair and anchors that are
+#' related to the factor): both items are categorical and load on the same
+#' factor F only; F has at least two further items that load on F only ("pure
+#' anchors"; other items of F may cross-load); and some cases observe both items
+#' and the same two pure anchors together (the count reported is the largest
+#' over pairs of pure anchors). The rule is sufficient, not necessary: some
+#' models outside it are identified, but with fewer items, cross-loading anchors
+#' or never-observed combinations a model can be unidentified even with complete
+#' data, so they are refused. Violations are errors of class
+#' `"mofia_rescor_error"` (field `reason`); fewer than 50 such cases give a
+#' warning of class `"mofia_rescor_warning"`. Identification is not precision:
+#' with weakly related anchors the estimate can be poorly determined, which
+#' [mofia_rescor()] flags. Choosing the pair from the same data (for example
+#' from observed-minus-implied residual correlations, which are descriptive and
+#' not the same quantity) makes later inference conditional on that choice.
 #'
 #' @param data A data frame containing the items and moderators.
 #' @param items Character vector of item names. Can be omitted when `loadings`
@@ -140,7 +174,12 @@
 #' @param experimental_cor With three or more factors, moderated correlations
 #'   are refused unless `TRUE`: independent pairwise Fisher-z correlations do
 #'   not guarantee a positive-definite correlation matrix for all moderator
-#'   values, and this case is not methodologically established.
+#'   values, and this case is not methodologically established. The residual
+#'   factor of `rescor` does not count (its correlations are fixed at 0).
+#' @param rescor A residual correlation between two items:
+#'   `list(items = c("i", "j"), sign = 1)` with `sign` 1 (positive, default) or
+#'   -1 (negative). One pair, categorical items, variance identification; see
+#'   *Residual correlation*.
 #'
 #' @return An object of class `mofia_model`. Among its components:
 #'   \describe{
@@ -149,6 +188,9 @@
 #'       `n_input` (rows of `data`), `excluded_moderator` and
 #'       `excluded_response` (positions of the cases removed for missing
 #'       moderator values and for having no observed item response).}
+#'     \item{`rescor`}{For a residual correlation: the items, the sign, the factor
+#'       (`on`), the pure anchors and the number of cases that observe both items
+#'       and two pure anchors (`n_quartet`); otherwise `NULL`.}
 #'     \item{`identification_issues`}{A data frame (columns `factor`,
 #'       `parameter`, `moderators`, `status`, `message`) of the patterns that are
 #'       identified only weakly (`status` `"identified_by_loading_moderation"`
@@ -192,7 +234,7 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
                         cov_param = c("fisherz", "linear"),
                         identification = c("variance", "marker"), markers = NULL,
                         continuous = NULL, resvar_mod = NULL, standardize = FALSE,
-                        sparse = 5, experimental_cor = FALSE) {
+                        sparse = 5, experimental_cor = FALSE, rescor = NULL) {
   cov_param <- match.arg(cov_param); identification <- match.arg(identification)
   if (!is.data.frame(data)) data <- as.data.frame(data)
   n_input <- nrow(data); input_names <- rownames(data)
@@ -253,6 +295,15 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
   }
   loadings <- .named_logical(loadings, list(items, factors), c("items", "factors"), "loadings")
   if (any(rowSums(loadings) == 0)) stop("Item(s) without a loading: ", paste(items[rowSums(loadings) == 0], collapse = ", "))
+  # ---- residual correlation (see "Residual correlation"): checked here; its residual factor '.rc1' is added
+  # after the moderation patterns, which refer to the substantive factors only ----
+  rc <- NULL
+  if (!is.null(rescor)) {
+    if (any(startsWith(factors, ".rc")))
+      .rescor_error("Factor names starting with '.rc' are reserved for residual correlations.", "reserved_name")
+    rc <- .rescor_spec(rescor, items, factors, loadings, continuous, identification,
+                       !is.na(as.matrix(data[, items, drop = FALSE])))
+  }
 
   if (any(moderators %in% items)) stop("Items cannot also be moderators: ", paste(intersect(moderators, items), collapse = ", "))
 
@@ -308,6 +359,24 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
          "(pairwise Fisher-z correlations need not form a positive-definite matrix). Use unmoderated ",
          "correlations (cor_mod = FALSE), or set experimental_cor = TRUE to fit them anyway.")
 
+  # ---- the residual factor of a residual correlation: loadings fixed at 1 and the sign, no moderation, and
+  # correlations fixed at 0 (so it forms a block of its own: the rule above about moderated correlations with
+  # three or more factors concerns the substantive factors) ----
+  rc_pair <- rep(FALSE, npair)
+  if (!is.null(rc)) {
+    loadings <- cbind(loadings, .rc1 = FALSE); loadings[rc$idx, ".rc1"] <- TRUE
+    factors <- c(factors, ".rc1"); D <- D + 1L; rc$factor <- D
+    lm_new <- array(FALSE, c(P, D, Q), dimnames = list(items, factors, moderators)); lm_new[, -D, ] <- lm; lm <- lm_new
+    no_mod <- matrix(FALSE, 1, Q, dimnames = list(".rc1", moderators))
+    mean_mod <- rbind(mean_mod, no_mod); var_mod <- rbind(var_mod, no_mod)
+    pairs <- t(utils::combn(D, 2)); npair <- nrow(pairs)
+    pn <- paste(factors[pairs[, 1]], factors[pairs[, 2]], sep = ",")
+    cm_new <- matrix(FALSE, npair, Q, dimnames = list(pn, moderators))
+    if (nrow(cor_mod)) cm_new[rownames(cor_mod), ] <- cor_mod
+    cor_mod <- cm_new
+    rc_pair <- pairs[, 1] == D | pairs[, 2] == D
+  }
+
   # ---- items: continuous or categorical ----
   bad <- setdiff(continuous, items); if (length(bad)) stop("Unknown continuous item(s): ", paste(bad, collapse = ", "))
   cont <- stats::setNames(items %in% (if (is.null(continuous)) character(0) else continuous), items)
@@ -340,7 +409,9 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
             ". Estimates of their thresholds can be unstable; see mofia_collapse().", call. = FALSE)
   X <- matrix(as.numeric(as.matrix(data[, moderators, drop = FALSE])), nrow(data), Q, dimnames = list(NULL, moderators))
   .check_moderators(X)
-  id_issues <- .check_identification(loadings, lm, tm, mean_mod, var_mod, X, identification, cov_param)
+  sub <- if (is.null(rc)) seq_len(D) else setdiff(seq_len(D), rc$factor)      # substantive factors
+  id_issues <- .check_identification(loadings[, sub, drop = FALSE], lm[, sub, , drop = FALSE], tm,
+                                     mean_mod[sub, , drop = FALSE], var_mod[sub, , drop = FALSE], X, identification, cov_param)
 
   # ---- parameter table ----
   rows <- list()
@@ -350,7 +421,8 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
     if (cont[j]) add(sprintf("nu0[%s]", items[j]), "nu0", j)
     else for (k in seq_len(K[j] - 1)) add(sprintf("tau[%s,%d]", items[j], k), "tau", j, k = k)
   }
-  for (j in seq_len(P)) for (d in seq_len(D)) if (loadings[j, d] && !(identification == "marker" && mk_idx[[d]] == j))
+  for (j in seq_len(P)) for (d in seq_len(D)) if (loadings[j, d] && !(identification == "marker" && mk_idx[[d]] == j) &&
+                                                 !(!is.null(rc) && d == rc$factor))
     add(sprintf("lambda0[%s,%s]", items[j], factors[d]), "lambda0", j, d)
   for (j in seq_len(P)) for (d in seq_len(D)) for (q in seq_len(Q)) if (lm[j, d, q])
     add(sprintf("lambda1[%s,%s,%s]", items[j], factors[d], moderators[q]), "lambda1", j, d, q)
@@ -365,8 +437,10 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
   for (d in seq_len(D)) for (q in seq_len(Q)) if (var_mod[d, q])
     add(sprintf("delta[%s,%s]", factors[d], moderators[q]), "delta", d = d, q = q)
   if (identification == "marker") for (d in seq_len(D)) add(sprintf("delta0[%s]", factors[d]), "delta0", d = d)
+  if (!is.null(rc)) add(sprintf("psi[%s]", factors[rc$factor]), "psi", d = rc$factor)
   pre <- if (cov_param == "fisherz") "zcor" else "cov"
   for (p in seq_len(npair)) {
+    if (rc_pair[p]) next
     f1 <- factors[pairs[p, 1]]; f2 <- factors[pairs[p, 2]]
     add(sprintf("%s0[%s,%s]", pre, f1, f2), "r0", pr = p)
     for (q in which(cor_mod[p, ])) add(sprintf("%s1[%s,%s,%s]", pre, f1, f2, moderators[q]), "r1", q = q, pr = p)
@@ -383,8 +457,70 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
                  cor_mod = cor_mod, pairs = pairs, npair = npair, cov_param = cov_param,
                  identification = identification, markers = mk_idx, cont = cont, resvar_mod = rm_,
                  experimental_cor = isTRUE(experimental_cor), design = des$design, moddata = moddata, par = pt,
-                 cases = cases, identification_issues = id_issues),
+                 cases = cases, identification_issues = id_issues, rescor = rc),
             class = "mofia_model")
+}
+
+# ---- residual correlation ---------------------------------------------------------
+# Below this many cases observing both items of the pair and two of its pure anchors, a warning is given.
+.rescor_min_quartet <- 50
+
+.rescor_error <- function(msg, reason)
+  stop(structure(class = c("mofia_rescor_error", "error", "condition"), list(message = msg, call = NULL, reason = reason)))
+
+# Checks a residual-correlation specification against the support for which identification is guaranteed (see
+# "Residual correlation" in ?mofia_model): one pair of categorical items that load only on the same factor F; F
+# has at least two further items that load only on F ("pure anchors"); some cases observe both items and two
+# pure anchors together. 'obs' is the observed-response indicator of the fitted cases.
+.rescor_spec <- function(rescor, items, factors, loadings, continuous, identification, obs) {
+  if (!is.list(rescor) || is.null(rescor$items))
+    .rescor_error("'rescor' must be a list with element 'items' (two item names) and, optionally, 'sign' (1 or -1).", "specification")
+  if (anyDuplicated(names(rescor)))
+    .rescor_error("'rescor' has duplicated elements; give 'items' and 'sign' once.", "specification")
+  bad <- setdiff(names(rescor), c("items", "sign"))
+  if (length(bad))
+    .rescor_error(paste0("Unknown element(s) of 'rescor': ", paste(bad, collapse = ", "),
+                         ". Give 'items' and, optionally, 'sign'; the residual correlation is not moderated."), "specification")
+  it <- as.character(rescor$items)
+  if (length(it) != 2 || anyNA(it) || it[1] == it[2]) .rescor_error("'rescor$items' must name two different items.", "items")
+  miss <- setdiff(it, items)
+  if (length(miss)) .rescor_error(paste0("Not an item of the model: ", paste(miss, collapse = ", "), "."), "items")
+  sg <- if (is.null(rescor$sign)) 1 else rescor$sign
+  if (!is.numeric(sg) || length(sg) != 1 || is.na(sg) || !sg %in% c(-1, 1))
+    .rescor_error("'rescor$sign' must be the number 1 (a positive residual correlation) or -1 (a negative one).", "sign")
+  sg <- as.numeric(sg)
+  if (identification != "variance")
+    .rescor_error("A residual correlation needs variance identification (identification = \"variance\").", "identification")
+  cont <- intersect(it, continuous)
+  if (length(cont))
+    .rescor_error(paste0("Residual correlations are available for categorical (binary or ordinal) items only; continuous: ",
+                         paste(cont, collapse = ", "), "."), "not_categorical")
+  ri <- match(it, items); nf <- rowSums(loadings)
+  if (any(nf[ri] != 1))
+    .rescor_error(sprintf("Both items of a residual correlation must load on exactly one factor; %s loads on %s.",
+                          it[nf[ri] != 1][1], paste(factors[loadings[ri[nf[ri] != 1][1], ]], collapse = " and ")), "cross_loading")
+  f <- which(loadings[ri[1], ])
+  if (!loadings[ri[2], f])
+    .rescor_error(sprintf("Both items of a residual correlation must load on the same factor (%s loads on %s, %s on %s).",
+                          it[1], factors[f], it[2], factors[which(loadings[ri[2], ])]), "different_factors")
+  pure <- setdiff(which(loadings[, f] & nf == 1), ri)
+  if (length(pure) < 2)
+    .rescor_error(sprintf(paste0("The residual correlation of %s and %s needs at least two further items that load only on ",
+                                 "factor %s (found %d). MoFIA fits a pair only under this sufficient condition for ",
+                                 "identification."), it[1], it[2], factors[f], length(pure)),
+                  "too_few_pure_anchors")
+  both <- obs[, ri[1]] & obs[, ri[2]]
+  nq <- max(apply(utils::combn(pure, 2), 2, function(kl) sum(both & obs[, kl[1]] & obs[, kl[2]])))
+  if (nq == 0)
+    .rescor_error(sprintf(paste0("No case observes %s, %s and two of the items that load only on %s (%s) together. MoFIA ",
+                                 "fits a pair only when some case does (a sufficient condition for identification)."), it[1], it[2], factors[f],
+                          paste(items[pure], collapse = ", ")), "quartet_not_observed")
+  if (nq < .rescor_min_quartet)
+    warning(structure(class = c("mofia_rescor_warning", "warning", "condition"), list(
+      message = sprintf(paste0("Only %d case(s) observe %s, %s and two of the items that load only on %s together; the ",
+                               "residual correlation is poorly determined by these data."), nq, it[1], it[2], factors[f]),
+      call = NULL, reason = "few_quartet_observations", n = nq)))
+  list(items = it, idx = ri, sign = sg, factor = NA_integer_, on = factors[f], anchors = items[pure], n_quartet = nq)
 }
 
 # ---- input validation ------------------------------------------------------------
@@ -826,7 +962,17 @@ mofia_drop <- function(model, drop) {
                markers = if (identical(model$identification, "marker")) model$items[model$markers] else NULL,
                continuous = model$items[model$cont], resvar_mod = model$resvar_mod,
                experimental_cor = model$experimental_cor, sparse = 0)
-  new <- suppressWarnings(do.call(mofia_model, utils::modifyList(args, list(...))))
+  args <- utils::modifyList(args, list(...))
+  rc <- model$rescor
+  if (!is.null(rc)) {      # the residual factor is added again by mofia_model(): pass the substantive parts only
+    keep <- setdiff(seq_len(model$D), rc$factor); rcp <- model$pairs[, 1] == rc$factor | model$pairs[, 2] == rc$factor
+    args$loadings <- args$loadings[, keep, drop = FALSE]; args$factors <- args$factors[keep]
+    args$loading_mod <- args$loading_mod[, keep, , drop = FALSE]
+    args$mean_mod <- args$mean_mod[keep, , drop = FALSE]; args$var_mod <- args$var_mod[keep, , drop = FALSE]
+    args$cor_mod <- args$cor_mod[!rcp, , drop = FALSE]
+    args$rescor <- list(items = rc$items, sign = rc$sign)
+  }
+  new <- suppressWarnings(do.call(mofia_model, args))
   new$design <- model$design; new$moddata <- model$moddata; new$cases <- model$cases
   new
 }
@@ -836,18 +982,22 @@ print.mofia_model <- function(x, ...) {
   nc <- sum(x$cont); cat("Moderated factor model\n")
   cat(sprintf("  N = %d; %d item(s) (%s); %d factor(s): %s\n", x$N, x$P,
               paste(c(if (x$P - nc) sprintf("%d categorical", x$P - nc), if (nc) sprintf("%d continuous", nc)), collapse = ", "),
-              x$D, paste(x$factors, collapse = ", ")))
+              x$D - !is.null(x$rescor),
+              paste(if (is.null(x$rescor)) x$factors else x$factors[-x$rescor$factor], collapse = ", ")))
   cat(sprintf("  moderators: %s\n", if (x$Q) paste(x$moderators, collapse = ", ") else "none"))
   if (length(x$design$scaling)) cat(sprintf("  standardized: %s\n", paste(names(x$design$scaling), collapse = ", ")))
   cat(sprintf("  identification: %s; %d free parameters\n", x$identification, nrow(x$par)))
   tab <- table(factor(x$par$block, levels = c("tau", "nu0", "lambda0", "lambda1", "beta", "omega0", "omega",
-                                              "gamma", "delta0", "delta", "r0", "r1")))
+                                              "gamma", "delta0", "delta", "r0", "r1", "psi")))
   lab <- c(tau = "thresholds", nu0 = "intercepts", lambda0 = "loadings", lambda1 = "loading moderation",
            beta = "threshold/intercept moderation", omega0 = "residual variances", omega = "residual-variance moderation",
            gamma = "factor-mean moderation", delta0 = "baseline factor variances", delta = "factor-variance moderation",
-           r0 = "factor correlations", r1 = "correlation moderation")
+           r0 = "factor correlations", r1 = "correlation moderation", psi = "residual-factor variance")
   tab <- tab[tab > 0]
   for (b in names(tab)) cat(sprintf("    %-32s %d\n", lab[[b]], tab[[b]]))
+  if (!is.null(rc <- x$rescor))
+    cat(sprintf("  residual correlation: %s and %s (declared sign %s), on %s; pure anchors %s; observed together with two anchors in %d case(s)\n",
+                rc$items[1], rc$items[2], if (rc$sign > 0) "+" else "-", rc$on, paste(rc$anchors, collapse = ", "), rc$n_quartet))
   invisible(x)
 }
 
@@ -870,8 +1020,12 @@ print.mofia_model <- function(x, ...) {
   Om0 <- numeric(P); s <- pt$block == "omega0"; Om0[pt$item[s]] <- theta[s]
   Om <- matrix(0, P, Q); s <- pt$block == "omega"; Om[cbind(pt$item[s], pt$mod[s])] <- theta[s]
   if (identical(spec$identification, "marker")) L0[cbind(spec$markers, seq_len(D))] <- 1
+  psi <- NULL
+  if (!is.null(spec$rescor)) { L0[spec$rescor$idx[1], spec$rescor$factor] <- 1
+                               L0[spec$rescor$idx[2], spec$rescor$factor] <- spec$rescor$sign
+                               psi <- unname(theta[pt$block == "psi"]) }
   list(tau = tau, L0 = L0, L1 = L1, B = B, G = G, Dl = Dl, Dl0 = Dl0, r0 = r0, r1 = r1,
-       nu0 = nu0, Om0 = Om0, Om = Om)
+       nu0 = nu0, Om0 = Om0, Om = Om, psi = psi)
 }
 
 # person-level structural quantities: mu (N x D), s (N x D) factor means / SDs,
@@ -894,12 +1048,18 @@ print.mofia_model <- function(x, ...) {
   X <- spec$X; D <- spec$D; N <- nrow(X)
   mu <- X %*% t(pr$G)
   s <- exp((X %*% t(pr$Dl) + matrix(pr$Dl0, N, D, byrow = TRUE)) / 2)
+  rcf <- spec$rescor$factor
+  if (!is.null(rcf)) {                       # the residual factor's SD is sqrt(psi), psi >= 0
+    if (!length(pr$psi) || !is.finite(pr$psi) || pr$psi < 0) return(list(mu = mu, s = s, rho = NULL, ok = FALSE))
+    s[, rcf] <- sqrt(pr$psi)
+  }
   out <- list(mu = mu, s = s, rho = NULL, ok = TRUE)
   if (D >= 2) {
     pairs <- spec$pairs
     U <- sapply(seq_len(nrow(pairs)), function(p) pr$r0[p] + drop(X %*% pr$r1[p, ])); U <- matrix(U, N)
     if (spec$cov_param == "fisherz") out$rho <- tanh(U)
     else { out$cv <- U; out$rho <- U / (s[, pairs[, 1], drop = FALSE] * s[, pairs[, 2], drop = FALSE]) }
+    if (!is.null(rcf)) out$rho[, pairs[, 1] == rcf | pairs[, 2] == rcf] <- 0   # fixed zero (0/0 at psi = 0 otherwise)
     if (any(!is.finite(out$rho)) || any(abs(out$rho) >= 1 - 1e-10)) { out$ok <- FALSE; return(out) }
     pidx <- matrix(0L, D, D); pidx[pairs] <- seq_len(nrow(pairs)); pidx <- pidx + t(pidx)
     ch <- .chol_batch(function(i, j) out$rho[, pidx[i, j]], D, N)
