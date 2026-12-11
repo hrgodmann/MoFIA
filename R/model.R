@@ -142,11 +142,10 @@
 #'   new data are predicted. Cases with missing moderator values are removed
 #'   with a warning; moderators must be finite, non-constant and not linearly
 #'   dependent.
-#' @param loadings Which items load on which factors: a measurement string in
-#'   lavaan style (`"f1 =~ y1 + y2 + y3; f2 =~ y4 + y5"`), a named list mapping
-#'   factor names to item names (e.g. `list(f1 = c("y1", "y2"), f2 = ...)`), or
-#'   a logical items x factors matrix. `NULL` gives one factor measured by all
-#'   items.
+#' @param loadings Which items load on which factors: a named list mapping
+#'   factor names to item names (e.g. `list(f1 = c("y1", "y2"), f2 = ...)`), a
+#'   logical items x factors matrix, or measurement syntax as in `model`. `NULL`
+#'   (and no `model`) gives one factor measured by all items.
 #' @param factors Factor names; taken from `loadings` when it is a list.
 #' @param loading_mod,threshold_mod Moderation of loadings and of
 #'   thresholds/intercepts; see *Specifying moderation*. Default: none.
@@ -183,6 +182,10 @@
 #'   `list(items = c("i", "j"), sign = 1)` with `sign` 1 (positive, default) or
 #'   -1 (negative). One pair, categorical items, variance identification; see
 #'   *Residual correlation*.
+#' @param model The factors in lavaan-style measurement syntax, e.g.
+#'   `"f1 =~ y1 + y2 + y3; f2 =~ y4 + y5"` (statements separated by `;` or new
+#'   lines). Items are then taken from the syntax. The same as giving the string
+#'   as `loadings`; give one of the two.
 #'
 #' @return An object of class `mofia_model`. Among its components:
 #'   \describe{
@@ -228,7 +231,7 @@
 #'
 #' # the same, with measurement syntax and a moderator formula
 #' m2 <- mofia_model(parabelief,
-#'   loadings = "EHA =~ HealingHands + LifeCoursePossessions + Graphology + Dowsing +
+#'   model = "EHA =~ HealingHands + LifeCoursePossessions + Graphology + Dowsing +
 #'                      MindReading + Willpower + SeeingFuture + SeeingEvents
 #'               UB =~ SpiritsGhosts + GnomesElves + Aliens + DevilPossession +
 #'                     Sorcery + HauntedPlaces",
@@ -246,8 +249,15 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
                         cov_param = c("fisherz", "linear"),
                         identification = c("variance", "marker"), markers = NULL,
                         continuous = NULL, resvar_mod = NULL, standardize = FALSE,
-                        sparse = 5, experimental_cor = FALSE, rescor = NULL) {
+                        sparse = 5, experimental_cor = FALSE, rescor = NULL, model = NULL) {
   cov_param <- match.arg(cov_param); identification <- match.arg(identification)
+  if (!is.null(model)) {
+    if (!is.null(loadings)) stop("Give the factors either as 'model' or as 'loadings', not both.", call. = FALSE)
+    if (!is.character(model) || length(model) != 1 || !grepl("=~", model, fixed = TRUE))
+      stop("'model' must be one string of measurement syntax, such as \"f1 =~ y1 + y2 + y3\"; ",
+           "give a list or a matrix as 'loadings'.", call. = FALSE)
+    loadings <- model
+  }
   if (!is.data.frame(data)) data <- as.data.frame(data)
   n_input <- nrow(data); input_names <- rownames(data)
 

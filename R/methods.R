@@ -127,6 +127,16 @@ print.mofia <- function(x, digits = 3, ...) {
 #'   With a residual correlation, its row is the correlation \eqn{\rho}
 #'   (`rho[item1,item2]`, type `"rescor"`, without standard error, z or p; see
 #'   [mofia_rescor()]); the variance of the residual factor stays in [coef()].
+#'
+#'   The rows of the table keep the parameter names of [coef()], which
+#'   [mofia_wald()], [mofia_drop()] and [mofia_score_test()] take. `print()`
+#'   labels them as lavaan does: `Aliens|t1` for a threshold, `UB =~ Aliens`
+#'   for a loading, `Aliens ~ Male` for threshold/intercept moderation (DIF),
+#'   `UB ~ Age` for factor-mean moderation, a dot for the residual of a
+#'   continuous item (`.y1`), and `UB ~~ F2` for a factor correlation. It shows
+#'   the baseline variances on the variance scale (exp of `omega0` and
+#'   `delta0`, with delta-method standard errors); their moderation stays on
+#'   the log scale, as in the model.
 #' @examples
 #' data(parabelief)
 #' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
@@ -156,6 +166,9 @@ summary.mofia <- function(object, se = c("MLR", "ML", "MLF"), information = c("d
             class = "summary.mofia")
 }
 
+#' @rdname summary.mofia
+#' @param x A `summary.mofia` object.
+#' @param digits Decimal places of estimates, standard errors and z statistics.
 #' @export
 print.summary.mofia <- function(x, digits = 3, ...) {
   print(x$fit)
@@ -169,33 +182,108 @@ print.summary.mofia <- function(x, digits = 3, ...) {
   if (is.null(x$fit$vcov)) cat("Standard errors not available: ", x$fit$se_note %||% "fitted with compute_se = FALSE", ".\n", sep = "")
   else if (anyNA(x$coefficients$se[x$coefficients$type != "rescor"]))
     cat("Some standard errors are not available (non-positive variance estimates).\n")
+  # one block per parameter type, laid out as in lavaan; the baseline log variances (omega0, delta0) are shown
+  # together as variances
   groups <- list(tau = "Thresholds", nu0 = "Intercepts", lambda0 = "Loadings (baseline)",
                  lambda1 = "Loading moderation", beta = "Threshold/intercept moderation (DIF)",
-                 omega0 = "Log residual variances (baseline)", omega = "Residual-variance moderation",
-                 gamma = "Factor-mean moderation", delta0 = "Log factor variances (baseline)",
-                 delta = "Factor-variance moderation", r0 = "Factor correlations (baseline)",
+                 var0 = "Variances (baseline)", omega = "Residual-variance moderation (log scale)",
+                 gamma = "Factor-mean moderation", delta = "Factor-variance moderation (log scale)",
+                 r0 = "Factor correlations (baseline)",
                  r1 = "Factor-correlation moderation")      # rescor: the residual correlation is shown in the header
   if (identical(x$fit$model$cov_param, "linear")) { groups$r0 <- "Factor covariances (baseline)"; groups$r1 <- "Factor-covariance moderation" }
-  tab <- x$coefficients
+  if (identical(x$fit$model$cov_param, "fisherz")) { groups$r0 <- "Factor correlations (baseline, Fisher z)"; groups$r1 <- "Factor-correlation moderation (Fisher z)" }
+  tab <- x$coefficients; m <- x$fit$model
+  i <- match(rownames(tab), m$par$name)              # NA: the residual correlation
+  lab <- .par_labels(m$par, m)
+  grp <- ifelse(tab$type %in% c("omega0", "delta0"), "var0", tab$type)
+  blocks <- list()
   for (b in names(groups)) {
-    sel <- tab$type == b; if (!any(sel)) next
-    cat(sprintf("\n%s:\n", groups[[b]]))
-    out <- tab[sel, c("estimate", "se", "z", "p")]
-    rownames(out) <- sub("^[a-z0-9]+\\[(.*)\\]$", "\\1", rownames(out))
-    out$p <- format.pval(out$p, digits = 2, eps = 1e-4)
-    out[, 1:3] <- lapply(out[, 1:3], function(v) formatC(v, digits = digits, format = "f"))
-    if (b %in% c("omega0", "delta0")) out$z <- out$p <- ""   # see ?summary.mofia
-    print(out, right = TRUE)
+    s <- which(grp == b & !is.na(i)); if (!length(s)) next
+    h <- lab$head[i[s]]; s <- s[order(match(h, unique(h)))]      # rows of the same group line together
+    est <- tab$estimate[s]; se <- tab$se[s]
+    if (b == "var0") { est <- exp(est); se <- est * se }         # delta method
+    cols <- data.frame(estimate = formatC(est, digits = digits, format = "f"),
+                       se = formatC(se, digits = digits, format = "f"), stringsAsFactors = FALSE)
+    if (b == "var0") { cols$z <- ""; cols$p <- "" }               # see ?summary.mofia
+    else { cols$z <- formatC(tab$z[s], digits = digits, format = "f"); cols$p <- format.pval(tab$p[s], digits = 2, eps = 1e-4) }
+    blocks[[b]] <- list(title = groups[[b]], head = lab$head[i[s]], row = lab$row[i[s]], cols = cols)
   }
-  if (any(tab$type %in% c("omega0", "delta0")))
-    cat("\nLog variances (baseline) have no z test: a test of variance = 1 depends on the scale.\n")
-  if (identical(x$fit$model$cov_param, "fisherz") && any(tab$type %in% c("r0", "r1")))
+  if (length(blocks)) {                              # the columns of all blocks line up
+    w <- max(unlist(lapply(blocks, function(bl) nchar(bl$row, type = "width")))) + 4
+    cw <- .col_widths(lapply(blocks, `[[`, "cols"))
+    for (bl in blocks) {
+      cat(sprintf("\n%s:\n", bl$title))
+      .print_rows(bl$row, bl$cols, head = bl$head, indent = "    ", w = w, cw = cw)
+    }
+  }
+  if (!is.null(blocks$var0))
+    cat("\nVariances (baseline) are exp(omega0) and exp(delta0) of coef(), with delta-method standard errors.",
+        "They have no z test: a test of variance = 1 depends on the scale.\n", sep = "\n")
+  if (identical(m$cov_param, "fisherz") && any(tab$type %in% c("r0", "r1")))
     cat("\nFactor correlations are on the Fisher-z scale: rho = tanh(zcor0 + x'zcor1).\n")
   hp <- .heywood_pars(x$fit)
   if (length(hp))
     cat(sprintf("\nHeywood case: the residual variance of %s is practically 0 (a boundary); the standard errors, z and p of %s are not valid.\n",
                 paste(.heywood_label(x$fit), collapse = ", "), paste(hp, collapse = ", ")))
   invisible(x)
+}
+
+# ---- lavaan-style labels and aligned tables for printing ------------------------------------------------
+
+# Labels of the parameters in a parameter table (model$par, or that of a model with added score-test
+# candidates): `head` is the line a row is grouped under ("UB =~", "Aliens ~"; NA: none), `row` the row label
+# under it, and `inline` the label on one line ("Aliens ~ Male", "UB =~ Aliens x Age").
+.par_labels <- function(pt, model) {
+  out <- lapply(seq_len(nrow(pt)), function(r)
+    .par_label(pt$block[r], pt$item[r], pt$factor[r], pt$pair[r], pt$k[r],
+               if (is.na(pt$mod[r])) NA_character_ else model$moderators[pt$mod[r]], model, pt$name[r]))
+  data.frame(head = vapply(out, `[`, "", 1), row = vapply(out, `[`, "", 2), inline = vapply(out, `[`, "", 3),
+             stringsAsFactors = FALSE)
+}
+
+# one label; `m` is a moderator or, for a group of effects, several joined by " + "
+.par_label <- function(block, j, d, p, k, m, model, name) {
+  it <- if (!is.na(j)) model$items[j]; fa <- if (!is.na(d)) model$factors[d]
+  pair <- if (!is.na(p)) sprintf("%s ~~ %s", model$factors[model$pairs[p, 1]], model$factors[model$pairs[p, 2]])
+  mx <- if (!is.na(m) && grepl(" + ", m, fixed = TRUE)) sprintf("(%s)", m) else m
+  switch(block,
+         tau     = c(NA, sprintf("%s|t%d", it, k), sprintf("%s|t%d", it, k)),
+         nu0     = c(NA, paste0(".", it), paste0(".", it)),
+         lambda0 = c(sprintf("%s =~", fa), it, sprintf("%s =~ %s", fa, it)),
+         lambda1 = c(sprintf("%s =~ %s", fa, it), m, sprintf("%s =~ %s x %s", fa, it, mx)),
+         beta    = c(sprintf("%s ~", it), m, sprintf("%s ~ %s", it, m)),
+         omega0  = c(NA, paste0(".", it), sprintf("var(.%s)", it)),
+         omega   = c(sprintf(".%s ~", it), m, sprintf("log var(.%s) ~ %s", it, m)),
+         gamma   = c(sprintf("%s ~", fa), m, sprintf("%s ~ %s", fa, m)),
+         delta0  = c(NA, fa, sprintf("var(%s)", fa)),
+         delta   = c(sprintf("%s ~", fa), m, sprintf("log var(%s) ~ %s", fa, m)),
+         r0      = c(NA, pair, pair),
+         r1      = c(pair, m, sprintf("%s x %s", pair, mx)),
+         c(NA, name, name))
+}
+
+# widths of the columns of one or more tables of formatted strings (with the same columns)
+.col_widths <- function(tabs) {
+  if (is.data.frame(tabs)) tabs <- list(tabs)
+  nm <- names(tabs[[1]])
+  vapply(nm, function(cn) max(nchar(cn), unlist(lapply(tabs, function(t) nchar(as.character(t[[cn]])))), na.rm = TRUE), 1)
+}
+
+# Rows of a table, lavaan style: labels left-aligned and indented, columns right-aligned. A group line
+# (`head`, NA for none) is printed before the first row of each run of the same group.
+.print_rows <- function(row, cols, head = rep(NA_character_, length(row)), indent = "", w = NULL,
+                        cw = .col_widths(cols)) {
+  if (is.null(w)) w <- max(0, nchar(paste0(indent, row), type = "width"))
+  line <- function(lab, v)
+    cat(format(lab, width = w), " ", paste(mapply(function(s, n) formatC(s, width = n), v, cw), collapse = " "),
+        "\n", sep = "")
+  line("", names(cols))
+  prev <- NA_character_
+  for (r in seq_along(row)) {
+    if (!is.na(head[r]) && !identical(head[r], prev)) cat("  ", head[r], "\n", sep = "")
+    prev <- head[r]
+    line(paste0(indent, row[r]), unlist(cols[r, , drop = TRUE]))
+  }
 }
 
 #' Compare nested moderated factor models

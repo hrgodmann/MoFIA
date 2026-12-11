@@ -47,8 +47,8 @@ model <- "UB =~ SpiritsGhosts + GnomesElves + Aliens + DevilPossession +
 others <- c("GnomesElves", "Aliens", "DevilPossession", "Sorcery",
             "HauntedPlaces")                     # SpiritsGhosts as anchor item
 
-scalar <- mofia(mofia_model(parabelief, loadings = model, moderators = ~ Age + Male))
-metric <- mofia(mofia_model(parabelief, loadings = model, moderators = ~ Age + Male,
+scalar <- mofia(mofia_model(parabelief, model = model, moderators = ~ Age + Male))
+metric <- mofia(mofia_model(parabelief, model = model, moderators = ~ Age + Male,
                             threshold_mod = others))
 
 anova(scalar, metric)                            # threshold DIF?

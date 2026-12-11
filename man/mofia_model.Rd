@@ -23,7 +23,8 @@ mofia_model(
   standardize = FALSE,
   sparse = 5,
   experimental_cor = FALSE,
-  rescor = NULL
+  rescor = NULL,
+  model = NULL
 )
 }
 \arguments{
@@ -45,11 +46,10 @@ new data are predicted. Cases with missing moderator values are removed
 with a warning; moderators must be finite, non-constant and not linearly
 dependent.}
 
-\item{loadings}{Which items load on which factors: a measurement string in
-lavaan style (\code{"f1 =~ y1 + y2 + y3; f2 =~ y4 + y5"}), a named list mapping
-factor names to item names (e.g. \code{list(f1 = c("y1", "y2"), f2 = ...)}), or
-a logical items x factors matrix. \code{NULL} gives one factor measured by all
-items.}
+\item{loadings}{Which items load on which factors: a named list mapping
+factor names to item names (e.g. \code{list(f1 = c("y1", "y2"), f2 = ...)}), a
+logical items x factors matrix, or measurement syntax as in \code{model}. \code{NULL}
+(and no \code{model}) gives one factor measured by all items.}
 
 \item{factors}{Factor names; taken from \code{loadings} when it is a list.}
 
@@ -99,6 +99,11 @@ factor of \code{rescor} does not count (its correlations are fixed at 0).}
 \code{list(items = c("i", "j"), sign = 1)} with \code{sign} 1 (positive, default) or
 -1 (negative). One pair, categorical items, variance identification; see
 \emph{Residual correlation}.}
+
+\item{model}{The factors in lavaan-style measurement syntax, e.g.
+\code{"f1 =~ y1 + y2 + y3; f2 =~ y4 + y5"} (statements separated by \verb{;} or new
+lines). Items are then taken from the syntax. The same as giving the string
+as \code{loadings}; give one of the two.}
 }
 \value{
 An object of class \code{mofia_model}. Among its components:
@@ -281,7 +286,7 @@ m
 
 # the same, with measurement syntax and a moderator formula
 m2 <- mofia_model(parabelief,
-  loadings = "EHA =~ HealingHands + LifeCoursePossessions + Graphology + Dowsing +
+  model = "EHA =~ HealingHands + LifeCoursePossessions + Graphology + Dowsing +
                      MindReading + Willpower + SeeingFuture + SeeingEvents
               UB =~ SpiritsGhosts + GnomesElves + Aliens + DevilPossession +
                     Sorcery + HauntedPlaces",

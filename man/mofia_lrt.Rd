@@ -2,6 +2,7 @@
 % Please edit documentation in R/tests.R
 \name{mofia_lrt}
 \alias{mofia_lrt}
+\alias{print.mofia_lrt}
 \title{Likelihood-ratio test between two nested models}
 \usage{
 mofia_lrt(
@@ -12,6 +13,8 @@ mofia_lrt(
   sb2010 = FALSE,
   check_nested = TRUE
 )
+
+\method{print}{mofia_lrt}(x, digits = 3, ...)
 }
 \arguments{
 \item{fit0}{The restricted (nested) fitted model.}
@@ -38,10 +41,16 @@ heuristic threshold).}
 those of \code{fit1}? Set to \code{FALSE} only for models that are nested in a way
 the names cannot show (e.g. the same model under marker and variance
 identification).}
+
+\item{x}{A \code{mofia_lrt} object.}
+
+\item{digits}{Decimal places of the statistics (scaling factors: one more).}
+
+\item{...}{Not used.}
 }
 \value{
-A data frame with the test statistic, degrees of freedom, scaling
-factors and p-value. For models with a residual correlation, column
+A data frame (class \code{mofia_lrt}) with the test statistic, degrees of
+freedom, scaling factors and p-value. For models with a residual correlation, column
 \code{psi_at_bound} names the fits whose residual-factor variance is at its
 bound 0 (\code{"none"}, \code{"fit0"}, \code{"fit1"} or \code{"both"}).
 }

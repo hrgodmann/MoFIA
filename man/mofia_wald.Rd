@@ -2,6 +2,7 @@
 % Please edit documentation in R/tests.R
 \name{mofia_wald}
 \alias{mofia_wald}
+\alias{print.mofia_wald}
 \title{Wald test that a set of parameters is zero}
 \usage{
 mofia_wald(
@@ -11,6 +12,8 @@ mofia_wald(
   information = c("default", "reduced", "exact"),
   regex = FALSE
 )
+
+\method{print}{mofia_wald}(x, digits = 3, ...)
 }
 \arguments{
 \item{fit}{A fitted \code{mofia} object.}
@@ -26,10 +29,16 @@ a regular expression selecting parameters, e.g. \verb{"^beta\\\[DevilPossession,
 the names: \verb{"^lambda1\\\[y1"} also matches items \code{y10}, \code{y11}, ...; end the
 item name with its comma (\verb{"^lambda1\\\[y1,"}) to match it alone. The
 result lists the tested parameters.}
+
+\item{x}{A \code{mofia_wald} object.}
+
+\item{digits}{Decimal places of the statistic.}
+
+\item{...}{Not used.}
 }
 \value{
-A data frame with the Wald statistic, degrees of freedom, p-value and
-the tested parameters. The fit must have converged; otherwise the test is
+A data frame (class \code{mofia_wald}) with the Wald statistic, degrees
+of freedom, p-value and the tested parameters. The fit must have converged; otherwise the test is
 refused.
 }
 \description{

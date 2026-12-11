@@ -100,8 +100,8 @@
 #'   threshold moderation of one item).
 #' @param se `"MLR"` (robust, default) or `"ML"` statistic for the p-values.
 #' @param adjust Method for adjusted p-values across the tests, passed to
-#'   [stats::p.adjust()].
-#' @return A data frame sorted by the statistic, with columns `test`,
+#'   [stats::p.adjust()] (one of [stats::p.adjust.methods]).
+#' @return A data frame (class `mofia_score_test`) sorted by the statistic, with columns `test`,
 #'   `parameters`, `df`, `statistic`, `p`, `p_adj`, `statistic_ML` and (for
 #'   single parameters) `epc`, or (for item groups) `not_tested`: the
 #'   parameters of the group that cannot be tested on their own (without
@@ -113,6 +113,10 @@
 #'   parameter's baseline is free. A factor-mean candidate (baseline fixed at
 #'   0), or a factor-variance candidate under variance identification, can get
 #'   `df` 0 with a moderator far from 0; center the moderator.
+#'   `print()` shows the first `n` rows with lavaan-style labels (`Aliens ~ Male`
+#'   for threshold/intercept moderation, `UB =~ Aliens x Age` for loading
+#'   moderation, `UB ~ Age` for factor-mean moderation); `as.data.frame()`
+#'   gives all columns with the parameter names.
 #' @references
 #' Boos, D. D. (1992). On generalized score tests. *The American Statistician,
 #' 46*(4), 327--333.
@@ -132,7 +136,7 @@
 #' @export
 mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item"), se = c("MLR", "ML"),
                              adjust = "holm") {
-  by <- match.arg(by); se <- match.arg(se)
+  by <- match.arg(by); se <- match.arg(se); adjust <- match.arg(adjust, stats::p.adjust.methods)
   if (!inherits(fit, "mofia")) stop("'fit' must be a fitted mofia object.")
   if (is.null(fit$vcov)) stop("No information matrix available: ", fit$se_note %||% "fit with compute_se = TRUE", ".", call. = FALSE)
   if (!isTRUE(fit$converged))
@@ -254,9 +258,81 @@ mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item")
                                       "not_tested")]
   if (by == "item") out$epc <- NULL else out$not_tested <- NULL
   rownames(out) <- NULL
-  attr(out, "se") <- se
+  # lavaan-style labels for print(), from the parameter table of the model with the candidates, of the tested
+  # parameters of each group. The key (.score_key) holds the tested and the untested parameters, which determine
+  # the label: a row of another result (rbind, bind_rows) can miss its label but cannot get a wrong one
+  labels <- stats::setNames(vapply(seq_along(groups), function(g) {
+    a <- setdiff(groups[[g]], strsplit(res[[g]]$not_tested, ", ", fixed = TRUE)[[1]])
+    r <- ext$par[match(a, ext$par$name), , drop = FALSE]
+    .par_label(r$block[1], r$item[1], r$factor[1], r$pair[1], r$k[1],
+               paste(ext$moderators[r$mod], collapse = " + "), ext, r$name[1])[3]
+  }, ""), .score_key(vapply(groups, paste, "", collapse = ", "), vapply(res, `[[`, "", "not_tested")))
+  structure(out, se = se, adjust = adjust, n_tests = sum(!is.na(out$p)), labels = labels,
+            class = c("mofia_score_test", "data.frame"))
+}
+
+.score_key <- function(parameters, not_tested) paste(parameters, not_tested, sep = " | ")
+
+# the columns print.mofia_score_test() needs, per parameter or per item group
+.score_cols <- function(x) {
+  base <- c("test", "parameters", "df", "statistic", "p", "p_adj")
+  all(base %in% names(x)) && xor("epc" %in% names(x), "not_tested" %in% names(x))
+}
+
+#' @rdname mofia_score_test
+#' @param x A `mofia_score_test` object.
+#' @param n Number of rows to print (the largest statistics first).
+#' @param digits Decimal places of the expected parameter changes.
+#' @param ... Not used.
+#' @export
+print.mofia_score_test <- function(x, n = 20, digits = 3, ...) {
+  if (!.score_cols(x)) return(NextMethod())
+  item <- "not_tested" %in% names(x)
+  cat(sprintf("Score tests of moderation effects not in the model%s\n",
+              if (item) ", per item and parameter type (jointly over the moderators)" else ""))
+  if (!is.null(attr(x, "se")))
+    cat(sprintf("%s statistic; p_adj: %s adjustment over the %d tests with a p-value\n", attr(x, "se"), attr(x, "adjust"),
+                attr(x, "n_tests")))
+  cat("\n")
+  if (!nrow(x)) { cat("(no tests)\n"); return(invisible(x)) }
+  k <- seq_len(max(0, min(nrow(x), n)))
+  key <- .score_key(x$parameters, if (item) x$not_tested else "")
+  lab <- unname(attr(x, "labels")[key]); lab[is.na(lab)] <- x$test[is.na(lab)]
+  cols <- data.frame(statistic = formatC(x$statistic, digits = 2, format = "f"), stringsAsFactors = FALSE)
+  if (item) cols$df <- as.character(x$df)
+  cols$p <- format.pval(x$p, digits = 2, eps = 1e-4); cols$p_adj <- format.pval(x$p_adj, digits = 2, eps = 1e-4)
+  if ("epc" %in% names(x)) cols$epc <- formatC(x$epc, digits = digits, format = "f")
+  if (length(k)) .print_rows(lab[k], cols[k, , drop = FALSE])
+  if (nrow(x) > length(k)) cat(sprintf("... %d more; print(x, n = Inf) shows all\n", nrow(x) - length(k)))
+  nt <- if (item) x$not_tested[k][!is.na(x$not_tested[k]) & nzchar(x$not_tested[k])] else character(0)
+  if (length(nt)) cat("Not tested, as not identified on their own: ", paste(nt, collapse = ", "), "\n", sep = "")
+  if (any(is.na(x$statistic[k]) & !is.na(x$test[k]))) cat("NA: not identified given the model (e.g. the effects of an anchor item).\n")
+  cat("Parameter names and statistic_ML: as.data.frame(x).\n")
+  invisible(x)
+}
+
+# subsets keep the attributes that print() uses; without the columns it needs, a plain data frame
+#' @export
+`[.mofia_score_test` <- function(x, ...) {
+  a <- attributes(x)[c("se", "adjust", "n_tests", "labels")]
+  out <- NextMethod()
+  if (!is.data.frame(out)) return(out)
+  if (!.score_cols(out)) return(.plain_score(out))
+  for (k in names(a)) attr(out, k) <- a[[k]]
   out
 }
+
+.plain_score <- function(x) {
+  x <- as.data.frame(x)
+  for (k in c("se", "adjust", "n_tests", "labels")) attr(x, k) <- NULL
+  x
+}
+
+# results of different calls (another family of tests, statistic or adjustment) do not form one result
+#' @export
+rbind.mofia_score_test <- function(..., deparse.level = 1)
+  do.call(rbind, c(lapply(list(...), function(a) if (inherits(a, "mofia_score_test")) .plain_score(a) else a),
+                   deparse.level = deparse.level))
 
 # all moderation effects a model could have but does not
 .full_moderation <- function(model) {                 # the model with every moderation effect a test can add

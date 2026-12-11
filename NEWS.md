@@ -17,6 +17,28 @@
   correlation at its bound, `$optimizer`) moved to the new `?mofia_details`.
 * `print()` of a fit that took more than 30 seconds on one thread suggests
   `threads` when the build has OpenMP.
+* New argument `model` in `mofia_model()` for the factors in lavaan-style
+  measurement syntax (`model = "UB =~ y1 + y2 + y3"`), as in lavaan.
+  `loadings` keeps the list and matrix forms and still takes the string.
+  The abbreviation `mod =` for `moderators` no longer works, as it also
+  matches `model`.
+* `summary()` prints its tables as lavaan does: `Aliens|t1` for thresholds,
+  loadings under `UB =~`, threshold/intercept moderation under `Aliens ~`,
+  factor-mean and variance moderation under `UB ~`, a dot for residuals of
+  continuous items (`.y1`) and `A ~~ B` for factor correlations, with the
+  columns of all blocks aligned. Baseline variances are shown on the variance
+  scale (exp of `omega0`, `delta0`, delta-method standard errors) in a block
+  "Variances (baseline)"; the moderation of variances stays on the log scale,
+  now named in its heading. The returned table is unchanged.
+* `mofia_score_test()`, `mofia_wald()` and `mofia_lrt()` return data frames
+  with classes `mofia_score_test`, `mofia_wald` and `mofia_lrt` and print
+  them readably: a header with the statistic and the adjustment, fixed
+  decimals instead of scientific notation, and for the score tests one
+  lavaan-style label per row (`Aliens ~ Male`, `UB =~ Aliens x Age`) and the
+  first `n = 20` rows. Columns and values are unchanged; subsets of score
+  tests keep their class while they keep the columns `print()` needs, and
+  `rbind()` of score tests gives a plain data frame (results of different
+  calls are not one family of tests).
 
 ## What fits, tests and predictions report
 
