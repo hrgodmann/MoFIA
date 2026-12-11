@@ -42,7 +42,7 @@
 #'
 #'   With a residual correlation ([mofia_model()], `rescor`), both models need
 #'   the same pair and sign, and a fit at the bound must be a verified maximum
-#'   ([mofia_rescor()] status `"boundary"`, which needs `se = TRUE`). A variance
+#'   ([mofia_rescor()] status `"boundary"`, which needs `compute_se = TRUE`). A variance
 #'   at its bound is held fixed: the scaling
 #'   factors use the traces over the free parameters, so a comparison of two
 #'   fits at the bound equals the comparison of the models without the pair,
@@ -88,7 +88,7 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
   info <- .info_choice(fit1, information)
   c0 <- fit0[["scaling"]][[info]]; c1 <- fit1[["scaling"]][[info]]
   if (is.null(c0) || is.null(c1) || !is.finite(c0) || !is.finite(c1))
-    stop("Scaling factors are not available (fit with se = TRUE; the ", info, " information must be positive definite).")
+    stop("Scaling factors are not available (fit with compute_se = TRUE; the ", info, " information must be positive definite).")
   # trace = scaling factor x number of free parameters (a residual-correlation variance at its bound is not free)
   f0 <- fit0[["npar_free"]] %||% p0; f1 <- fit1[["npar_free"]] %||% p1
   cd <- (f0 * c0 - f1 * c1) / (p0 - p1)
@@ -165,14 +165,14 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
     stop(sprintf("'%s' has not converged%s; a likelihood-ratio test needs the maximum of both models.", nm[k],
                  if (!is.null(fits[[k]]$se_note)) paste0(" (", fits[[k]]$se_note, ")") else ""), call. = FALSE)
   # a residual correlation at its bound counts only as a verified maximum (positive definite information of the
-  # other parameters, which needs se = TRUE); an unverified point at the bound can be a saddle
+  # other parameters, which needs compute_se = TRUE); an unverified point at the bound can be a saddle
   for (k in 1:2) if (identical(fits[[k]][["rescor"]][["status"]], "boundary_unverified"))
     stop(sprintf(paste0("'%s' has its residual correlation at the bound (psi = 0), but that solution is not verified as ",
-                        "a maximum (see ?mofia_rescor); refit it with se = TRUE."), nm[k]), call. = FALSE)
-  # with se = FALSE, convergence is judged on the gradient alone, which a saddle point also satisfies
+                        "a maximum (see ?mofia_rescor); refit it with compute_se = TRUE."), nm[k]), call. = FALSE)
+  # with compute_se = FALSE, convergence is judged on the gradient alone, which a saddle point also satisfies
   for (k in 1:2) if (is.null(fits[[k]][["status"]]))
-    stop(sprintf(paste0("'%s' was fitted with se = FALSE, so it is not verified as a maximum (the gradient ",
-                        "alone cannot exclude a saddle point); refit it with se = TRUE."), nm[k]), call. = FALSE)
+    stop(sprintf(paste0("'%s' was fitted with compute_se = FALSE, so it is not verified as a maximum (the gradient ",
+                        "alone cannot exclude a saddle point); refit it with compute_se = TRUE."), nm[k]), call. = FALSE)
   for (k in 1:2) if (!is.null(fits[[k]]$separation))
     warning(sprintf(paste0("'%s' has separation (%s): estimates that diverge, so the asymptotic distribution of the ",
                            "test is not valid."), nm[k],

@@ -1,11 +1,10 @@
 # Estimation ----------------------------------------------------------------------
 
-#' Fit a moderated factor model
+#' Estimation details of mofia()
 #'
-#' Estimates a moderated (nonlinear) factor model by marginal maximum
-#' likelihood. The factors are integrated out by adaptive product
-#' Gauss-Hermite quadrature; the log-likelihood and its analytic gradient are
-#' computed in C++.
+#' How [mofia()] computes standard errors, integrates over the factors, decides
+#' convergence and status, and treats a residual correlation at its bound. For
+#' what to set and what to do about the result, see [mofia()].
 #'
 #' @section Standard errors:
 #' Three kinds are computed: `"ML"` (inverse observed information), `"MLR"`
@@ -104,7 +103,7 @@
 #' not positive definite because a continuous item's residual variance is
 #' practically 0 (below `1e-6` of the item's variance for every case: a Heywood
 #' case, a maximum at the boundary) is `"singular"`, with that item named in
-#' the warning and in `$heywood`. With `se = FALSE` only the gradient is
+#' the warning and in `$heywood`. With `compute_se = FALSE` only the gradient is
 #' checked (maximum absolute gradient below `1e-3`, which does depend on units),
 #' and `status` is `NULL`.
 #'
@@ -138,7 +137,7 @@
 #' gradient, the Newton decrement, the information matrix and the standard
 #' errors refer to the other parameters; the covariance matrices have zero rows
 #' and columns for `psi[.rc1]`. The other parameters' standard errors are then
-#' those of the model without the pair. Only with `se = TRUE`, when the
+#' those of the model without the pair. Only with `compute_se = TRUE`, when the
 #' information matrix of the other parameters is positive definite, is such a
 #' solution verified as a maximum ([mofia_rescor()] status `"boundary"`;
 #' otherwise `"boundary_unverified"`, which likelihood-ratio tests refuse). At
@@ -148,7 +147,7 @@
 #'
 #' Estimation fails, and `mofia()` stops with an error of class
 #' `"mofia_estimation_error"` (message "Estimation failed: ..."), when the
-#' log-likelihood is not finite at the solution or, with `se = TRUE`, within a
+#' log-likelihood is not finite at the solution or, with `compute_se = TRUE`, within a
 #' finite-difference step of it, so that the information matrix cannot be
 #' computed, and, with only continuous items, when the log-likelihood from
 #' quadrature at the solution differs from its closed form (see *Quadrature*).
@@ -161,56 +160,138 @@
 #' returned: such estimates are not a regular maximum, and after a diverged
 #' optimization their log-likelihood does not describe a solution.
 #'
+#' @section Optimizer record:
+#' `$optimizer` of a fit contains the final [stats::nlminb()] run's `convergence`, `message`
+#' and `iterations`, the number of `outer_iterations`, and, only if the
+#' monotone outer loop acted, `monotone`: one row per such outer iteration
+#' with the node count `nq`, its `iter_max` for [stats::nlminb()], the
+#' re-adapted log-likelihood at its start and end, the number of step
+#' `halvings` (`NA` if it was undone) and the resulting `loglik`; and, only
+#' if there were any, `exact_outer`, the number of outer iterations in which
+#' the adaptation was recomputed at every evaluation; with a residual
+#' correlation, `psi_trials`, one row per transition between a free variance
+#' and the bound (node count, outer iteration, action, variance and
+#' re-adapted log-likelihood; a row records the point the action starts
+#' from, i.e. the free point for `"floor; try psi = 0"` and the bound for a
+#' `"return"`, except that a `"leave"` row records the point the variance
+#' moves to, an `"accepted"` or `"kept"` row the point kept, a `"check"`
+#' row the visited variance found higher at the bound's other parameters,
+#' and a `"finer rule"` row, with `outer` `NA`, the bound with the rule of
+#' the quadrature check), and
+#' `incomplete`, why its optimization did not finish, if it did not.
+#'
+#' @seealso [mofia()]
+#' @name mofia_details
+NULL
+
+#' Fit a moderated factor model
+#'
+#' Estimates a moderated (nonlinear) factor model by marginal maximum
+#' likelihood, integrating out the factors by adaptive Gauss-Hermite
+#' quadrature. The defaults suit most models. The sections below say what to
+#' check after fitting and when to change an argument; how the estimation works
+#' is described in [mofia_details].
+#'
+#' @section What to check after fitting:
+#' `print(fit)` shows whether the fit converged and its status, and warnings say
+#' what went wrong. Use estimates, standard errors and tests only from a
+#' converged fit.
+#' \describe{
+#'   \item{Converged (`converged = TRUE`, `status = "ok"`)}{A maximum of the
+#'     likelihood was found, and the model is identified by the data.}
+#'   \item{`status = "saddle"`}{The optimizer stopped at a saddle point, not at
+#'     a maximum. Use several starts (`starts = 10`) or other starting values
+#'     (`start`).}
+#'   \item{`status = "singular"`}{The model is not identified by these data:
+#'     some parameters, or combinations of them, are not determined. More starts
+#'     cannot help. Check that each factor keeps an anchor item for each
+#'     moderator (see [mofia_model()], *Identification*) and simplify the
+#'     moderation. If the warning names an item whose residual variance is
+#'     practically 0 (a Heywood case, `$heywood`), the data may support no
+#'     residual variance for that item, or the model may be misspecified.}
+#'   \item{Not converged, `status = "ok"`}{The optimizer stopped before the
+#'     maximum (warning "The model may not have converged"). Use several starts,
+#'     or start from the estimates of a simpler model
+#'     (`start = coef(simpler_fit)`).}
+#'   \item{Quadrature warning}{The log-likelihood still changes with a finer
+#'     quadrature rule after three refits, so it may be inaccurate. Very
+#'     discriminating categorical items can need many nodes: increase `nq`.}
+#'   \item{Separation warning}{A moderation effect of a categorical item has
+#'     no finite estimate, e.g. for an item with all responses in one category
+#'     within a group of a binary moderator. Remove that moderation, or combine
+#'     groups or categories ([mofia_collapse()]).}
+#'   \item{Error "Estimation failed"}{The estimates reached the edge of the
+#'     region where the likelihood can be computed, typically because the model
+#'     is not identified. The message names the parameters concerned; simplify
+#'     the model.}
+#' }
+#' With a residual correlation, [mofia_rescor()] reports whether its estimate
+#' is at the bound 0 and whether that solution was verified.
+#'
+#' @section Standard errors:
+#' `mofia()` computes the information matrix once (unless `compute_se = FALSE`).
+#' The type of standard error is chosen afterwards, in [summary.mofia()],
+#' [vcov.mofia()], [confint.mofia()] and the tests: `"MLR"` (robust to
+#' misspecification, the default), `"ML"` or `"MLF"`. Keep the default exact
+#' information; `information = "reduced"` exists for comparison with other
+#' software (see [mofia_details]).
+#'
+#' @section Quadrature:
+#' The factors are integrated out with an adaptive rule centred at each
+#' person's posterior. With only continuous items it is exact. With categorical
+#' items, the log-likelihood at the estimates is recomputed with a finer rule;
+#' if it changes by more than `accuracy`, the model is refitted with the finer
+#' rule, up to three times. A warning says when this did not settle; then
+#' increase `nq`. The nodes used and the check are stored in `$nq` and
+#' `$quadrature`.
+#'
 #' @param model A `mofia_model` from [mofia_model()].
-#' @param link `"logit"` (default) or `"probit"` for categorical items.
+#' @param link `"logit"` (default) or `"probit"` for categorical items (probit
+#'   for a normal-ogive model); not used for continuous items.
 #' @param nq Quadrature nodes per factor dimension (default 31, 15, 9, 7, 5, 4
 #'   for 1 to 6 factors; 7, 7, 5, 5, 4, 3 for models with only continuous items,
-#'   whose adaptive rule is exact). See *Quadrature*.
-#' @param accuracy Tolerance of the quadrature check (log-likelihood units), or
-#'   `NULL` to skip the check. See *Quadrature*.
-#' @param start Optional named vector of starting values.
+#'   whose adaptive rule is exact). Increase it when the quadrature check
+#'   warns; see *Quadrature*.
+#' @param accuracy Tolerance of the quadrature check (log-likelihood units). `NULL`
+#'   skips the check and its refits, which saves time but leaves the accuracy
+#'   of the log-likelihood unchecked. See *Quadrature*.
+#' @param start Optional named vector of starting values, e.g. the estimates of
+#'   a simpler model (`coef(simpler_fit)`); names that are not parameters of
+#'   the model are ignored. Use it when a fit does not converge from the
+#'   default starting values.
 #' @param starts Number of starts. The first uses the default starting values;
 #'   the others perturb them randomly (set a seed for reproducibility). The fit
 #'   with the highest log-likelihood is returned; all log-likelihoods are kept
-#'   in `$starts`. Useful when a model may have several local maxima.
-#' @param se Compute standard errors? (Requires one numerical differentiation of
-#'   the analytic gradient.)
-#' @param control List of control options passed to [stats::nlminb()].
-#' @param verbose Print progress?
+#'   in `$starts`. Use several when a fit ends at a saddle point or the model
+#'   may have several local maxima.
+#' @param compute_se Compute the information matrix and standard errors?
+#'   Needed for standard errors, tests and the check that the solution is a
+#'   maximum (`status`); `FALSE` saves one numerical differentiation of the
+#'   gradient. The type of standard error is chosen later, in [summary.mofia()],
+#'   [vcov.mofia()] and the tests.
+#' @param se Deprecated name of `compute_se`.
+#' @param control List of control options passed to [stats::nlminb()] in each
+#'   outer iteration (see [mofia_details]); rarely needed.
+#' @param verbose Print progress (useful for slow fits)?
 #' @param threads Number of threads for the likelihood (OpenMP, where
 #'   available). Default: `getOption("mofia.threads", 1)`. If the package was
 #'   built without OpenMP support (for example with a compiler that lacks it),
 #'   more than one thread cannot be used: a message says so and the likelihood
 #'   is computed serially (`$threads` of the fit records requested and used
-#'   threads).
+#'   threads). When a fit on one thread took more than 30 seconds on a build
+#'   with OpenMP, `print()` suggests more threads.
 #'
 #' @return An object of class `mofia` with components including
 #'   `coefficients`, `loglik`, `npar`, `nobs`, `converged`, `status` (`"ok"`,
-#'   `"saddle"` or `"singular"`; `NULL` with `se = FALSE`), `se_note` (why
+#'   `"saddle"` or `"singular"`; `NULL` with `compute_se = FALSE`), `se_note` (why
 #'   standard errors are not available, if they are not), `information_eigen`
 #'   (smallest and largest eigenvalue of the information matrix, in the parameters' units),
 #'   `information_eigen_scaled` (the same for the information matrix scaled to
 #'   unit diagonal, which `status` is based on), `threads`, `quadrature` (log-likelihood at the
 #'   estimates for the node counts compared), `newton_decrement`, `vcov` (a list
 #'   of covariance matrices), `scaling` (robust scaling correction factors),
-#'   `optimizer` (the final [stats::nlminb()] run's `convergence`, `message`
-#'   and `iterations`, the number of `outer_iterations`, and, only if the
-#'   monotone outer loop acted, `monotone`: one row per such outer iteration
-#'   with the node count `nq`, its `iter_max` for [stats::nlminb()], the
-#'   re-adapted log-likelihood at its start and end, the number of step
-#'   `halvings` (`NA` if it was undone) and the resulting `loglik`; and, only
-#'   if there were any, `exact_outer`, the number of outer iterations in which
-#'   the adaptation was recomputed at every evaluation; with a residual
-#'   correlation, `psi_trials`, one row per transition between a free variance
-#'   and the bound (node count, outer iteration, action, variance and
-#'   re-adapted log-likelihood; a row records the point the action starts
-#'   from, i.e. the free point for `"floor; try psi = 0"` and the bound for a
-#'   `"return"`, except that a `"leave"` row records the point the variance
-#'   moves to, an `"accepted"` or `"kept"` row the point kept, a `"check"`
-#'   row the visited variance found higher at the bound's other parameters,
-#'   and a `"finer rule"` row, with `outer` `NA`, the bound with the rule of
-#'   the quadrature check), and
-#'   `incomplete`, why its optimization did not finish, if it did not),
+#'   `optimizer` (the optimizer's final state; see
+#'   [mofia_details]),
 #'   `model`, `link`,
 #'   `nq`, `at_bound` (names of parameters at a bound: `psi[.rc1]` when a
 #'   residual correlation's variance is 0), with a residual correlation,
@@ -242,10 +323,18 @@
 #' fit
 #' summary(fit)
 #' @export
-mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, se = TRUE,
-                  starts = 1, control = list(), verbose = FALSE, threads = NULL, accuracy = 0.005) {
+mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, compute_se = TRUE,
+                  starts = 1, control = list(), verbose = FALSE, threads = NULL, accuracy = 0.005, se = NULL) {
   if (!inherits(model, "mofia_model")) stop("'model' must be created with mofia_model().")
   link <- match.arg(link)
+  if (!is.null(se)) {                # deprecated name of compute_se (renamed after 0.1.1)
+    if (is.character(se))
+      stop("mofia() computes all standard-error types; choose one (e.g. se = \"", se[1], "\") in summary(), vcov(), ",
+           "confint() or the tests. Use compute_se = TRUE or FALSE to compute standard errors or not.", call. = FALSE)
+    warning("Argument 'se' of mofia() is deprecated; use 'compute_se' instead.", call. = FALSE)
+    compute_se <- se
+  }
+  if (!isTRUE(compute_se) && !isFALSE(compute_se)) stop("'compute_se' must be TRUE or FALSE.", call. = FALSE)
   cont_only <- all(model$cont)
   if (cont_only) link <- "logit"   # irrelevant for continuous items
   if (!is.null(threads)) { old <- options(mofia.threads = threads); on.exit(options(old), add = TRUE) }
@@ -377,7 +466,7 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, s
               starts = if (starts > 1) data.frame(start = seq_len(starts), logLik = lls, dropped = failed) else NULL,
               model = model, call = call)
   class(fit) <- "mofia"
-  if (se) fit <- .mofia_se(fit)
+  if (compute_se) fit <- .mofia_se(fit)
   if (!is.null(incomplete)) {          # the optimization of psi did not finish: not a verified maximum
     fit$converged <- FALSE
     warning(sprintf(paste0("The optimization of the residual correlation did not finish (%s); the estimates are not a ",

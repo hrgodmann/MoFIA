@@ -33,7 +33,7 @@
 vcov.mofia <- function(object, se = c("MLR", "ML", "MLF"), information = c("default", "reduced", "exact"), ...) {
   se <- match.arg(se)
   if (is.null(object$vcov))
-    stop("No standard errors available: ", object$se_note %||% "the model was fitted with se = FALSE", ".", call. = FALSE)
+    stop("No standard errors available: ", object$se_note %||% "the model was fitted with compute_se = FALSE", ".", call. = FALSE)
   info <- if (se == "MLF") "MLF" else .info_choice(object, information)
   V <- if (se == "MLF") object$vcov$MLF else object$vcov[[info]][[se]]
   if (is.null(V)) stop("The ", if (se == "MLF") "outer product of the scores" else paste(info, "information matrix"),
@@ -78,8 +78,14 @@ print.mofia <- function(x, digits = 3, ...) {
     cat(sprintf("  Separation (no finite estimate; see $separation): %s\n",
                 paste(unique(x$separation$parameters), collapse = "; ")))
   if (!is.null(x$rescor)) .print_rescor(x$rescor, digits)
+  thr <- x$threads                   # a slow serial fit on a build with OpenMP: say how to use more threads
+  if (isTRUE(x$time > .slow_fit) && isTRUE(unname(thr["used"]) == 1) && isTRUE(unname(thr["openmp"]) > 1))
+    cat(sprintf("  Fitting took %.0f s on 1 thread; threads = %d in mofia() or options(mofia.threads = %d) can speed it up.\n",
+                x$time, thr[["openmp"]], thr[["openmp"]]))
   invisible(x)
 }
+
+.slow_fit <- 30                      # seconds after which print() suggests more threads
 
 .print_rescor <- function(r, digits = 3) {
   cat(sprintf("  Residual correlation of %s and %s (declared sign %s): rho = %s\n", r$items[1], r$items[2],
@@ -154,7 +160,7 @@ print.summary.mofia <- function(x, digits = 3, ...) {
   if (!is.null(x$fit$vcov) && !isTRUE(x$fit$converged))
     cat("WARNING: the fit has not converged. Estimates and standard errors refer to an unfinished solution;",
         "do not use them for inference.\n")
-  if (is.null(x$fit$vcov)) cat("Standard errors not available: ", x$fit$se_note %||% "fitted with se = FALSE", ".\n", sep = "")
+  if (is.null(x$fit$vcov)) cat("Standard errors not available: ", x$fit$se_note %||% "fitted with compute_se = FALSE", ".\n", sep = "")
   else if (anyNA(x$coefficients$se[x$coefficients$type != "rescor"]))
     cat("Some standard errors are not available (non-positive variance estimates).\n")
   groups <- list(tau = "Thresholds", nu0 = "Intercepts", lambda0 = "Loadings (baseline)",
@@ -286,7 +292,7 @@ anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "
 #'   (the variance of the residual factor is at its bound 0, so that
 #'   \eqn{\hat\rho = 0}, at a verified constrained maximum) or
 #'   `"boundary_unverified"` (at the bound, but the fit has not converged, was
-#'   fitted with `se = FALSE`, or has no positive definite information; such a
+#'   fitted with `compute_se = FALSE`, or has no positive definite information; such a
 #'   point can be a saddle, and [mofia_lrt()] and [anova()] refuse it). At the bound the data show no
 #'   dependence in the declared direction: there may be little dependence, the
 #'   sign may be reversed, or a small positive dependence may end there by

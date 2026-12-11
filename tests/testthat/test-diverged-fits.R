@@ -22,8 +22,8 @@ test_that("a likelihood that overflows within a finite-difference step gives a c
   expect_match(conditionMessage(err), "^Estimation failed: the log-likelihood is not finite within a finite-difference step")
   expect_match(conditionMessage(err), "omega0[y2]", fixed = TRUE)
   expect_match(conditionMessage(err), "the optimizer stopped with", fixed = TRUE)
-  # se = FALSE still returns the unconverged fit, as before
-  expect_warning(f <- mofia(m, start = th, control = list(iter.max = 0), se = FALSE), "may not have converged")
+  # compute_se = FALSE still returns the unconverged fit, as before
+  expect_warning(f <- mofia(m, start = th, control = list(iter.max = 0), compute_se = FALSE), "may not have converged")
   expect_false(f$converged)
   expect_null(f$status)
   # the information is not computed at estimates with a non-finite likelihood either (direct call)

@@ -94,10 +94,10 @@ test_that("Wald, confint and LR tests check their input", {
   expect_error(confint(f, "nonexistent"), "Unknown parameter")
   expect_error(confint(f, 1000), "positions")
   expect_identical(rownames(confint(f, "beta[Aliens,Male]")), "beta[Aliens,Male]")
-  a0 <- mofia(mofia_model(parabelief, items = ub, moderators = "Male"), se = FALSE)
-  a1 <- mofia(mofia_model(parabelief, items = ub, moderators = "Male", threshold_mod = "Aliens"), se = FALSE)
-  expect_error(mofia_lrt(a0, a1, scaled = FALSE), "se = FALSE")
-  expect_error(anova(a0, a1, scaled = FALSE), "se = FALSE")
+  a0 <- mofia(mofia_model(parabelief, items = ub, moderators = "Male"), compute_se = FALSE)
+  a1 <- mofia(mofia_model(parabelief, items = ub, moderators = "Male", threshold_mod = "Aliens"), compute_se = FALSE)
+  expect_error(mofia_lrt(a0, a1, scaled = FALSE), "compute_se = FALSE")
+  expect_error(anova(a0, a1, scaled = FALSE), "compute_se = FALSE")
 })
 
 test_that("mofia_drop() finds parameters by name in the parameter table, not by parsing the name", {

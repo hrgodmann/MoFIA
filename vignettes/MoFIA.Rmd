@@ -169,6 +169,10 @@ Moderating the thresholds improves the fit clearly, so at least some items show
 threshold DIF. Moderating the loadings gives no significant improvement, and AIC
 and BIC prefer the metric model.
 
+`mofia_invariance()` does these steps in one call: it fits the three models
+with the same anchors and compares them,
+`mofia_invariance(parabelief, anchors = "SpiritsGhosts", items = ub, moderators = c("Age", "Male"))`.
+
 A Wald test needs only the larger model and tests any set of parameters, named
 or matched by a regular expression: one item's DIF, and all Age DIF:
 

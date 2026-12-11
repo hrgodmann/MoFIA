@@ -117,7 +117,7 @@ mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item")
                              adjust = "holm") {
   by <- match.arg(by); se <- match.arg(se)
   if (!inherits(fit, "mofia")) stop("'fit' must be a fitted mofia object.")
-  if (is.null(fit$vcov)) stop("No information matrix available: ", fit$se_note %||% "fit with se = TRUE", ".", call. = FALSE)
+  if (is.null(fit$vcov)) stop("No information matrix available: ", fit$se_note %||% "fit with compute_se = TRUE", ".", call. = FALSE)
   if (!isTRUE(fit$converged))
     stop("The fit has not converged; score tests need the maximum of the restricted model.", call. = FALSE)
   if (!is.null(fit$separation))

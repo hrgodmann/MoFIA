@@ -9,75 +9,74 @@ mofia(
   link = c("logit", "probit"),
   nq = NULL,
   start = NULL,
-  se = TRUE,
+  compute_se = TRUE,
   starts = 1,
   control = list(),
   verbose = FALSE,
   threads = NULL,
-  accuracy = 0.005
+  accuracy = 0.005,
+  se = NULL
 )
 }
 \arguments{
 \item{model}{A \code{mofia_model} from \code{\link[=mofia_model]{mofia_model()}}.}
 
-\item{link}{\code{"logit"} (default) or \code{"probit"} for categorical items.}
+\item{link}{\code{"logit"} (default) or \code{"probit"} for categorical items (probit
+for a normal-ogive model); not used for continuous items.}
 
 \item{nq}{Quadrature nodes per factor dimension (default 31, 15, 9, 7, 5, 4
 for 1 to 6 factors; 7, 7, 5, 5, 4, 3 for models with only continuous items,
-whose adaptive rule is exact). See \emph{Quadrature}.}
+whose adaptive rule is exact). Increase it when the quadrature check
+warns; see \emph{Quadrature}.}
 
-\item{start}{Optional named vector of starting values.}
+\item{start}{Optional named vector of starting values, e.g. the estimates of
+a simpler model (\code{coef(simpler_fit)}); names that are not parameters of
+the model are ignored. Use it when a fit does not converge from the
+default starting values.}
 
-\item{se}{Compute standard errors? (Requires one numerical differentiation of
-the analytic gradient.)}
+\item{compute_se}{Compute the information matrix and standard errors?
+Needed for standard errors, tests and the check that the solution is a
+maximum (\code{status}); \code{FALSE} saves one numerical differentiation of the
+gradient. The type of standard error is chosen later, in \code{\link[=summary.mofia]{summary.mofia()}},
+\code{\link[=vcov.mofia]{vcov.mofia()}} and the tests.}
 
 \item{starts}{Number of starts. The first uses the default starting values;
 the others perturb them randomly (set a seed for reproducibility). The fit
 with the highest log-likelihood is returned; all log-likelihoods are kept
-in \verb{$starts}. Useful when a model may have several local maxima.}
+in \verb{$starts}. Use several when a fit ends at a saddle point or the model
+may have several local maxima.}
 
-\item{control}{List of control options passed to \code{\link[stats:nlminb]{stats::nlminb()}}.}
+\item{control}{List of control options passed to \code{\link[stats:nlminb]{stats::nlminb()}} in each
+outer iteration (see \link{mofia_details}); rarely needed.}
 
-\item{verbose}{Print progress?}
+\item{verbose}{Print progress (useful for slow fits)?}
 
 \item{threads}{Number of threads for the likelihood (OpenMP, where
 available). Default: \code{getOption("mofia.threads", 1)}. If the package was
 built without OpenMP support (for example with a compiler that lacks it),
 more than one thread cannot be used: a message says so and the likelihood
 is computed serially (\verb{$threads} of the fit records requested and used
-threads).}
+threads). When a fit on one thread took more than 30 seconds on a build
+with OpenMP, \code{print()} suggests more threads.}
 
-\item{accuracy}{Tolerance of the quadrature check (log-likelihood units), or
-\code{NULL} to skip the check. See \emph{Quadrature}.}
+\item{accuracy}{Tolerance of the quadrature check (log-likelihood units). \code{NULL}
+skips the check and its refits, which saves time but leaves the accuracy
+of the log-likelihood unchecked. See \emph{Quadrature}.}
+
+\item{se}{Deprecated name of \code{compute_se}.}
 }
 \value{
 An object of class \code{mofia} with components including
 \code{coefficients}, \code{loglik}, \code{npar}, \code{nobs}, \code{converged}, \code{status} (\code{"ok"},
-\code{"saddle"} or \code{"singular"}; \code{NULL} with \code{se = FALSE}), \code{se_note} (why
+\code{"saddle"} or \code{"singular"}; \code{NULL} with \code{compute_se = FALSE}), \code{se_note} (why
 standard errors are not available, if they are not), \code{information_eigen}
 (smallest and largest eigenvalue of the information matrix, in the parameters' units),
 \code{information_eigen_scaled} (the same for the information matrix scaled to
 unit diagonal, which \code{status} is based on), \code{threads}, \code{quadrature} (log-likelihood at the
 estimates for the node counts compared), \code{newton_decrement}, \code{vcov} (a list
 of covariance matrices), \code{scaling} (robust scaling correction factors),
-\code{optimizer} (the final \code{\link[stats:nlminb]{stats::nlminb()}} run's \code{convergence}, \code{message}
-and \code{iterations}, the number of \code{outer_iterations}, and, only if the
-monotone outer loop acted, \code{monotone}: one row per such outer iteration
-with the node count \code{nq}, its \code{iter_max} for \code{\link[stats:nlminb]{stats::nlminb()}}, the
-re-adapted log-likelihood at its start and end, the number of step
-\code{halvings} (\code{NA} if it was undone) and the resulting \code{loglik}; and, only
-if there were any, \code{exact_outer}, the number of outer iterations in which
-the adaptation was recomputed at every evaluation; with a residual
-correlation, \code{psi_trials}, one row per transition between a free variance
-and the bound (node count, outer iteration, action, variance and
-re-adapted log-likelihood; a row records the point the action starts
-from, i.e. the free point for \code{"floor; try psi = 0"} and the bound for a
-\code{"return"}, except that a \code{"leave"} row records the point the variance
-moves to, an \code{"accepted"} or \code{"kept"} row the point kept, a \code{"check"}
-row the visited variance found higher at the bound's other parameters,
-and a \code{"finer rule"} row, with \code{outer} \code{NA}, the bound with the rule of
-the quadrature check), and
-\code{incomplete}, why its optimization did not finish, if it did not),
+\code{optimizer} (the optimizer's final state; see
+\link{mofia_details}),
 \code{model}, \code{link},
 \code{nq}, \code{at_bound} (names of parameters at a bound: \code{psi[.rc1]} when a
 residual correlation's variance is 0), with a residual correlation,
@@ -91,168 +90,68 @@ involve the fit warn.
 }
 \description{
 Estimates a moderated (nonlinear) factor model by marginal maximum
-likelihood. The factors are integrated out by adaptive product
-Gauss-Hermite quadrature; the log-likelihood and its analytic gradient are
-computed in C++.
+likelihood, integrating out the factors by adaptive Gauss-Hermite
+quadrature. The defaults suit most models. The sections below say what to
+check after fitting and when to change an argument; how the estimation works
+is described in \link{mofia_details}.
 }
+\section{What to check after fitting}{
+
+\code{print(fit)} shows whether the fit converged and its status, and warnings say
+what went wrong. Use estimates, standard errors and tests only from a
+converged fit.
+\describe{
+\item{Converged (\code{converged = TRUE}, \code{status = "ok"})}{A maximum of the
+likelihood was found, and the model is identified by the data.}
+\item{\code{status = "saddle"}}{The optimizer stopped at a saddle point, not at
+a maximum. Use several starts (\code{starts = 10}) or other starting values
+(\code{start}).}
+\item{\code{status = "singular"}}{The model is not identified by these data:
+some parameters, or combinations of them, are not determined. More starts
+cannot help. Check that each factor keeps an anchor item for each
+moderator (see \code{\link[=mofia_model]{mofia_model()}}, \emph{Identification}) and simplify the
+moderation. If the warning names an item whose residual variance is
+practically 0 (a Heywood case, \verb{$heywood}), the data may support no
+residual variance for that item, or the model may be misspecified.}
+\item{Not converged, \code{status = "ok"}}{The optimizer stopped before the
+maximum (warning "The model may not have converged"). Use several starts,
+or start from the estimates of a simpler model
+(\code{start = coef(simpler_fit)}).}
+\item{Quadrature warning}{The log-likelihood still changes with a finer
+quadrature rule after three refits, so it may be inaccurate. Very
+discriminating categorical items can need many nodes: increase \code{nq}.}
+\item{Separation warning}{A moderation effect of a categorical item has
+no finite estimate, e.g. for an item with all responses in one category
+within a group of a binary moderator. Remove that moderation, or combine
+groups or categories (\code{\link[=mofia_collapse]{mofia_collapse()}}).}
+\item{Error "Estimation failed"}{The estimates reached the edge of the
+region where the likelihood can be computed, typically because the model
+is not identified. The message names the parameters concerned; simplify
+the model.}
+}
+With a residual correlation, \code{\link[=mofia_rescor]{mofia_rescor()}} reports whether its estimate
+is at the bound 0 and whether that solution was verified.
+}
+
 \section{Standard errors}{
 
-Three kinds are computed: \code{"ML"} (inverse observed information), \code{"MLR"}
-(robust sandwich, the default in \code{\link[=summary.mofia]{summary.mofia()}}) and \code{"MLF"} (outer
-product of the per-person scores, valid only for a correctly specified
-model). ML and MLR use the observed information, by default the full
-Hessian of the log-likelihood (\code{information = "exact"}). This is the
-derivative of the estimating equations, which the sandwich needs to be
-robust to misspecification.
-
-\code{information = "reduced"} is available for comparison with software that
-differentiates through the person-level parameters only: it omits the term
-with the second derivatives of the nonlinear parameter transformations
-(log-linear factor and residual variances, Fisher-z correlations). That term
-has expectation zero when the model is correctly specified, so reduced ML
-standard errors are consistent then. Under misspecification it does not
-vanish, and reduced MLR standard errors and scaling factors are not robust;
-use them only as a correct-specification check.
+\code{mofia()} computes the information matrix once (unless \code{compute_se = FALSE}).
+The type of standard error is chosen afterwards, in \code{\link[=summary.mofia]{summary.mofia()}},
+\code{\link[=vcov.mofia]{vcov.mofia()}}, \code{\link[=confint.mofia]{confint.mofia()}} and the tests: \code{"MLR"} (robust to
+misspecification, the default), \code{"ML"} or \code{"MLF"}. Keep the default exact
+information; \code{information = "reduced"} exists for comparison with other
+software (see \link{mofia_details}).
 }
 
 \section{Quadrature}{
 
-The factors are integrated out per person with adaptive Gauss-Hermite
-quadrature: the nodes are centred and scaled at each person's posterior. With
-only continuous items the posterior is normal and known in closed form, so
-the adaptive rule is exact. Where the posterior is very concentrated (a
-residual variance near zero, as in a Heywood case), it is computed in
-square-root form, which keeps the rule exact. At the estimates, the log-likelihood
-is also compared with its closed form (the normal density of the items); if
-they differ by more than \code{1e-6}, which only rounding at residual variances
-of about \code{1e-18} or below can cause, estimation fails (see \emph{Convergence}).
-With categorical items, after fitting, the log-likelihood at
-the estimates is recomputed with a finer rule; if it changes by more than
-\code{accuracy}, the model is refitted with the finer rule (up to three times, with
-a warning if the check still fails). Where the next finer rule would exceed
-the cap for the number of dimensions, no further refit is made; after a
-refit, the last rule is still checked against it by one evaluation, and a
-warning is given only if that check fails. Very discriminating categorical
-items can need many more nodes than the default. The nodes used and the check
-are stored in \verb{$nq} and \verb{$quadrature}. With a residual correlation, the
-variance of the residual factor is, during the optimization, either free or
-held at its bound 0. While it is free, an optimization run cannot take it
-below a quarter of the value at which the quadrature was adapted (the next
-outer iteration re-adapts there). When the optimizer pushes it to that
-temporary floor, the bound is tried: the other parameters are fitted with the
-variance held at 0 (the model without the pair). There the residual
-coordinate does not enter the likelihood, its adapted rule is its standard
-normal prior, and the score of the variance at 0 is exact. The bound is the
-solution if that score leaves no ascent into positive values (see
-\emph{Convergence}) and the log-likelihood is not lower than at the free point
-the trial started from by more than \code{1e-6}; otherwise the variance stays
-free (leaving the bound with a Newton step), and the bound is tried again
-only when the variance reaches \code{1e-10}, below which it is not estimated.
-Earlier iterates may have a higher log-likelihood, by up to the tolerance of
-the outer loop per step, as in any fit (the solution is a fixed point of the
-adapted quadrature). But the score at 0 is that of the prior rule, and on a
-coarse rule the likelihood can still rise into positive values. So whenever
-the optimization returns the bound and nothing else already makes the fit
-not converged (also when it stops there at its iteration limit), every
-positive variance accepted during the optimization, and one found higher on
-a coarser rule, is evaluated with the other parameters held at their values
-at the bound; if one is higher by more than \code{1e-6}, and with categorical
-items also if the finer rule of the quadrature check shows ascent at 0, the
-model is refitted with the finer rule. If that is not possible (the cap, the
-third refit, or \code{accuracy = NULL}), the bound is reported as not verified. A
-trial may lower the log-likelihood until it is resolved; the transitions are
-recorded in \verb{$optimizer$psi_trials}. If the optimization stops (after 20
-outer iterations, or when no iteration improves) with a trial unfinished,
-the bound is kept unless its log-likelihood is lower than the free point's
-by more than \code{1e-6}. The fit is reported as not converged, with a warning
-and the reason in \verb{$optimizer$incomplete}, if a trial was unfinished, if the
-variance stopped at a lower bound of the optimizer, if the maximum appears
-to lie between 0 and \code{1e-10} (0 is returned unless its log-likelihood is
-lower than at \code{1e-10} by more than \code{1e-6}), if the score at 0 shows ascent
-that no step can follow, or if the bound is not verified (above).
-}
-
-\section{Convergence}{
-
-A fit counts as converged when the information matrix at the solution is
-positive definite (the solution is a maximum, not a saddle point, and the
-model is identified by the data) and the Newton decrement, the
-log-likelihood gain still available from one more Newton step
-(\eqn{g'A^{-1}g/2}), is below \code{1e-6}. If the information matrix is not
-positive definite, the fit is marked as not converged, \code{status} is
-\code{"saddle"} or \code{"singular"}, and standard errors and tests are not reported.
-Positive definiteness is judged on the information matrix scaled to unit
-diagonal (smallest eigenvalue relative to the largest), so that it does not
-depend on the units of the parameters (e.g. a moderator in years and its
-square); the covariance matrices are transformed back to the parameters'
-units. Scaling removes differences in units, not near linear dependence
-among the parameters. The information matrix is a finite-difference
-derivative at the point where the optimizer stopped, so a direction in which
-the model is not identified does not give an exactly zero eigenvalue:
-relative eigenvalues within \code{1e-5} of zero count as zero (\code{"singular"}: the
-model is not identified, or not identified by these data; more starting
-values cannot help). A clearly negative eigenvalue is a \code{"saddle"} only if the
-log-likelihood rises along its direction (evaluated at a few steps);
-otherwise the fit is \code{"singular"} as well. A fit whose information matrix is
-not positive definite because a continuous item's residual variance is
-practically 0 (below \code{1e-6} of the item's variance for every case: a Heywood
-case, a maximum at the boundary) is \code{"singular"}, with that item named in
-the warning and in \verb{$heywood}. With \code{se = FALSE} only the gradient is
-checked (maximum absolute gradient below \code{1e-3}, which does depend on units),
-and \code{status} is \code{NULL}.
-
-The optimizer alternates between adapting the quadrature at the current
-estimates and maximizing the log-likelihood with that adaptation held fixed
-(outer iterations, at most 20). Away from the point where it was adapted a
-fixed rule is no longer exact. So that the optimizer does not follow its
-error, an outer iteration that lowers the re-adapted log-likelihood has its
-step halved, up to 10 times, until it does not. If no halving helps, the
-iteration is undone and retried with a tenth of the iterations of
-\code{\link[stats:nlminb]{stats::nlminb()}} (down to 2), which keeps it nearer to where the rule was
-adapted; if that does not help either, the optimization stops there. A fall counts if it
-exceeds \code{1e-6} with only continuous items (whose adaptive rule is exact) and
-\code{accuracy} (default \code{0.005}) otherwise, the tolerance of the quadrature.
-With only continuous items, once the loop has had to act, and while the
-posterior of the factors is very concentrated for some person (a posterior
-standard deviation below \code{1e-4}, e.g. a residual variance near zero), the
-adaptation is instead recomputed at every evaluation, so that the optimizer
-maximizes the exact log-likelihood.
-These actions are recorded in \verb{$optimizer$monotone}. A fit that stopped this
-way is usually not at a maximum, which \code{status} and \code{converged} then show.
-
-With a residual correlation (\code{\link[=mofia_model]{mofia_model()}}, \code{rescor}), the variance
-\eqn{\psi} of the residual factor is bounded below by 0, and \eqn{\psi = 0}
-is the model without the pair. A solution at the bound is checked as a
-constrained maximum: there \eqn{\psi} is held fixed, and no ascent may be
-left into \eqn{\psi > 0}: its score \eqn{g} is not positive, or it is
-positive but so small that the gain still available in that direction,
-\eqn{g^2 / (2I)} with \eqn{I} the forward-difference curvature (which must be
-positive), is below \code{1e-6}, the tolerance of the Newton decrement. The
-gradient, the Newton decrement, the information matrix and the standard
-errors refer to the other parameters; the covariance matrices have zero rows
-and columns for \code{psi[.rc1]}. The other parameters' standard errors are then
-those of the model without the pair. Only with \code{se = TRUE}, when the
-information matrix of the other parameters is positive definite, is such a
-solution verified as a maximum (\code{\link[=mofia_rescor]{mofia_rescor()}} status \code{"boundary"};
-otherwise \code{"boundary_unverified"}, which likelihood-ratio tests refuse). At
-\eqn{\psi = 0} the score is computed as its
-exact limit (half the expected second derivative in the residual
-direction), where the chain rule through \eqn{\sqrt{\psi}} would be 0/0.
-
-Estimation fails, and \code{mofia()} stops with an error of class
-\code{"mofia_estimation_error"} (message "Estimation failed: ..."), when the
-log-likelihood is not finite at the solution or, with \code{se = TRUE}, within a
-finite-difference step of it, so that the information matrix cannot be
-computed, and, with only continuous items, when the log-likelihood from
-quadrature at the solution differs from its closed form (see \emph{Quadrature}).
-The estimates are then at the edge of the region where the
-likelihood can be evaluated, typically in a model that is not identified:
-for example, a residual variance at the limit of double precision (huge
-after a diverged optimization, or near zero), or a singular factor
-correlation matrix. The message
-names the parameters concerned and the optimizer's final state. No fit is
-returned: such estimates are not a regular maximum, and after a diverged
-optimization their log-likelihood does not describe a solution.
+The factors are integrated out with an adaptive rule centred at each
+person's posterior. With only continuous items it is exact. With categorical
+items, the log-likelihood at the estimates is recomputed with a finer rule;
+if it changes by more than \code{accuracy}, the model is refitted with the finer
+rule, up to three times. A warning says when this did not settle; then
+increase \code{nq}. The nodes used and the check are stored in \verb{$nq} and
+\verb{$quadrature}.
 }
 
 \examples{

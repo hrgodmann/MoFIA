@@ -61,14 +61,14 @@ test_that("the package's closed form agrees with an independent evaluation, with
 
 test_that("a quadrature log-likelihood that disagrees with the closed form at the solution is an estimation error", {
   m <- heywood_model(heywood_data(N = 120), list(F = paste0("y", 1:6)))
-  f <- suppressWarnings(mofia(m, se = FALSE))
+  f <- suppressWarnings(mofia(m, compute_se = FALSE))
   expect_equal(f$loglik, mvn_loglik(f$coefficients, m), tolerance = 1e-6 / abs(f$loglik))
   local_mocked_bindings(.cont_loglik = function(theta, spec, per_person = FALSE) mvn_loglik(theta, spec) + 2e-6)
   err <- expect_error(mofia(m), class = "mofia_estimation_error")
   expect_match(conditionMessage(err), "^Estimation failed: at the solution the log-likelihood from quadrature")
   expect_match(conditionMessage(err), "The smallest residual variance is [^ ]+ \\(item y[0-9]\\)")
   local_mocked_bindings(.cont_loglik = function(theta, spec, per_person = FALSE) NaN)
-  expect_error(mofia(m, se = FALSE), "differs from its exact value \\(not computable\\)", class = "mofia_estimation_error")
+  expect_error(mofia(m, compute_se = FALSE), "differs from its exact value \\(not computable\\)", class = "mofia_estimation_error")
 })
 
 # The monotone outer loop on a synthetic likelihood: true log-likelihood -sum((theta - 1)^2); a fixed

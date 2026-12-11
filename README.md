@@ -94,7 +94,9 @@ skips the vignette by default; to get it, install with
 * ML, robust (MLR, sandwich with the exact observed information) and
   score-based (MLF) standard errors.
 * Scaled likelihood-ratio tests (Satorra-Bentler), Wald tests, and score
-  (Lagrange multiplier) tests that screen all items for DIF from one fit.
+  (Lagrange multiplier) tests that screen all items for DIF from one fit;
+  `mofia_invariance()` fits and compares the scalar, metric and configural
+  models in one call.
 * Model syntax (`"f1 =~ y1 + y2"`) and moderator formulas with factors,
   interactions and optional standardization.
 * EAP and WLE factor scores (for continuous items the WLE is the Bartlett

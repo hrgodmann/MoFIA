@@ -1,5 +1,21 @@
 # MoFIA (development version)
 
+## Usability
+
+* `mofia(se = )` is renamed `compute_se` (whether to compute the information
+  matrix), so that `se` always means the type of standard error (`"MLR"`,
+  `"ML"`, `"MLF"`), as in `summary()`, `vcov()`, `confint()` and the tests.
+  `se = TRUE/FALSE` still works with a deprecation warning; `se = "MLR"` in
+  `mofia()` is an error that says where to choose the type.
+* New `mofia_invariance()`: fits the scalar, metric and configural models with
+  the same anchor items and compares them with `anova()` in one call.
+* `?mofia` is about decisions: what to check after fitting (a table from
+  `status` and the warnings to what to do), and when to change each argument.
+  The estimation internals (quadrature, convergence and status, the residual
+  correlation at its bound, `$optimizer`) moved to the new `?mofia_details`.
+* `print()` of a fit that took more than 30 seconds on one thread suggests
+  `threads` when the build has OpenMP.
+
 ## What fits, tests and predictions report
 
 * Models that are not identified are refused in more cases
@@ -61,7 +77,7 @@
   whole item was `NA`.
 * `mofia_wald()` refuses duplicated names; `confint()` refuses unknown names or
   positions (before: an `NA` row).
-* Likelihood-ratio tests and `anova()` refuse fits with `se = FALSE` also
+* Likelihood-ratio tests and `anova()` refuse fits with `compute_se = FALSE` also
   unscaled: their maximum is not verified.
 * `mofia_drop()` finds parameters in the parameter table (before: names with
   commas or brackets, e.g. an item `yes,no` or a term `I(x/x[1])`, failed).
@@ -117,7 +133,7 @@
   `g^2 / (2I)`, with a positive forward-difference curvature `I`, is below
   `1e-6`). The other parameters' information, standard errors and Newton
   decrement are computed without `psi`. Such a fit counts as a verified
-  maximum (`mofia_rescor()` status `"boundary"`) only with `se = TRUE` and a
+  maximum (`mofia_rescor()` status `"boundary"`) only with `compute_se = TRUE` and a
   positive definite information matrix; otherwise its status is
   `"boundary_unverified"`, and `mofia_lrt()` and `anova()` refuse it. At
   `psi = 0` the score is computed as its exact limit (a second-order term from

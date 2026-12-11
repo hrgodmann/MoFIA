@@ -15,7 +15,7 @@ A one-row data frame with \code{item1}, \code{item2}, \code{factor}, \code{sign}
 (the variance of the residual factor is at its bound 0, so that
 \eqn{\hat\rho = 0}, at a verified constrained maximum) or
 \code{"boundary_unverified"} (at the bound, but the fit has not converged, was
-fitted with \code{se = FALSE}, or has no positive definite information; such a
+fitted with \code{compute_se = FALSE}, or has no positive definite information; such a
 point can be a saddle, and \code{\link[=mofia_lrt]{mofia_lrt()}} and \code{\link[=anova]{anova()}} refuse it). At the bound the data show no
 dependence in the declared direction: there may be little dependence, the
 sign may be reversed, or a small positive dependence may end there by

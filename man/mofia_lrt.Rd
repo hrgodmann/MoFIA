@@ -64,7 +64,7 @@ finite-sample calibration is not guaranteed.
 
 With a residual correlation (\code{\link[=mofia_model]{mofia_model()}}, \code{rescor}), both models need
 the same pair and sign, and a fit at the bound must be a verified maximum
-(\code{\link[=mofia_rescor]{mofia_rescor()}} status \code{"boundary"}, which needs \code{se = TRUE}). A variance
+(\code{\link[=mofia_rescor]{mofia_rescor()}} status \code{"boundary"}, which needs \code{compute_se = TRUE}). A variance
 at its bound is held fixed: the scaling
 factors use the traces over the free parameters, so a comparison of two
 fits at the bound equals the comparison of the models without the pair,

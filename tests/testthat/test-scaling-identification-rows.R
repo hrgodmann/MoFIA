@@ -320,7 +320,7 @@ test_that("posterior covariance rows are named like the score rows (two factors)
   fx <- sim_two_factor(N = 300, seed = 4)
   d <- fx$data; rownames(d) <- paste0("p", seq_len(nrow(d))); d[c(5, 50), paste0("y", 1:6)] <- NA
   m <- suppressWarnings(do.call(mofia_model, c(list(data = d, sparse = 0), fx$args)))
-  f <- mofia(m, start = fx$theta, se = FALSE)
+  f <- mofia(m, start = fx$theta, compute_se = FALSE)
   sc <- mofia_scores(f)
   expect_identical(dimnames(attr(sc, "cov"))[[1]], rownames(sc))
   expect_identical(rownames(sc)[1:5], c("p1", "p2", "p3", "p4", "p6"))
