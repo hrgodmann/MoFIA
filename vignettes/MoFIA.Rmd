@@ -195,7 +195,7 @@ item's threshold or loading effects over the moderators:
 
 ```{r}
 screen <- mofia_score_test(scalar, by = "item")
-screen[, c("test", "df", "statistic", "p", "p_adj")]
+screen
 ```
 
 The screen flags threshold DIF for Aliens, DevilPossession and SpiritsGhosts
@@ -205,7 +205,7 @@ parameter change (`epc`), the approximate estimate if the effect were added:
 
 ```{r}
 mi <- mofia_score_test(metric)
-mi[grepl("Aliens|SpiritsGhosts", mi$test), c("test", "statistic", "p_adj", "epc")]
+mi[grepl("Aliens|SpiritsGhosts", mi$test), ]
 ```
 
 No loading effect survives the adjustment. The anchor's own threshold effects
@@ -332,7 +332,7 @@ continuous moderators into z-scores (new data for `predict()` and plots stay on
 the original scale). The loading pattern can be written in lavaan style:
 
 ```{r}
-m_f <- mofia_model(parabelief, loadings = "UB =~ SpiritsGhosts + GnomesElves + Aliens +
+m_f <- mofia_model(parabelief, model = "UB =~ SpiritsGhosts + GnomesElves + Aliens +
                                            DevilPossession + Sorcery + HauntedPlaces",
                    moderators = ~ Age * Male, standardize = TRUE)
 m_f$moderators

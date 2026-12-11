@@ -14,7 +14,7 @@ test_that("baseline log variances have standard errors but no z statistic or p-v
   expect_true(all(is.finite(s$z[!logvar]) & is.finite(s$p[!logvar])))   # other blocks unchanged, e.g. delta, omega
   expect_equal(s$z[!logvar], s$estimate[!logvar] / s$se[!logvar])
   out <- capture.output(print(summary(fit)))
-  expect_true(any(grepl("Log variances (baseline) have no z test", out, fixed = TRUE)))
+  expect_true(any(grepl("They have no z test", out, fixed = TRUE)))
   td <- MoFIA:::tidy.mofia(fit)
   expect_equal(td$std.error, unname(s$se))
   expect_true(all(is.na(td$statistic[logvar]) & is.na(td$p.value[logvar])))

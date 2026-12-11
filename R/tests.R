@@ -27,8 +27,8 @@
 #'   those of `fit1`? Set to `FALSE` only for models that are nested in a way
 #'   the names cannot show (e.g. the same model under marker and variance
 #'   identification).
-#' @return A data frame with the test statistic, degrees of freedom, scaling
-#'   factors and p-value. For models with a residual correlation, column
+#' @return A data frame (class `mofia_lrt`) with the test statistic, degrees of
+#'   freedom, scaling factors and p-value. For models with a residual correlation, column
 #'   `psi_at_bound` names the fits whose residual-factor variance is at its
 #'   bound 0 (`"none"`, `"fit0"`, `"fit1"` or `"both"`).
 #' @details Both models must be fitted to the same cases and item responses,
@@ -83,7 +83,7 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
     out <- data.frame(test = "Likelihood ratio", LR = LR, df = df, statistic = LR,
                       p_value = stats::pchisq(LR, df, lower.tail = FALSE))
     if (!is.null(fit1$model$rescor)) out$psi_at_bound <- .bound_label(fit0, fit1)
-    return(out)
+    return(structure(out, class = c("mofia_lrt", "data.frame")))
   }
   info <- .info_choice(fit1, information)
   c0 <- fit0[["scaling"]][[info]]; c1 <- fit1[["scaling"]][[info]]
@@ -118,7 +118,30 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
   }
   out$p_value <- ifelse(is.finite(out$cd) & out$cd > 0, stats::pchisq(out$statistic, out$df, lower.tail = FALSE), NA)
   if (!is.null(fit1$model$rescor)) out$psi_at_bound <- .bound_label(fit0, fit1)
-  out
+  structure(out, class = c("mofia_lrt", "data.frame"))
+}
+
+#' @rdname mofia_lrt
+#' @param x A `mofia_lrt` object.
+#' @param digits Decimal places of the statistics (scaling factors: one more).
+#' @param ... Not used.
+#' @export
+print.mofia_lrt <- function(x, digits = 3, ...) {
+  if (!"test" %in% names(x) || !nrow(x) || anyNA(x$test)) return(NextMethod())
+  scaled <- any(x$test != "Likelihood ratio")
+  need <- c("test", "LR", "df", "statistic", "p_value", if (scaled) c("c0", "c1", "cd"))
+  if (!all(need %in% names(x))) return(NextMethod())
+  cat(if (scaled) "Scaled likelihood-ratio test (MLR)\n\n" else "Likelihood-ratio test\n\n")
+  f <- function(v, d = digits) formatC(v, digits = d, format = "f")
+  cols <- data.frame(LR = f(x$LR), df = as.character(x$df), stringsAsFactors = FALSE)
+  if (scaled) { cols$c0 <- f(x$c0, digits + 1); cols$c1 <- f(x$c1, digits + 1); cols$cd <- f(x$cd, digits + 1)
+                cols$statistic <- f(x$statistic) }
+  cols$p_value <- format.pval(x$p_value, digits = 2, eps = 1e-4)
+  if ("psi_at_bound" %in% names(x)) cols$psi_at_bound <- x$psi_at_bound
+  .print_rows(x$test, cols)
+  if (scaled && any(!is.finite(x$cd) | x$cd <= 0))
+    cat("No p-value where the scaling cd is not positive; see sb2010 in ?mofia_lrt.\n")
+  invisible(x)
 }
 
 # which of two fits with a residual correlation have its variance at the bound 0 ("none", "fit0", "fit1", "both"):
@@ -203,8 +226,8 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
 #'   the names: `"^lambda1\\[y1"` also matches items `y10`, `y11`, ...; end the
 #'   item name with its comma (`"^lambda1\\[y1,"`) to match it alone. The
 #'   result lists the tested parameters.
-#' @return A data frame with the Wald statistic, degrees of freedom, p-value and
-#'   the tested parameters. The fit must have converged; otherwise the test is
+#' @return A data frame (class `mofia_wald`) with the Wald statistic, degrees
+#'   of freedom, p-value and the tested parameters. The fit must have converged; otherwise the test is
 #'   refused.
 #' @examples
 #' data(parabelief)
@@ -246,6 +269,28 @@ mofia_wald <- function(fit, params, se = c("MLR", "ML", "MLF"), information = c(
   if (min(ev) <= 1e-12 * max(abs(ev)))
     stop("The covariance matrix of the tested parameters is not positive definite; no Wald test.", call. = FALSE)
   W <- drop(t(th / sv) %*% solve(R, th / sv))
-  data.frame(statistic = W, df = length(idx), p_value = stats::pchisq(W, length(idx), lower.tail = FALSE),
-             parameters = paste(nms[idx], collapse = ", "))
+  structure(data.frame(statistic = W, df = length(idx), p_value = stats::pchisq(W, length(idx), lower.tail = FALSE),
+                       parameters = paste(nms[idx], collapse = ", ")),
+            class = c("mofia_wald", "data.frame"))
+}
+
+#' @rdname mofia_wald
+#' @param x A `mofia_wald` object.
+#' @param digits Decimal places of the statistic.
+#' @param ... Not used.
+#' @export
+print.mofia_wald <- function(x, digits = 3, ...) {
+  if (!all(c("statistic", "df", "p_value", "parameters") %in% names(x)) || nrow(x) != 1) return(NextMethod())
+  cat(sprintf("Wald test that %s %s 0:\n", if (x$df == 1) "this parameter" else sprintf("these %d parameters", x$df),
+              if (x$df == 1) "is" else "are"))
+  # the names, wrapped at the separators (not inside a name)
+  p <- strsplit(x$parameters, ", ", fixed = TRUE)[[1]]; line <- ""
+  for (a in p) {
+    if (nzchar(line) && nchar(line) + nchar(a) + 2 > getOption("width") - 2) { cat("  ", line, ",\n", sep = ""); line <- a }
+    else line <- if (nzchar(line)) paste0(line, ", ", a) else a
+  }
+  cat("  ", line, "\n", sep = "")
+  cat(sprintf("\nstatistic = %s, df = %d, p_value = %s\n", formatC(x$statistic, digits = digits, format = "f"), x$df,
+              format.pval(x$p_value, digits = 2, eps = 1e-4)))
+  invisible(x)
 }

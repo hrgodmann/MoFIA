@@ -27,7 +27,7 @@
 #'   thresholds/intercepts are not moderated in any of the models. Each factor
 #'   needs at least one anchor, and at least one item must not be an anchor.
 #' @param ... Arguments of [mofia_model()] other than `loading_mod` and
-#'   `threshold_mod`, which this function sets: `items` or `loadings`,
+#'   `threshold_mod`, which this function sets: `items`, `model` or `loadings`,
 #'   `moderators`, `continuous`, `resvar_mod`, `mean_mod`, `var_mod`, `cor_mod`,
 #'   `identification`, `markers`, and so on. With
 #'   `identification = "marker"`, the markers must be anchors; by default each

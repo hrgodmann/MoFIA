@@ -21,7 +21,7 @@ thresholds/intercepts are not moderated in any of the models. Each factor
 needs at least one anchor, and at least one item must not be an anchor.}
 
 \item{...}{Arguments of \code{\link[=mofia_model]{mofia_model()}} other than \code{loading_mod} and
-\code{threshold_mod}, which this function sets: \code{items} or \code{loadings},
+\code{threshold_mod}, which this function sets: \code{items}, \code{model} or \code{loadings},
 \code{moderators}, \code{continuous}, \code{resvar_mod}, \code{mean_mod}, \code{var_mod}, \code{cor_mod},
 \code{identification}, \code{markers}, and so on. With
 \code{identification = "marker"}, the markers must be anchors; by default each

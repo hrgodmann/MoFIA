@@ -2,6 +2,7 @@
 % Please edit documentation in R/scoretest.R
 \name{mofia_score_test}
 \alias{mofia_score_test}
+\alias{print.mofia_score_test}
 \title{Score tests for moderation effects not in the model}
 \usage{
 mofia_score_test(
@@ -11,6 +12,8 @@ mofia_score_test(
   se = c("MLR", "ML"),
   adjust = "holm"
 )
+
+\method{print}{mofia_score_test}(x, n = 20, digits = 3, ...)
 }
 \arguments{
 \item{fit}{A fitted \code{mofia} object (the restricted model).}
@@ -30,14 +33,26 @@ threshold moderation of one item).}
 \item{se}{\code{"MLR"} (robust, default) or \code{"ML"} statistic for the p-values.}
 
 \item{adjust}{Method for adjusted p-values across the tests, passed to
-\code{\link[stats:p.adjust]{stats::p.adjust()}}.}
+\code{\link[stats:p.adjust]{stats::p.adjust()}} (one of \link[stats:p.adjust]{stats::p.adjust.methods}).}
+
+\item{x}{A \code{mofia_score_test} object.}
+
+\item{n}{Number of rows to print (the largest statistics first).}
+
+\item{digits}{Decimal places of the expected parameter changes.}
+
+\item{...}{Not used.}
 }
 \value{
-A data frame sorted by the statistic, with columns \code{test},
-\code{parameters}, \code{df}, \code{statistic}, \code{p}, \code{p_adj}, \code{statistic_ML} and (for
-single parameters) \code{epc}, or (for item groups) \code{not_tested}: the
-parameters of the group that are not identified on their own and were
-left out of its test (\code{df} counts the tested ones).
+A data frame (class \code{mofia_score_test}) sorted by the statistic,
+with columns \code{test}, \code{parameters}, \code{df}, \code{statistic}, \code{p}, \code{p_adj},
+\code{statistic_ML} and (for single parameters) \code{epc}, or (for item groups)
+\code{not_tested}: the parameters of the group that are not identified on their
+own and were left out of its test (\code{df} counts the tested ones). \code{print()}
+shows the first \code{n} rows with lavaan-style labels (\code{Aliens ~ Male} for
+threshold/intercept moderation, \verb{UB =~ Aliens x Age} for loading
+moderation, \code{UB ~ Age} for factor-mean moderation); \code{as.data.frame()}
+gives all columns with the parameter names.
 }
 \description{
 Tests whether moderation effects that are absent from a fitted model should
