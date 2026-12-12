@@ -44,9 +44,13 @@ latent-response residual correlation, not an observed-minus-implied
 data(parabelief)
 ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession",
         "Sorcery", "HauntedPlaces")
-fit <- mofia(mofia_model(parabelief, items = ub,
-                         rescor = list(items = c("Sorcery", "DevilPossession"), sign = 1)))
+m <- mofia_model(parabelief, items = ub,
+                 rescor = list(items = c("Sorcery", "DevilPossession"), sign = 1))
+\donttest{
+# a fit with a residual correlation takes several times as long as one without
+fit <- mofia(m)
 mofia_rescor(fit)
+}
 }
 \seealso{
 \code{\link[=mofia_model]{mofia_model()}} (section \emph{Residual correlation})

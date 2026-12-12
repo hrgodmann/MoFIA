@@ -39,10 +39,22 @@ result lists the tested parameters.}
 \value{
 A data frame (class \code{mofia_wald}) with the Wald statistic, degrees
 of freedom, p-value and the tested parameters. The fit must have converged; otherwise the test is
-refused.
+refused. A test that includes a parameter with separation (\verb{$separation}
+of the fit: no finite estimate, or not informed by the data) is refused as
+well, rather than tested without it, and so is one that includes a
+residual-variance parameter without a standard error (at a verified
+boundary, or held at its value; see \code{\link[=mofia]{mofia()}}, \emph{Residual variances at
+zero}).
 }
 \description{
 Wald test that a set of parameters is zero
+}
+\details{
+With a continuous moderator, Wald tests of loading moderation and
+factor-variance moderation can reject a true null hypothesis too often in
+samples of a few hundred. For these effects, prefer a likelihood-ratio
+test (\code{\link[=mofia_lrt]{mofia_lrt()}}, \code{\link[=anova.mofia]{anova.mofia()}}) in such samples; see
+\code{\link[=summary.mofia]{summary.mofia()}}.
 }
 \examples{
 data(parabelief)

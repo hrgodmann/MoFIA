@@ -33,7 +33,8 @@ moderated loadings (\code{"loadings"}) or with any moderation (\code{"items"}; w
 curves. Default: mean - 1 SD, mean, mean + 1 SD for a continuous
 moderator, all values otherwise.}
 
-\item{at}{Named list of values for the other moderator variables.}
+\item{at}{Named list of values for the other moderator variables (an
+unknown name is an error).}
 
 \item{level}{Confidence level of the bands.}
 

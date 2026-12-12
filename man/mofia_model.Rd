@@ -28,7 +28,10 @@ mofia_model(
 )
 }
 \arguments{
-\item{data}{A data frame containing the items and moderators.}
+\item{data}{A data frame containing the items and moderators. Categorical
+items are integer-coded or ordered factors (taken by the order of their
+levels); continuous items are numeric, with at least two distinct observed
+values. Infinite item values are an error (recode them as \code{NA}).}
 
 \item{items}{Character vector of item names. Can be omitted when \code{loadings}
 is a named list.}
@@ -127,13 +130,45 @@ same data frame is attached as \verb{$issues} to the warning (class
 patterns (\code{status} \code{"not_identified"}), to the error (class
 \code{"mofia_identification_error"}), so that callers can handle them
 without parsing messages.}
-\item{\code{separation}}{Groups of a binary moderator in which a categorical
-item whose thresholds depend on that moderator has all its observed
-responses in its lowest or in its highest category (separation: the
-threshold moderation effect has no finite estimate); a data frame with
-one row per parameter (\code{item}, \code{moderator}, \code{evidence}, \code{parameters},
-\code{source}), \code{NULL} if there are none. \code{\link[=mofia]{mofia()}} reports it with a
-warning.}
+\item{\code{separation}}{Groups of cases in which a categorical item has all
+its observed responses in its lowest or in its highest category, while
+the item's thresholds can move that group alone (separation), and the
+coefficients this takes from the model. Groups are sought among the
+distinct values of the item's two-valued threshold moderators and of
+their combinations: a group of a binary moderator, or a level of a
+factor, the reference level included. When a single moderator with more
+than two values moderates the item's thresholds, separation along it is
+also found: the item's categories in order along the moderator without
+overlap (values where adjacent categories meet are allowed); then the
+item's thresholds and the effect diverge, and its loadings are judged
+on the cases at the meeting values. These are sufficient conditions: a
+direction that moves several groups together (e.g. one group to its
+highest and another to its lowest category), or separation along a
+moderator when further moderators also moderate the item's thresholds,
+is not detected. A data frame with one row
+per parameter (\code{item}, \code{moderator}, \code{evidence}, \code{parameters}, \code{source},
+\code{role}), \code{NULL} if there are none. \code{\link[=mofia]{mofia()}} reports it with a
+warning. The likelihood then has no finite maximum: the group's
+threshold location moves outward without bound, and in the limit its
+responses to the item carry no information. Role \code{"diverges"}: the
+threshold moderation effect, and the item's thresholds when the other
+group is not coded 0 (e.g. when the separated group is the reference
+level of a factor, or the moderator is coded 1/2). Role
+\code{"not_informed"}: loading coefficients of the item that only the
+separated group informed, e.g. its loading moderation by that
+moderator. Which coefficients are flagged follows from the item's
+design on the cases outside the separated group, so interactions and
+other moderators are covered; a combination of flagged coefficients can
+still be estimable (such as the other group's loading). No standard
+error, test or interval is given for flagged parameters. When the
+thresholds are flagged, the information matrix is singular and the fit
+has no standard errors at all (a limitation until the fit of the
+limiting model is added); coding the moderator so that the separated
+group is 1 and the other 0, or choosing another reference level for a
+factor, gives an equivalent model in which only the moderation effects
+are flagged. An extreme group of a
+moderator that moderates the item's loading but not its thresholds is
+not separation; \code{mofia_model()} warns about it.}
 }
 }
 \description{
@@ -210,7 +245,11 @@ thresholds). Patterns identified only through the moderated loadings (a
 mean shift that is absorbed unless those loading effects are not zero), or
 only through the functional form of the moderation (for example,
 exponential variance against linear loadings for a continuous moderator)
-give a warning. These checks look at each factor separately and are
+give a warning. Such a model can be fitted without any sign of trouble
+(converged, positive definite information), but tests of the parameters
+concerned can reject a true null hypothesis far too often, Wald tests more
+than likelihood-ratio tests (the vignette reports a simulation). Keep an
+anchor item. These checks look at each factor separately and are
 sufficient conditions, not a proof of identification: \code{\link[=mofia]{mofia()}}
 additionally checks that the information matrix at the solution is positive
 definite. Which items are invariant is an

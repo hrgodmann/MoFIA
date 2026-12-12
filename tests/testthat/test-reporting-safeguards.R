@@ -17,6 +17,7 @@ lin_cov_model <- function(d)
               var_mod = list(F1 = "z"), mean_mod = FALSE, cor_mod = TRUE, cov_param = "linear")
 
 test_that("unidentified models are refused: saturated designs, linear covariances, a shared cross-loaded anchor (6)", {
+  skip_on_cran()                                     # about 9 s
   # (a) the variance and all loadings depend on a saturated design of binary moderators (3 x 2 cells)
   set.seed(2); n <- 1500; g <- factor(sample(c("a", "b", "c"), n, TRUE)); z <- stats::rbinom(n, 1, .5)
   eta <- stats::rnorm(n, 0.3 * (g == "b") - 0.2 * z, exp(0.2 * (g == "c")))
@@ -70,8 +71,10 @@ test_that("a residual variance at its boundary 0 is named, not reported as a sad
   names(d) <- it <- paste0("y", 1:6); d$Age <- 40 + 12 * age
   m <- mofia_model(d, items = it, moderators = ~ Age, standardize = TRUE, continuous = it, loading_mod = character(0),
                    threshold_mod = character(0), resvar_mod = character(0))
-  expect_warning(f <- mofia(m), "residual variance of 'y1' is practically 0 \\(a Heywood case\\)")
-  expect_identical(f$status, "singular"); expect_identical(f$heywood, "y1"); expect_false(f$converged)
+  # decided by the likelihood at 0 (audit S5/S11): a verified boundary, converged (before: "singular")
+  expect_warning(f <- mofia(m), "residual variance of 'y1' \\(all cases\\) is 0 at the maximum")
+  expect_identical(f$status, "ok"); expect_identical(f$heywood, "y1"); expect_true(f$converged)
+  expect_true(f$heywood_parameters$verified)
   expect_output(print(f), "Heywood case")
 })
 
@@ -80,14 +83,16 @@ test_that("separation is reported in the fit, its print, and the tests that invo
   data(parabelief, package = "MoFIA")
   set.seed(3); d <- parabelief; d$Sep <- ifelse(d$Male == 0, stats::rbinom(nrow(d), 1, .4), 0)   # no man endorses Sep
   expect_warning(f <- mofia(mofia_model(d, items = c(ub, "Sep"), moderators = c("Age", "Male"), threshold_mod = "Sep")),
-                 "Separation: item 'Sep' by 'Male'")
+                 "Separation: item 'Sep' \\(all \\d+ responses with Male = 1 in the lowest category\\)")
   expect_identical(f$separation$parameters, "beta[Sep,Male]"); expect_identical(f$separation$source, "data")
-  expect_output(print(f), "Separation \\(no finite estimate")
-  expect_warning(mofia_wald(f, "beta[Sep,Male]"), "Separation: beta\\[Sep,Male\\]")
+  expect_identical(f$separation$role, "diverges")
+  expect_output(print(f), "Separation \\(see \\$separation\\): no finite estimate: beta\\[Sep,Male\\]")
+  # a test of the separated effect is refused; one of another effect of the same item is not
+  expect_error(mofia_wald(f, "beta[Sep,Male]"), "No Wald test: beta\\[Sep,Male\\] has no estimate because of separation")
   expect_no_warning(mofia_wald(f, "beta[Sep,Age]"))
   f0 <- suppressWarnings(mofia(mofia_model(d, items = c(ub, "Sep"), moderators = c("Age", "Male"))))
-  expect_warning(mofia_lrt(f0, f), "has separation")
-  expect_warning(mofia_score_test(f, by = "item"), "has separation")
+  expect_error(mofia_lrt(f0, f), "has separation", class = "mofia_lrt_unavailable")
+  expect_error(mofia_score_test(f, by = "item"), "has separation")
   # along a continuous moderator: a note after fitting (the threshold shift spans thousands of logits); a fitted value
   # cannot tell divergence from a large finite effect, so it is a large shift, not separation
   d$Sep2 <- as.integer(d$Age > stats::median(d$Age))

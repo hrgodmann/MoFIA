@@ -33,7 +33,8 @@
 #'   that loads on several factors, one panel per factor, each varying that
 #'   factor with the others held at 0 (so that the moderation of every loading
 #'   is shown); with `factor`, only that factor's panel.
-#' @param at Named list of values for the other moderator variables.
+#' @param at Named list of values for the other moderator variables (an
+#'   unknown name is an error).
 #' @param level Confidence level of the bands.
 #' @param se Standard-error type for the bands; see [vcov.mofia()].
 #' @param ... Further graphical parameters passed to [graphics::plot()].
@@ -54,6 +55,14 @@ plot.mofia <- function(x, type = c("factors", "loadings", "items"), moderator = 
   if (!length(des$vars)) stop("The model has no moderators.")
   if (is.null(moderator)) moderator <- des$vars[1]
   if (!moderator %in% des$vars) stop("Unknown moderator variable: ", moderator, " (one of: ", paste(des$vars, collapse = ", "), ")")
+  if (length(at)) {
+    if (!is.list(at) || is.null(names(at)) || any(!nzchar(names(at))))
+      stop("'at' must be a named list of values of moderator variables.", call. = FALSE)
+    bad <- setdiff(names(at), des$vars)
+    if (length(bad))
+      stop("Unknown moderator variable(s) in 'at': ", paste(bad, collapse = ", "), " (one of: ",
+           paste(des$vars, collapse = ", "), ").", call. = FALSE)
+  }
   inf <- des$info[[moderator]]
   grid <- if (type == "items") {
     if (!is.null(values)) values
@@ -65,6 +74,7 @@ plot.mofia <- function(x, type = c("factors", "loadings", "items"), moderator = 
   X <- .design_X(model, nd)
   th <- x$coefficients; pt <- model$par
   V <- if (type == "items") NULL else tryCatch(vcov(x, se), error = function(e) NULL)
+  if (!is.null(V)) V[is.na(V)] <- 0                  # a parameter at a verified boundary: no band contribution
   if (type != "items" && is.null(V)) message("No standard errors available; the plot shows estimates without bands.")
   z <- stats::qnorm(1 - (1 - level) / 2)
   cont <- inf$type == "continuous"

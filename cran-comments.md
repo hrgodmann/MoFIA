@@ -2,6 +2,11 @@
 
 This is the first CRAN submission of MoFIA.
 
+<!-- TO UPDATE BEFORE SUBMISSION: the results below are those of the release candidate of 4 December 2026 (branch
+cran-prep, 67465f9), not of the current code. Set the release version and Date in DESCRIPTION, then rerun
+R CMD check --as-cran locally, on win-builder and on the GitHub Actions platforms for the commit that is submitted,
+and replace these results. -->
+
 ## R CMD check results
 
 0 errors | 0 warnings | 1 note

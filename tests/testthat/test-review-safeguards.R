@@ -152,7 +152,7 @@ test_that("a shallow saddle of continuous items is a saddle; a Heywood case at a
   Q <- qr.Q(qr(cbind(1, matrix(stats::rnorm(n * p), n, p))))[, -1] * sqrt(n)
   S <- matrix(c(1, .7, .7, .7, 1, .39, .7, .39, 1), p, p)
   d <- as.data.frame(Q %*% chol(S)); names(d) <- it
-  expect_warning(h <- mofia(mofia_model(d, items = it, continuous = it)), "residual variance of 'y1' \\(all cases\\) is practically 0")
+  expect_warning(h <- mofia(mofia_model(d, items = it, continuous = it)), "residual variance of 'y1' \\(all cases\\) is 0 at the maximum")
   expect_identical(h$heywood, "y1"); expect_identical(h$status, "ok")
 })
 
@@ -172,20 +172,27 @@ test_that("separation comes from the data only; a large fitted shift is a note, 
   set.seed(16); n <- 500; eta <- stats::rnorm(n); z <- c(rep(0, n - 16), rep(1, 16)); it <- c("a", "b", "c")
   d <- data.frame(z); d[it] <- sapply(1:3, function(j) eta + stats::rnorm(n, sd = .25))
   d$bin <- stats::rbinom(n, 1, stats::plogis(-1.5 + 1.1 * eta)); d$bin[z == 1] <- 0
-  f <- mofia(mofia_model(d, items = c(it, "bin"), continuous = it, moderators = "z", loading_mod = "bin",
-                         mean_mod = FALSE, var_mod = FALSE))
-  expect_null(f$separation); expect_null(f$large_shift)  # an extreme group does not make a loading effect diverge
+  # an extreme group of a moderator of the item's loading but not its thresholds is not separation; it is a warning
+  # when the model is built (the likelihood may have no finite maximum), and here the fit is finite
+  expect_warning(m <- mofia_model(d, items = c(it, "bin"), continuous = it, moderators = "z", loading_mod = "bin",
+                                  mean_mod = FALSE, var_mod = FALSE),
+                 "Item 'bin' has all 16 responses with z = 1 in its lowest category: the loading depends on that moderator")
+  f <- mofia(m)
+  expect_null(f$separation); expect_null(f$large_shift)
   mk <- function(x, y) {
     set.seed(12); n <- length(x); eta <- stats::rnorm(n); d <- data.frame(x = x, y = y)
     d[it] <- replicate(3, eta + stats::rnorm(n, sd = .7))
     mofia_model(d, items = c(it, "y"), continuous = it, moderators = "x", threshold_mod = "y", mean_mod = FALSE,
                 var_mod = FALSE)
   }
-  # complete separation in a binary moderator: one row, both groups' evidence
+  # complete separation in a binary moderator (the item is a function of it): no case informs the item, so its
+  # threshold, its threshold effect and its loading are all flagged, each row with both groups' evidence
   w <- character(0)
   s3 <- withCallingHandlers(mofia(mk(rep(0:1, each = 100), rep(0:1, each = 100))),
                             warning = function(x) { w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") })
-  expect_identical(nrow(s3$separation), 1L); expect_match(s3$separation$evidence, "x = 0 .* x = 1")
+  expect_identical(stats::setNames(s3$separation$role, s3$separation$parameters),
+                   c("tau[y,1]" = "diverges", "beta[y,x]" = "diverges", "lambda0[y,eta]" = "not_informed"))
+  expect_match(s3$separation$evidence, "x = 0 .* x = 1")
   expect_identical(sum(grepl("^Separation", w)), 1L)
   # a large finite slope with overlap: a note, not separation
   x <- c(rep(-1, 100), rep(0, 100), rep(1, 100), -.0001, .0001); y <- c(rep(0, 100), rep(0:1, 50), rep(1, 100), 1, 0)
@@ -247,13 +254,14 @@ test_that("Heywood screen uses the conditional variance, and the boundary note r
   d <- as.data.frame(Q %*% chol(S)); names(d) <- it
   h <- suppressWarnings(mofia(mofia_model(d, items = it, continuous = it)))
   expect_identical(h$heywood, "y1")
-  expect_warning(mofia_wald(h, "omega0[y1]"), "Heywood case")
+  expect_error(mofia_wald(h, "omega0[y1]"), "boundary")          # a verified boundary: no Wald test of it
   expect_warning(confint(h, "omega0[y1]"), "Heywood case")
   expect_output(print(summary(h)), "Heywood case")
   expect_output(print(h), "Heywood case")
 })
 
 test_that("WLE with very steep items: the maximum with the larger weighted likelihood, logit and probit", {
+  skip_on_cran()                                     # about 6 s
   g <- all_patterns(5); m <- mofia_model(g, items = names(g)); b <- c(.745, 1.733, -1.053, -1.141, -.803)
   for (link in c("logit", "probit")) {
     a <- c(5000, 1.02, 1.42, .95, 1.14)
@@ -292,17 +300,16 @@ test_that("a scale() defined where the formula was written is not taken for base
   })
 })
 
-test_that("separation of a parameter whose item name has a comma warns in Wald tests; anova() warns once per model", {
+test_that("separation of a parameter whose item name has a comma refuses its Wald test; anova() names the model", {
   ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession", "Sorcery", "HauntedPlaces")
   set.seed(3); d <- parabelief; d[["sep, item"]] <- ifelse(d$Male == 0, stats::rbinom(nrow(d), 1, .4), 0)
   mk <- function(free) suppressWarnings(mofia(mofia_model(d, items = c(ub, "sep, item"), moderators = c("Age", "Male"),
                                                           threshold_mod = if (free) "sep, item" else NULL)))
   f <- mk(TRUE); f0 <- mk(FALSE)
   expect_identical(f$separation$parameters, "beta[sep, item,Male]")
-  expect_warning(mofia_wald(f, "beta[sep, item,Male]"), "Separation: beta\\[sep, item,Male\\]")
-  w <- character(0)
-  withCallingHandlers(anova(f0, f), warning = function(x) { w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") })
-  expect_identical(sum(grepl("has separation", w)), 1L)
+  expect_error(mofia_wald(f, "beta[sep, item,Male]"), "No Wald test: beta\\[sep, item,Male\\] has no estimate")
+  # the comparison is not available (the supremum of the separated fit is not verified), and says which model
+  expect_error(anova(f0, f), "'f' has separation \\(sep, item;", class = "mofia_lrt_unavailable")
 })
 
 test_that("a failed last random start keeps its row, with no log-likelihood", {
@@ -442,21 +449,23 @@ test_that("a residual variance at its boundary in one group is named, and its te
   it <- c("y1", "y2", "y3")
   expect_warning(f <- mofia(mofia_model(d, items = it, continuous = it, moderators = "z", mean_mod = FALSE,
                                         var_mod = FALSE, threshold_mod = TRUE, loading_mod = TRUE, resvar_mod = TRUE)),
-                 "'y1' \\(z = 1\\).*standard errors of omega\\[y1,z\\] and tests of them")
+                 "'y1' \\(z = 1\\) is 0 at the maximum.*omega\\[y1,z\\] has no standard error")
   expect_identical(f$heywood, "y1")
-  expect_warning(mofia_wald(f, "omega[y1,z]"), "Heywood case: omega\\[y1,z\\]")
-  expect_warning(generics::tidy(f, conf.int = TRUE), "Heywood case")
+  expect_error(mofia_wald(f, "omega[y1,z]"), "omega\\[y1,z\\] is at the boundary")
+  if (requireNamespace("generics", quietly = TRUE))   # a suggested package
+    expect_warning(generics::tidy(f, conf.int = TRUE), "Heywood case")
   # the baseline is group 0's residual variance, estimated from its cases alone: no note
   expect_no_warning(confint(f, "omega0[y1]"))
-  expect_output(print(summary(f)), "'y1' \\(z = 1\\).*of log var\\(\\.y1\\) ~ z \\(omega\\[y1,z\\]\\) are not valid")
+  expect_output(print(summary(f)), "'y1' \\(z = 1\\).*log var\\(\\.y1\\) ~ z \\(omega\\[y1,z\\]\\) has no standard error")
   # a model comparison names the same parameters
   f0 <- suppressWarnings(mofia(mofia_model(d, items = it, continuous = it, moderators = "z", mean_mod = FALSE,
                                            var_mod = FALSE, threshold_mod = TRUE, loading_mod = FALSE, resvar_mod = TRUE)))
+  # both have the same verified boundary, and the tested parameters are not at it: the test as usual, without warning
   w <- character(0)
-  withCallingHandlers(mofia_lrt(f0, f), warning = function(x) { w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") })
-  expect_identical(grep("Heywood", w, value = TRUE),
-                   sprintf("'%s' has a Heywood case (residual variance of 'y1' (z = 1) practically 0): tests of omega[y1,z] are not valid.",
-                           c("fit0", "fit1")))
+  lr <- withCallingHandlers(mofia_lrt(f0, f), warning = function(x) { w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") })
+  expect_length(grep("Heywood", w), 0)
+  expect_false(is.na(lr$p_value)); expect_null(lr$reason)
+  expect_output(print(lr), "Both models have the residual variance of 'y1' \\(z = 1\\) at 0")
   # coded the other way round, the baseline is the boundary group's: noted as well
   d$z <- 1 - d$z
   f <- suppressWarnings(mofia(mofia_model(d, items = it, continuous = it, moderators = "z", mean_mod = FALSE,
@@ -491,12 +500,15 @@ test_that("tidy(), confint(), score and LR tests carry the notes the fit already
                                         var_mod = FALSE, resvar_mod = rm)
   f <- suppressWarnings(mofia(m()))
   expect_identical(f$heywood, "y1")
-  expect_warning(generics::tidy(f), "Heywood case: omega0\\[y1\\]")
+  if (requireNamespace("generics", quietly = TRUE))   # a suggested package
+    expect_warning(generics::tidy(f), "Heywood case: omega0\\[y1\\]")
   expect_warning(confint(f, "omega0[y1]"), "Heywood case")
-  expect_warning(mofia_score_test(f, candidates = "omega[y1,x]"), "score test of omega\\[y1,x\\] is not valid")
+  expect_error(mofia_score_test(f, candidates = "omega[y1,x]"), "verified boundary")   # not available at a boundary
   larger <- suppressWarnings(mofia(m("y1"), start = coef(f)))
   w <- character(0)
-  withCallingHandlers(mofia_lrt(f, larger), warning = function(x) { w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") })
-  expect_identical(sum(grepl("has a Heywood case", w)), 2L)            # both fits
-  expect_true(any(grepl("'y1' (all cases) practically 0): tests of omega0[y1], omega[y1,x] are not valid", w, fixed = TRUE)))
+  lr <- withCallingHandlers(mofia_lrt(f, larger), warning = function(x) { w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") })
+  expect_identical(sum(grepl("has a Heywood case", w)), 0L)            # verified boundaries: the result says it
+  # y1 at 0 in both fits, and the tested omega[y1,x] is at that boundary: a test of the boundary itself, no p-value
+  expect_true(is.na(lr$p_value)); expect_identical(lr$reason, "boundary_tested")
+  expect_output(print(lr), "the test is about the boundary itself")
 })

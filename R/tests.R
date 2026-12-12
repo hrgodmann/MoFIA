@@ -26,7 +26,7 @@
 #' @param check_nested Stop if the parameter names of `fit0` are not a subset of
 #'   those of `fit1`? Set to `FALSE` only for models that are nested in a way
 #'   the names cannot show (e.g. the same model under marker and variance
-#'   identification).
+#'   identification); such a pair is then compared with a warning.
 #' @return A data frame (class `mofia_lrt`) with the test statistic, degrees of
 #'   freedom, scaling factors and p-value. For models with a residual correlation, column
 #'   `psi_at_bound` names the fits whose residual-factor variance is at its
@@ -35,10 +35,36 @@
 #'   use the same link for categorical items, and have converged (positive
 #'   definite information, see [mofia()]); every moderator of `fit0` must be a
 #'   moderator of `fit1` with the same values. Otherwise the test stops with the
-#'   reason. A clearly negative likelihood-ratio statistic (below -0.01) means
+#'   reason. A comparison also needs the maximum of both models to be
+#'   verified: it is not available if a fit has not converged, was fitted with
+#'   `compute_se = FALSE`, has its residual correlation at an unverified bound,
+#'   or has separation (`$separation`: the likelihood has no finite maximum, and
+#'   that the fit reached its supremum is not verified). These stop with an
+#'   error of class `"mofia_lrt_unavailable"` whose field `reason` is
+#'   `"not_converged"`, `"not_verified"`, `"boundary_unverified"` or
+#'   `"separation"`. A fit with a residual variance at a verified boundary
+#'   (see [mofia()], *Residual variances at zero*) is a verified maximum: when
+#'   both models have the same residual variances at 0 (the same cases), the
+#'   test is as usual (the variances at 0 held in both; the degrees of freedom
+#'   stay those of the nested models, and the boundary is a data-selected
+#'   event); otherwise the statistic is shown, but its reference distribution
+#'   is not established, so `p_value` is `NA` and column `reason` is
+#'   `"boundary_differs"`; the same, with `reason` `"boundary_tested"`, when
+#'   the boundary is the same but the tested parameters include parameters at
+#'   it (the test is then about the boundary itself). The Satorra-Bentler (2010) test is not available
+#'   with such a fit (`reason` `"boundary"`). A clearly negative likelihood-ratio statistic (below -0.01) means
 #'   that the models are not nested or that a fit did not reach its maximum, and
 #'   is an error. Scaled statistics are asymptotic mean corrections; their
 #'   finite-sample calibration is not guaranteed.
+#'
+#'   The scaling `cd` is a difference of two large numbers. When the restricted
+#'   model fits much worse (far from the null hypothesis), it can become small or
+#'   negative: the scaled statistic is then inflated, or it has no p-value
+#'   (`NA`), although the comparison is a clear rejection. `print()` then adds
+#'   the unscaled likelihood-ratio test, when `cd` is not positive or below half
+#'   of the smaller of `c0` and `c1` (a heuristic threshold), and [anova.mofia()]
+#'   does the same. With `cd` not positive, `sb2010 = TRUE` gives a strictly
+#'   positive scaled alternative.
 #'
 #'   With a residual correlation ([mofia_model()], `rescor`), both models need
 #'   the same pair and sign, and a fit at the bound must be a verified maximum
@@ -71,19 +97,26 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
   if (!inherits(fit0, "mofia") || !inherits(fit1, "mofia")) stop("Both models must be fitted 'mofia' objects.")
   if (fit0$npar >= fit1$npar) stop("'fit0' must have fewer parameters than 'fit1'.")
   .lrt_check(fit0, fit1)
-  if (check_nested && !all(names(fit0$coefficients) %in% names(fit1$coefficients)))
-    stop("'fit0' is not nested in 'fit1' (parameter names); use check_nested = FALSE to override.")
+  if (!all(names(fit0$coefficients) %in% names(fit1$coefficients))) {
+    if (check_nested) stop("'fit0' is not nested in 'fit1' (parameter names); use check_nested = FALSE to override.")
+    warning("'fit0' is not nested in 'fit1' by parameter names; the test is only valid for nested models.", call. = FALSE)
+  }
   p0 <- fit0$npar; p1 <- fit1$npar; L0 <- fit0$loglik; L1 <- fit1$loglik
   LR <- -2 * (L0 - L1); df <- p1 - p0
   if (LR < -0.01)
     stop(sprintf(paste0("The larger model has the lower log-likelihood (LR = %.3f): the models are not nested, ",
                         "or one fit did not reach its maximum (try starts > 1)."), LR), call. = FALSE)
   LR <- max(LR, 0)
+  # residual variances at a verified boundary (see mofia(), Heywood cases): both maxima are verified, so the statistic
+  # is shown; with the same boundary in both models the test is as usual (the variance at 0 held in both), otherwise its
+  # calibration is not established and the p-value is withheld (column 'reason')
+  breason <- .boundary_reason(fit0, fit1)
   if (!scaled) {
     out <- data.frame(test = "Likelihood ratio", LR = LR, df = df, statistic = LR,
                       p_value = stats::pchisq(LR, df, lower.tail = FALSE))
     if (!is.null(fit1$model$rescor)) out$psi_at_bound <- .bound_label(fit0, fit1)
-    return(structure(out, class = c("mofia_lrt", "data.frame")))
+    if (!is.na(breason)) { out$p_value <- NA_real_; out$reason <- breason }
+    return(structure(out, class = c("mofia_lrt", "data.frame"), boundary = .boundary_text(fit0, fit1)))
   }
   info <- .info_choice(fit1, information)
   c0 <- fit0[["scaling"]][[info]]; c1 <- fit1[["scaling"]][[info]]
@@ -94,6 +127,15 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
   cd <- (f0 * c0 - f1 * c1) / (p0 - p1)
   out <- data.frame(test = "Satorra-Bentler (2001)", LR = LR, df = df, c0 = c0, c1 = c1, cd = cd,
                     statistic = LR / cd)
+  sb_reason <- NA_character_
+  if (sb2010 && (!is.null(fit0$boundary) || !is.null(fit1$boundary))) {
+    # it evaluates the information of fit1 at fit0's estimates, which a boundary fit holds only as a convention
+    warning(paste0("The Satorra-Bentler (2010) test is not available for a fit with a residual variance at a verified ",
+                   "boundary (see $heywood_parameters)."), call. = FALSE)
+    out <- rbind(out, data.frame(test = "Satorra-Bentler (2010)", LR = LR, df = df, c0 = c0, c1 = NA_real_,
+                                 cd = NA_real_, statistic = NA_real_))
+    sb_reason <- "boundary"; sb2010 <- FALSE
+  }
   if (sb2010) {
     if (!all(names(fit0$coefficients) %in% names(fit1$coefficients)))
       stop("The Satorra-Bentler (2010) test needs the restricted estimates in the larger model's parameterization; ",
@@ -118,7 +160,56 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
   }
   out$p_value <- ifelse(is.finite(out$cd) & out$cd > 0, stats::pchisq(out$statistic, out$df, lower.tail = FALSE), NA)
   if (!is.null(fit1$model$rescor)) out$psi_at_bound <- .bound_label(fit0, fit1)
-  structure(out, class = c("mofia_lrt", "data.frame"))
+  if (!is.na(breason) || !is.na(sb_reason)) {
+    out$reason <- NA_character_
+    if (!is.na(sb_reason)) out$reason[out$test == "Satorra-Bentler (2010)"] <- sb_reason
+    if (!is.na(breason)) { out$p_value <- NA_real_; out$reason[is.na(out$reason)] <- breason }
+  }
+  structure(out, class = c("mofia_lrt", "data.frame"), boundary = .boundary_text(fit0, fit1))
+}
+
+# The cases whose residual variance is at a verified boundary, by item ("item: case indices"), for comparing fits
+.boundary_cases <- function(fit) {
+  b <- fit$boundary; if (is.null(b)) return(character(0))
+  m <- fit$model; f <- b$face
+  vapply(unique(f$item), function(j) {
+    o <- !is.na(m$Y[, j]); rows <- f[f$item == j, , drop = FALSE]
+    at <- if (is.na(rows$q[1])) o else o & m$X[, rows$q[1]] %in% rows$value
+    sprintf("%s: %s", m$items[j], paste(which(at), collapse = ","))
+  }, "")
+}
+# do two fits have the same verified boundary (the same cases with a residual variance of 0, or none)?
+.same_boundary <- function(fit0, fit1) setequal(.boundary_cases(fit0), .boundary_cases(fit1))
+# parameters of fit1 that fit0 lacks (the tested ones) and that are at a verified boundary in fit1
+.boundary_tested <- function(fit0, fit1) {
+  h <- fit1$heywood_parameters; if (is.null(fit1$boundary) || !is.data.frame(h)) return(character(0))
+  intersect(setdiff(names(fit1$coefficients), names(fit0$coefficients)), h$parameter[h$verified])
+}
+# Why a likelihood-ratio test between two fits has no p-value because of residual variances at a verified boundary:
+# "boundary_differs" (not the same cases at 0), "boundary_tested" (the same, but the tested parameters include
+# parameters at that boundary: the test is about the boundary itself), NA (none: the test is as usual)
+.boundary_reason <- function(fit0, fit1) {
+  if (!.same_boundary(fit0, fit1)) "boundary_differs" else if (length(.boundary_tested(fit0, fit1))) "boundary_tested"
+  else NA_character_
+}
+# a sentence on the verified boundaries of two fits for print.mofia_lrt() and anova(); NULL if there is none
+.boundary_text <- function(fit0, fit1, nm = c("fit0", "fit1")) {
+  l <- list(.heywood_label(fit0)[.heywood_verified(fit0)], .heywood_label(fit1)[.heywood_verified(fit1)])
+  has <- lengths(l) > 0
+  if (!any(has)) return(NULL)
+  tested <- .boundary_tested(fit0, fit1)
+  if (.same_boundary(fit0, fit1) && length(tested))
+    return(sprintf(paste0("Both models have the residual variance of %s at 0 (a verified boundary), and the parameters ",
+                          "tested include %s at that boundary: the test is about the boundary itself, whose reference ",
+                          "distribution is not established, so there is no p-value (reason \"boundary_tested\")."),
+                   paste(l[[1]], collapse = ", "), paste(tested, collapse = ", ")))
+  if (.same_boundary(fit0, fit1))
+    return(sprintf(paste0("Both models have the residual variance of %s at 0 (a verified boundary); the test compares ",
+                          "the models with that variance at 0, a data-selected event."), paste(l[[1]], collapse = ", ")))
+  sprintf(paste0("The models differ in their residual variances at 0 (a verified boundary: %s). Both maxima are ",
+                 "verified, so the statistic is shown, but its reference distribution is not established when the ",
+                 "boundary differs between the models: no p-value (reason \"boundary_differs\")."),
+          paste(sprintf("%s in '%s'", vapply(l[has], paste, "", collapse = ", "), nm[has]), collapse = "; "))
 }
 
 #' @rdname mofia_lrt
@@ -139,9 +230,34 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
   cols$p_value <- format.pval(x$p_value, digits = 2, eps = 1e-4)
   if ("psi_at_bound" %in% names(x)) cols$psi_at_bound <- x$psi_at_bound
   .print_rows(x$test, cols)
-  if (scaled && any(!is.finite(x$cd) | x$cd <= 0))
-    cat("No p-value where the scaling cd is not positive; see sb2010 in ?mofia_lrt.\n")
+  if (scaled) for (i in seq_len(nrow(x))) {
+    if ("reason" %in% names(x) && !is.na(x$reason[i])) next      # no p-value for another reason (see below)
+    note <- .cd_note(x$LR[i], x$df[i], x$c0[i], x$c1[i], x$cd[i])
+    if (!is.null(note)) cat(sprintf("%s: %s.\n", x$test[i], note))
+  }
+  bt <- attr(x, "boundary")
+  if (!is.null(bt)) cat(bt, "\n", sep = "")
+  if (scaled && any(!is.finite(x$cd) | x$cd <= 0) && !any(x$test == "Satorra-Bentler (2010)") &&
+      !any(c("boundary_differs", "boundary_tested") %in% x$reason))
+    cat("The strictly positive Satorra-Bentler (2010) version is available with sb2010 = TRUE (see ?mofia_lrt).\n")
   invisible(x)
+}
+
+# The scaling of the Satorra-Bentler (2001) difference test, cd = (p0 c0 - p1 c1) / (p0 - p1), is a difference of two
+# large numbers. Far from the null hypothesis (a restricted model that fits much worse) c0 moves, and cd can become
+# small or negative: the scaled statistic is then inflated or has no p-value, although the comparison is a clear
+# rejection. A note with the unscaled test is given when cd is not positive or below half of the smaller of the two
+# scaling factors (a heuristic threshold); NULL otherwise.
+.cd_note <- function(LR, df, c0, c1, cd) {
+  if (!all(is.finite(c(LR, c0, c1)))) return(NULL)
+  low <- !is.finite(cd) || cd <= 0
+  if (!low && cd >= min(c0, c1) / 2) return(NULL)
+  sprintf(paste0("the scaling cd (%s) is %s the scaling factors of the two models (%.3f and %.3f), as when the ",
+                 "restricted model fits much worse; the scaled statistic is %s. The unscaled likelihood-ratio test ",
+                 "gives LR = %.2f, df = %d, p %s"),
+          if (is.finite(cd)) sprintf("%.3f", cd) else "not finite", if (low) "not positive, unlike" else "far below",
+          c0, c1, if (low) "not defined" else "inflated", LR, as.integer(df),
+          { p <- stats::pchisq(LR, df, lower.tail = FALSE); if (p < 1e-4) "< 1e-4" else sprintf("= %.3g", p) })
 }
 
 # which of two fits with a residual correlation have its variance at the bound 0 ("none", "fit0", "fit1", "both"):
@@ -187,24 +303,33 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
     why <- "they model different residual correlations (both models need the same pair and sign)"
   if (!is.null(why)) stop(sprintf("'%s' and '%s' cannot be compared: %s.", nm[1], nm[2], why), call. = FALSE)
   fits <- list(fit0, fit1)
+  # a comparison needs the maximum (or supremum) of both models to be verified; otherwise it is not available, with an
+  # error of class "mofia_lrt_unavailable" whose field 'reason' says why
   for (k in 1:2) if (!isTRUE(fits[[k]]$converged))
-    stop(sprintf("'%s' has not converged%s; a likelihood-ratio test needs the maximum of both models.", nm[k],
-                 if (!is.null(fits[[k]]$se_note)) paste0(" (", fits[[k]]$se_note, ")") else ""), call. = FALSE)
+    .lrt_unavailable(sprintf("'%s' has not converged%s; a likelihood-ratio test needs the maximum of both models.",
+                             nm[k], if (!is.null(fits[[k]]$se_note)) paste0(" (", fits[[k]]$se_note, ")") else ""),
+                     "not_converged")
   # a residual correlation at its bound counts only as a verified maximum (positive definite information of the
   # other parameters, which needs compute_se = TRUE); an unverified point at the bound can be a saddle
   for (k in 1:2) if (identical(fits[[k]][["rescor"]][["status"]], "boundary_unverified"))
-    stop(sprintf(paste0("'%s' has its residual correlation at the bound (psi = 0), but that solution is not verified as ",
-                        "a maximum (see ?mofia_rescor); refit it with compute_se = TRUE."), nm[k]), call. = FALSE)
+    .lrt_unavailable(sprintf(paste0("'%s' has its residual correlation at the bound (psi = 0), but that solution is not ",
+                                    "verified as a maximum (see ?mofia_rescor); refit it with compute_se = TRUE."), nm[k]),
+                     "boundary_unverified")
   # with compute_se = FALSE, convergence is judged on the gradient alone, which a saddle point also satisfies
   for (k in 1:2) if (is.null(fits[[k]][["status"]]))
-    stop(sprintf(paste0("'%s' was fitted with compute_se = FALSE, so it is not verified as a maximum (the gradient ",
-                        "alone cannot exclude a saddle point); refit it with compute_se = TRUE."), nm[k]), call. = FALSE)
-  for (k in which(warn_separation)) if (!is.null(fits[[k]]$separation))
-    warning(sprintf(paste0("'%s' has separation (%s): estimates that diverge, so the asymptotic distribution of the ",
-                           "test is not valid."), nm[k],
-                    paste(unique(fits[[k]]$separation$parameters), collapse = "; ")), call. = FALSE)
-  for (k in which(warn_separation)) if (length(fits[[k]]$heywood))
-    warning(sprintf("'%s' has a Heywood case (residual variance of %s practically 0): tests of %s are not valid.",
+    .lrt_unavailable(sprintf(paste0("'%s' was fitted with compute_se = FALSE, so it is not verified as a maximum (the ",
+                                    "gradient alone cannot exclude a saddle point); refit it with compute_se = TRUE."),
+                             nm[k]), "not_verified")
+  # separation: the likelihood has no finite maximum, and the fit only approaches its supremum; that the reported
+  # log-likelihood is the supremum is not verified (an optimizer status of "ok" does not establish it)
+  for (k in 1:2) if (!is.null(fits[[k]]$separation))
+    .lrt_unavailable(sprintf(paste0("'%s' has separation (%s; see $separation): its likelihood has no finite maximum, ",
+                                    "and the supremum that the fit approaches is not verified, so the likelihood-ratio ",
+                                    "test is not available. Remove that moderation, or combine groups or categories."),
+                             nm[k], paste(unique(fits[[k]]$separation$item), collapse = ", ")), "separation")
+  for (k in which(warn_separation)) if (length(fits[[k]]$heywood) && !.heywood_verified(fits[[k]]))
+    warning(sprintf(paste0("'%s' has a Heywood case (residual variance of %s practically 0, possibly at the boundary; ",
+                           "not verified for this model): tests of %s may not be valid."),
                     nm[k], paste(.heywood_label(fits[[k]]), collapse = ", "),
                     paste(.heywood_pars(fits[[k]]), collapse = ", ")), call. = FALSE)
   for (k in which(warn_separation)) if (!is.null(fits[[k]]$large_shift))
@@ -216,6 +341,12 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
                     nm[1], nm[2]), call. = FALSE)
   invisible(TRUE)
 }
+
+# A likelihood-ratio comparison that is not available: an error of class "mofia_lrt_unavailable" (also "error"), with
+# field 'reason' ("not_converged", "boundary_unverified", "not_verified", "separation"), so that callers can tell it
+# from a comparison that is impossible for other reasons (different data or items) without parsing the message.
+.lrt_unavailable <- function(msg, reason)
+  stop(structure(class = c("mofia_lrt_unavailable", "error", "condition"), list(message = msg, call = NULL, reason = reason)))
 
 # scaling correction factors of a fitted model's specification at other parameter values
 .scaling_at <- function(fit, theta) {
@@ -239,7 +370,17 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
 #'   result lists the tested parameters.
 #' @return A data frame (class `mofia_wald`) with the Wald statistic, degrees
 #'   of freedom, p-value and the tested parameters. The fit must have converged; otherwise the test is
-#'   refused.
+#'   refused. A test that includes a parameter with separation (`$separation`
+#'   of the fit: no finite estimate, or not informed by the data) is refused as
+#'   well, rather than tested without it, and so is one that includes a
+#'   residual-variance parameter without a standard error (at a verified
+#'   boundary, or held at its value; see [mofia()], *Residual variances at
+#'   zero*).
+#' @details With a continuous moderator, Wald tests of loading moderation and
+#'   factor-variance moderation can reject a true null hypothesis too often in
+#'   samples of a few hundred. For these effects, prefer a likelihood-ratio
+#'   test ([mofia_lrt()], [anova.mofia()]) in such samples; see
+#'   [summary.mofia()].
 #' @examples
 #' data(parabelief)
 #' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession",
@@ -262,6 +403,24 @@ mofia_wald <- function(fit, params, se = c("MLR", "ML", "MLF"), information = c(
   if (anyNA(idx)) stop("Unknown parameter(s): ", paste(params[is.na(idx)], collapse = ", "))
   if (any(fit$model$par$block[idx] == "psi"))
     stop("No Wald test of the residual-factor variance: under no residual correlation it is at its bound 0.", call. = FALSE)
+  # a hypothesis about a coefficient that separation leaves without an estimate is not testable (it is refused, not
+  # reduced: dropping it would change the question)
+  s <- fit$separation; flagged <- intersect(nms[idx], s$parameters)
+  if (length(flagged))
+    stop(sprintf(paste0("No Wald test: %s %s no estimate because of separation (%s; see $separation), so a hypothesis ",
+                        "about %s cannot be tested."), paste(flagged, collapse = ", "),
+                 if (length(flagged) == 1) "has" else "have",
+                 paste(unique(s$role[s$parameters %in% flagged]), collapse = ", "),
+                 if (length(flagged) == 1) "it" else "them"), call. = FALSE)
+  # a parameter at a verified boundary (residual variance 0) has no Wald test: the estimate is on the boundary, where
+  # the Wald statistic has no chi-square reference; the same for one held at its value (unstable information)
+  bnd <- intersect(nms[idx], .no_se_pars(fit))
+  if (length(bnd))
+    stop(sprintf(paste0("No Wald test: %s %s at the boundary of the parameter space (a residual variance of 0%s; see ",
+                        "$heywood_parameters), so %s no standard error. A likelihood-ratio test (mofia_lrt()) compares ",
+                        "models instead."), paste(bnd, collapse = ", "), if (length(bnd) == 1) "is" else "are",
+                 if (.heywood_verified(fit)) ", verified by the likelihood at 0" else ", not verified",
+                 if (length(bnd) == 1) "it has" else "they have"), call. = FALSE)
   .inference_notes(fit, nms[idx], "Wald tests")
   V <- vcov(fit, se, information)
   th <- fit$coefficients[idx]

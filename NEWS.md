@@ -1,5 +1,169 @@
 # MoFIA (development version)
 
+## Residual variances at zero (Heywood cases)
+
+* For models with only continuous items and no residual correlation, in which
+  an item's residual variance is unmoderated or moderated by one two-valued
+  moderator column, a residual variance at 0 is now decided by the likelihood
+  at 0: an interior refit first, then a fit with the variance (of the group) at
+  exactly 0 over the other parameters, verified when the likelihood has no
+  ascent into the interior. Before, the optimizer only approached 0 on the log
+  scale, and whether the fit got standard errors, converged or was
+  "singular" depended on rounding, on the order of the rows and on which group
+  was coded 0 (audit S5, S11, S12). Interior maxima that the first fit missed
+  are now found (the four samples of the audit reach the exact maximum under
+  both codings); a fit that ends not converged or not "ok" with a residual
+  variance below 1e-2 of the item's is checked in the same way. A fit at a
+  boundary takes longer than other fits, since its information comes from
+  finite differences of the closed-form likelihood (about 25 s instead of 4 s
+  for 48 parameters and 600 cases).
+* A verified boundary is reported as a converged fit (`status = "ok"`) with
+  `$heywood_parameters` (now a data frame: `parameter`, `item`, `moderator`,
+  `value`, `verified`). The parameters at the boundary have no standard error,
+  test or interval: `vcov()` gives `NA` rows and columns for them,
+  `mofia_wald()` refuses them, and `summary()` shows their limits on the log
+  scale (`-Inf`/`Inf`; the variance is 0). When the other group is not coded 0,
+  `summary()` and `tidy()` add its residual variance as a row
+  (`lv[item|moderator=value]`, type `"lv_group"`). `coef()` holds a
+  computational convention for them (log of 1e-10 of the item's variance), so
+  that predictions, scores and simulation stay finite. The other standard
+  errors come from the boundary fit and do not depend on the order of the rows.
+* `mofia_lrt()` and `anova()`: with the same residual variances at 0 in both
+  models the test is as usual; when they differ, the statistic is shown with
+  `p_value = NA` and `reason = "boundary_differs"` (its reference distribution
+  is not established), and likewise (`"boundary_tested"`) when the tested
+  parameters include parameters at the boundary. The Satorra-Bentler (2010) test and score tests are not
+  available for a fit at a verified boundary.
+* Elsewhere a residual variance practically 0 is a note (`verified = FALSE`,
+  "possibly at the boundary, not verified") and inference is left alone,
+  unless the information in that direction is numerically unstable: then those
+  parameters have no standard error, and the others are computed with them
+  held at their values (`$se_conditional`). The singularity check uses the two
+  groups' log variances for an item moderated by one two-valued column, so it
+  no longer depends on the coding of the groups.
+* A fit whose optimizer stopped short of an interior maximum (positive
+  definite information, Newton decrement between 1e-6 and 1e-2) now takes up
+  to five Newton steps before it is reported as not converged (audit C10); the
+  warning names `starts` and `control`.
+* In a fit that is not converged or not `"ok"`, a group's factor variance below
+  1e-2 of the other group's is named in `$extreme_estimates` (kind
+  `"zero_factor_variance"`; audit S17). Such a boundary is not decided for
+  factor variances.
+
+## Separation, extreme estimates and the tests of such fits
+
+* `$separation` (of the model and the fit) now lists every parameter that
+  separation leaves without an estimate, one row per parameter, with a new
+  column `role`: `"diverges"` for the threshold moderation effect and, when
+  the other group is not coded 0 (e.g. the separated group is the reference
+  level of a factor, or the moderator is coded 1/2), the item's thresholds;
+  `"not_informed"` for loading coefficients that only the separated group
+  informed, e.g. the item's loading moderation by that moderator (before, only
+  the threshold moderation effect was named, and the loading effect got a
+  standard error and a p-value from the robust sandwich although the data do
+  not determine it). Which coefficients are flagged follows from the item's
+  design on the cases outside the separated group, so interactions with the
+  separating moderator and fixed marker loadings are handled.
+* Separated groups are found among the distinct values of every subset of an
+  item's two-valued threshold moderators, and count when the item's threshold
+  design can move that group alone. So a level of a factor with three or more
+  levels is recognized, the reference level included (before, only a group of a
+  single two-valued column was examined, and separation in the reference level
+  of a factor ended as "singular" with a note about a large threshold shift).
+  This is a sufficient condition: a direction that moves several groups
+  together (e.g. one cell of two moderators to its highest category and
+  another to its lowest) is not detected.
+* Separation along a moderator with more than two values is found when it is
+  the only moderator of the item's thresholds: the item's categories in order
+  along it without overlap (values where adjacent categories meet count). The
+  thresholds and the effect are flagged as diverging, and the item's loadings
+  are judged on the cases at the meeting values (all of them not informed when
+  there are none). Before, such an item got only the note on a large threshold
+  shift, and whether the fit had standard errors, and p-values of the order of
+  1e-140 for the diverging estimates, depended on the moderator's units and
+  origin. With further moderators of the item's thresholds this is not
+  detected (the note on a large threshold shift remains).
+* Known limitation until the fit of the limiting model is added: when the
+  separated group is the reference group, or a two-group moderator is not coded
+  0 and 1, the item's thresholds diverge as well, the information matrix is
+  singular and the fit has no standard errors at all. The message says so; a
+  coding with the separated group as 1 and the other as 0 (another reference
+  level for a factor) gives standard errors for the other parameters.
+* No standard error, test or interval is reported for flagged parameters;
+  `mofia_wald()` refuses a test that includes one. Likelihood-ratio tests
+  (`mofia_lrt()`, `anova()`) and score tests of a fit with separation are not
+  available: the likelihood has no finite maximum, and that the fit reached its
+  supremum is not verified. `mofia_lrt()` signals comparisons that are not
+  available with an error of class `"mofia_lrt_unavailable"` and a field
+  `reason`.
+* A fit whose information matrix is singular because of separation says so (and
+  that coding the separated group as 1 and the other as 0 gives an equivalent
+  model with standard errors for the other parameters), instead of "not
+  identified".
+* Score tests judge each candidate in the model with the candidate added: a
+  candidate that would diverge or not be informed, or would leave a fitted
+  parameter without an estimate, keeps its row with `df` 0 and the reason in a
+  new column `reason`.
+* `mofia_model()` warns about an item that a group of a binary moderator
+  answers in one category only when that moderator moderates the item's loading
+  but not its thresholds (the likelihood may then have no finite maximum), and
+  about groups of a binary moderator with fewer than 5 cases.
+* New `$extreme_estimates` with a warning: estimates that may be diverging (an
+  item that is practically a step function of a factor, a factor or residual
+  variance that varies by more than a factor of e^10, a factor correlation above
+  0.999). Inference is kept, with a note, and a saddle point with such estimates
+  no longer advises other starting values.
+
+## Audit of 11 December 2026: fixes
+
+* Standard errors of the intercepts of continuous items whose mean is far from
+  0 relative to their standard deviation were too small (at 10^6 SDs, about
+  half the correct value, in a fit reported as converged): the
+  finite-difference step of an intercept was relative to its value. It is now
+  relative to the item's standard deviation; other standard errors do not
+  change.
+* Continuous items are optimized in standardized units, and the solution is
+  mapped back to their own units (an exact change of parameters; under marker
+  identification with a continuous marker, its factor is rescaled with it).
+  Items in large or small units, such as reaction times in milliseconds or
+  income, no longer stop short of the maximum and get reported as not
+  converged; estimates, standard errors and the log-likelihood (up to the
+  constant of the units) no longer depend on the units. With
+  `compute_se = FALSE` the gradient check uses the standardized units.
+* Start thresholds use cumulative proportions with a continuity correction,
+  (count + 0.5) / (n + 1), instead of clamping them at 0.001 and 0.999, so two
+  rare outermost categories no longer get equal start values (which ended in
+  "Estimation failed" for large samples). The default start values are
+  checked like user-supplied ones.
+* `mofia_model()`: infinite item values are an error naming the items (before,
+  an infinite value of a categorical item became a category of its own, and
+  one of a continuous item ended in "Estimation failed"); a continuous item
+  needs at least two distinct observed values. Ordered factors are accepted as
+  categorical items, by the order of their levels; other non-numeric item
+  columns are named in the error.
+* `summary()`, `tidy()` and `confint()` give no standard error, z, p or
+  interval for parameters with separation (`$separation`): they have no finite
+  estimate, and their robust standard errors can be small.
+* `anova()` and `print()` of `mofia_lrt()` add the unscaled likelihood-ratio
+  test when the scaling `cd` of the scaled difference test is not positive or
+  below half of the smaller of the two models' scaling factors (a heuristic):
+  far from the null hypothesis, the scaled statistic is then inflated or has
+  no p-value. The help no longer attributes a negative `cd` to small samples.
+* `?summary.mofia`, `?mofia_wald` and `?mofia_model` say that Wald tests of
+  loading and factor-variance moderation by a continuous moderator can reject
+  a true null hypothesis too often in samples of a few hundred (far too often
+  without an anchor item), and recommend likelihood-ratio tests for these
+  effects; the vignette reports the simulation, with its design.
+* `mofia()` warns before fitting when a model has more parameters than cases.
+  The warning for a singular information matrix mentions moderators far from
+  0 only when there are such moderators, and names them.
+* `predict()` with `newdata` of zero rows returns results without rows (before:
+  an error). `plot(at = )` with an unknown moderator name is an error (before:
+  ignored). `mofia_lrt(check_nested = FALSE)` warns for models that are not
+  nested by parameter names, as `anova()` does. `mofia_simulate(seed = )`
+  restores the previous state of the random-number generator, as
+  `stats::simulate()` does.
+
 ## Usability
 
 * `mofia(se = )` is renamed `compute_se` (whether to compute the information

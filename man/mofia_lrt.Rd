@@ -40,7 +40,7 @@ heuristic threshold).}
 \item{check_nested}{Stop if the parameter names of \code{fit0} are not a subset of
 those of \code{fit1}? Set to \code{FALSE} only for models that are nested in a way
 the names cannot show (e.g. the same model under marker and variance
-identification).}
+identification); such a pair is then compared with a warning.}
 
 \item{x}{A \code{mofia_lrt} object.}
 
@@ -66,10 +66,36 @@ Both models must be fitted to the same cases and item responses,
 use the same link for categorical items, and have converged (positive
 definite information, see \code{\link[=mofia]{mofia()}}); every moderator of \code{fit0} must be a
 moderator of \code{fit1} with the same values. Otherwise the test stops with the
-reason. A clearly negative likelihood-ratio statistic (below -0.01) means
+reason. A comparison also needs the maximum of both models to be
+verified: it is not available if a fit has not converged, was fitted with
+\code{compute_se = FALSE}, has its residual correlation at an unverified bound,
+or has separation (\verb{$separation}: the likelihood has no finite maximum, and
+that the fit reached its supremum is not verified). These stop with an
+error of class \code{"mofia_lrt_unavailable"} whose field \code{reason} is
+\code{"not_converged"}, \code{"not_verified"}, \code{"boundary_unverified"} or
+\code{"separation"}. A fit with a residual variance at a verified boundary
+(see \code{\link[=mofia]{mofia()}}, \emph{Residual variances at zero}) is a verified maximum: when
+both models have the same residual variances at 0 (the same cases), the
+test is as usual (the variances at 0 held in both; the degrees of freedom
+stay those of the nested models, and the boundary is a data-selected
+event); otherwise the statistic is shown, but its reference distribution
+is not established, so \code{p_value} is \code{NA} and column \code{reason} is
+\code{"boundary_differs"}; the same, with \code{reason} \code{"boundary_tested"}, when
+the boundary is the same but the tested parameters include parameters at
+it (the test is then about the boundary itself). The Satorra-Bentler (2010) test is not available
+with such a fit (\code{reason} \code{"boundary"}). A clearly negative likelihood-ratio statistic (below -0.01) means
 that the models are not nested or that a fit did not reach its maximum, and
 is an error. Scaled statistics are asymptotic mean corrections; their
 finite-sample calibration is not guaranteed.
+
+The scaling \code{cd} is a difference of two large numbers. When the restricted
+model fits much worse (far from the null hypothesis), it can become small or
+negative: the scaled statistic is then inflated, or it has no p-value
+(\code{NA}), although the comparison is a clear rejection. \code{print()} then adds
+the unscaled likelihood-ratio test, when \code{cd} is not positive or below half
+of the smaller of \code{c0} and \code{c1} (a heuristic threshold), and \code{\link[=anova.mofia]{anova.mofia()}}
+does the same. With \code{cd} not positive, \code{sb2010 = TRUE} gives a strictly
+positive scaled alternative.
 
 With a residual correlation (\code{\link[=mofia_model]{mofia_model()}}, \code{rescor}), both models need
 the same pair and sign, and a fit at the bound must be a verified maximum

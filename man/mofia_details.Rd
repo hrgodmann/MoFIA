@@ -116,16 +116,24 @@ withheld rather than given for a model that may not be identified. A clearly neg
 eigenvalue is a \code{"saddle"} only if the log-likelihood rises along its
 direction (evaluated at a few steps; with only continuous items, whose
 quadrature is exact, down to gains of about \code{1e-7}); otherwise the fit is
-\code{"singular"} as well. A continuous item whose residual variance is
-practically 0 (below \code{1e-6} of the item's conditional variance given the
-moderators, for every case: a Heywood case, a maximum at the boundary) is
-named in a warning and in \verb{$heywood}; if the information matrix is not
-positive definite the fit is \code{"singular"}, otherwise standard errors are
-reported, but those of that item's residual variance parameters are not
-valid, and \code{\link[=summary.mofia]{summary.mofia()}}, \code{\link[=confint.mofia]{confint.mofia()}} and \code{\link[=mofia_wald]{mofia_wald()}} say so.
-With \code{compute_se = FALSE} only the gradient is
-checked (maximum absolute gradient below \code{1e-3}, which does depend on units),
-and \code{status} is \code{NULL}.
+\code{"singular"} as well. A continuous item whose residual variance is 0 or
+practically 0 is a Heywood case; see \code{\link[=mofia]{mofia()}}, section \emph{Residual variances
+at zero}. With \code{compute_se = FALSE} only the gradient is
+checked (maximum absolute gradient below \code{1e-3}, which does depend on the
+units of the moderators; for continuous items it is taken in their
+standardized units, see below), and \code{status} is \code{NULL}.
+
+Continuous items are optimized in standardized units (minus the mean,
+divided by the standard deviation of their observed values) and the solution
+is mapped back to the items' own units. For this model that is an exact
+change of parameters (under marker identification with a continuous marker,
+its factor is rescaled with it), so the estimates are those of the model in
+the original units, while convergence no longer depends on the items' units:
+the optimizer's tolerances are absolute, and items in large or small units
+(e.g. reaction times in milliseconds) otherwise stopped short of the
+maximum. The log-likelihoods in \verb{$quadrature}, \verb{$starts} and \verb{$optimizer}
+are in the original units; with \code{verbose = TRUE} the progress messages show
+those of the standardized items, which differ by a constant.
 
 The optimizer alternates between adapting the quadrature at the current
 estimates and maximizing the log-likelihood with that adaptation held fixed

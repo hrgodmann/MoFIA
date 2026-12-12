@@ -15,7 +15,8 @@
 #'   dummy codes, interactions, standardized values). The returned data then
 #'   contain these design columns.
 #' @param link `"logit"` or `"probit"` for categorical items.
-#' @param seed Optional random seed.
+#' @param seed Optional random seed. As in [stats::simulate()], the state of
+#'   the random-number generator before the call is restored afterwards.
 #' @return A data frame with the simulated items (categorical items in the
 #'   original coding of the model's data) and the moderators. Without
 #'   `newdata` and `X`, the moderator variables of the model's data are used
@@ -55,7 +56,12 @@ mofia_simulate <- function(object, theta = NULL, newdata = NULL, X = NULL, link 
     modout <- model$moddata %||% as.data.frame(X, check.names = FALSE)
   }
   if (anyNA(X) || any(!is.finite(X))) stop("Moderator values must be finite.")
-  if (!is.null(seed)) set.seed(seed)
+  if (!is.null(seed)) {                     # as stats::simulate(): the previous random-number state is restored
+    if (!exists(".Random.seed", envir = globalenv(), inherits = FALSE)) stats::runif(1)
+    old_seed <- get(".Random.seed", envir = globalenv(), inherits = FALSE)
+    on.exit(assign(".Random.seed", old_seed, envir = globalenv()), add = TRUE)
+    set.seed(seed)
+  }
   sp <- model; sp$X <- X; sp$N <- nrow(X); N <- nrow(X)
   pr <- .unpack(theta, sp); st <- .structural(pr, sp)
   if (!st$ok) stop("The parameters imply an invalid factor correlation for some moderator values.")

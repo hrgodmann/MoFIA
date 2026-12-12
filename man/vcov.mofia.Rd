@@ -25,7 +25,10 @@ information) or \code{"MLF"} (outer product of the scores).}
 \value{
 A covariance matrix. An error is raised when it is not available
 (no standard errors computed, or an information matrix that is not
-positive definite).
+positive definite). Rows and columns of parameters without a standard
+error (a residual variance at a verified boundary, or held at its value;
+see \code{\link[=mofia]{mofia()}}, \emph{Residual variances at zero}) are \code{NA}; at a verified
+boundary only the exact information is available.
 }
 \description{
 Covariance matrix of the estimates

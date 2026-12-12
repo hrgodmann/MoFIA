@@ -88,7 +88,9 @@
 #'         "Sorcery", "HauntedPlaces")
 #' fit <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male")))
 #' head(mofia_scores(fit))
-#' head(mofia_scores(fit, method = "WLE"))
+#' \donttest{
+#' head(mofia_scores(fit, method = "WLE"))   # a root search per case: slower than EAP
+#' }
 #' @export
 mofia_scores <- function(object, method = c("EAP", "WLE")) {
   if (!inherits(object, "mofia")) stop("'object' must be a fitted mofia object.")
@@ -451,6 +453,18 @@ predict.mofia <- function(object, newdata = NULL, type = c("expected", "prob", "
     X <- model$X; ids <- .case_ids(model)
   } else {
     newdata <- as.data.frame(newdata)
+    if (!nrow(newdata)) {                            # no rows: results without rows, in the same form
+      miss <- setdiff(model$design$vars, names(newdata))
+      if (length(miss)) stop("'newdata' lacks the moderator variable(s): ", paste(miss, collapse = ", "), call. = FALSE)
+      expd <- matrix(NA_real_, 0, model$P, dimnames = list(NULL, model$items)); attr(expd, "row_index") <- integer(0)
+      if (type == "expected") return(expd)
+      probs <- list()
+      for (j in which(!model$cont)) {
+        pk <- matrix(NA_real_, 0, model$K[j], dimnames = list(NULL, model$levels[[j]])); attr(pk, "row_index") <- integer(0)
+        probs[[model$items[j]]] <- pk
+      }
+      return(probs)
+    }
     X <- .design_X(model, newdata); ids <- list(index = seq_len(nrow(newdata)), names = rownames(newdata))
   }
   ml <- .marginal_lp(object$coefficients, model, X); pr <- ml$pr
@@ -481,7 +495,8 @@ fitted.mofia <- function(object, ...) predict.mofia(object, type = "expected")
 #' @param se,information Standard-error type and information; see [vcov.mofia()].
 #' @param ... Not used.
 #' @return A matrix with lower and upper limits (`NA` where the standard error
-#'   is not available). A warning says when separation, a large threshold
+#'   is not available, and for parameters with separation, which have no finite
+#'   estimate). A warning says when separation, a large threshold
 #'   shift or a Heywood case affects requested parameters (see [mofia()]).
 #' @examples
 #' data(parabelief)
@@ -498,6 +513,7 @@ confint.mofia <- function(object, parm, level = 0.95, se = c("MLR", "ML", "MLF")
   est <- object$coefficients
   s <- .se_from_vcov(vcov(object, se, information))
   s[object$model$par$block == "psi"] <- NA_real_     # no Wald interval for the residual-factor variance
+  s[names(est) %in% .separated_pars(object)] <- NA_real_   # separation: no finite estimate, no interval
   if (!missing(parm)) {
     if (is.character(parm)) {
       bad <- setdiff(parm, names(est))
@@ -525,7 +541,12 @@ confint.mofia <- function(object, parm, level = 0.95, se = c("MLR", "ML", "MLF")
 #' @param ... Not used.
 #' @return A data frame. For `tidy()`, `statistic` and `p.value` are the z
 #'   statistics and p-values of [summary.mofia()]; they are `NA` for the
-#'   baseline log variances (`omega0`, `delta0`).
+#'   baseline log variances (`omega0`, `delta0`). For parameters with
+#'   separation, `std.error`, `statistic`, `p.value` and the interval are `NA`.
+#'   With a residual variance at a verified boundary, the rows are those of
+#'   [summary.mofia()]: limits (`-Inf`, `Inf`) without inference for the
+#'   parameters at the boundary, and possibly a group's log variance (type
+#'   `"lv_group"`, with its Wald interval).
 #' @examples
 #' data(parabelief)
 #' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
@@ -546,10 +567,13 @@ tidy.mofia <- function(x, conf.int = FALSE, conf.level = 0.95, se = c("MLR", "ML
   out <- data.frame(term = rownames(s), type = s$type, estimate = s$estimate, std.error = s$se,
                     statistic = s$z, p.value = s$p, stringsAsFactors = FALSE)
   .inference_notes(x, out$term, if (conf.int) "statistics, p-values and intervals" else "statistics and p-values")
-  if (conf.int) {
+  if (conf.int) {                                    # confint() has no interval for separated parameters either
     ci <- confint.mofia(x, level = conf.level, se = se, information = information, notes = FALSE)
     i <- match(out$term, rownames(ci))               # by name: a residual correlation's row has no interval
     out$conf.low <- ci[i, 1]; out$conf.high <- ci[i, 2]
+    k <- out$type == "lv_group"                      # a group's log variance (boundary): Wald interval of it
+    zq <- stats::qnorm(1 - (1 - conf.level) / 2)
+    out$conf.low[k] <- out$estimate[k] - zq * out$std.error[k]; out$conf.high[k] <- out$estimate[k] + zq * out$std.error[k]
   }
   rownames(out) <- NULL
   out

@@ -34,10 +34,33 @@ errors that are not available (no positive-definite information matrix, or
 a non-positive variance) are \code{NA}, as are their z statistics and p-values.
 The baseline log variances (\code{omega0}, \code{delta0}) keep their standard errors
 but have no z statistic or p-value: their z tests would test a variance of
-1, which depends on the scale of the item or factor.
+1, which depends on the scale of the item or factor. Parameters with
+separation (\verb{$separation} of the fit, see \code{\link[=mofia_model]{mofia_model()}}) have no finite
+estimate (role \code{"diverges"}) or are not informed by the data (role
+\code{"not_informed"}); their standard errors, z statistics and p-values are
+\code{NA} (the robust standard error of such a parameter can be small and its z
+statistic large, although the data do not determine it).
+
+With a continuous moderator, Wald tests of loading moderation (\code{lambda1})
+and factor-variance moderation (\code{delta}) can reject a true null
+hypothesis too often in samples of a few hundred, while a
+likelihood-ratio test of the same effects comes much closer to its
+nominal level. For these effects, prefer likelihood-ratio tests
+(\code{\link[=anova.mofia]{anova.mofia()}}, \code{\link[=mofia_lrt]{mofia_lrt()}}, \code{\link[=mofia_invariance]{mofia_invariance()}}) in such samples.
+The vignette reports a simulation.
 With a residual correlation, its row is the correlation \eqn{\rho}
 (\code{rho[item1,item2]}, type \code{"rescor"}, without standard error, z or p; see
 \code{\link[=mofia_rescor]{mofia_rescor()}}); the variance of the residual factor stays in \code{\link[=coef]{coef()}}.
+
+With a residual variance at a verified boundary (a Heywood case; see
+\code{\link[=mofia]{mofia()}}, \emph{Residual variances at zero}), the parameters at the boundary
+are shown by their limits on the log scale (\code{-Inf} or \code{Inf}, \code{NA} for an
+effect of an item at 0 in both groups; \code{\link[=coef]{coef()}} holds a computational
+convention instead), without standard error, z or p; the other standard
+errors are conditional on the boundary. When the other group of a
+two-valued moderator is not coded 0, its residual variance is no parameter
+of the model and is added as a row named \verb{lv[item|moderator=value]} (type
+\code{"lv_group"}, its log variance, with a standard error, without z or p).
 
 The rows of the table keep the parameter names of \code{\link[=coef]{coef()}}, which
 \code{\link[=mofia_wald]{mofia_wald()}}, \code{\link[=mofia_drop]{mofia_drop()}} and \code{\link[=mofia_score_test]{mofia_score_test()}} take. \code{print()}
