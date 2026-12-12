@@ -24,7 +24,8 @@ mofia_model(
   sparse = 5,
   experimental_cor = FALSE,
   rescor = NULL,
-  model = NULL
+  model = NULL,
+  anchors = NULL
 )
 }
 \arguments{
@@ -107,6 +108,14 @@ factor of \code{rescor} does not count (its correlations are fixed at 0).}
 \code{"f1 =~ y1 + y2 + y3; f2 =~ y4 + y5"} (statements separated by \verb{;} or new
 lines). Items are then taken from the syntax. The same as giving the string
 as \code{loadings}; give one of the two.}
+
+\item{anchors}{Names of anchor items: items whose loadings and
+thresholds/intercepts do not depend on the moderators. With
+\code{loading_mod = TRUE} or \code{threshold_mod = TRUE}, all items except the
+anchors are moderated; an anchor that \code{loading_mod} or \code{threshold_mod}
+names explicitly is an error. With marker identification, each factor's
+default marker is its first anchor. Residual variances (\code{resvar_mod}) are
+not affected. See \emph{Identification} and \code{\link[=mofia_invariance]{mofia_invariance()}}.}
 }
 \value{
 An object of class \code{mofia_model}. Among its components:
@@ -209,7 +218,8 @@ given as \code{FALSE}/\code{NULL} (none), \code{TRUE} (all items by all moderato
 character vector of item names (these items, by all moderators), a named
 list mapping items to moderators (e.g. \code{list(item3 = "age")}), or a logical
 items x moderators matrix. \code{loading_mod} also accepts an items x factors x
-moderators array.
+moderators array. To moderate all items except a few anchors, give \code{TRUE}
+together with \code{anchors}, e.g. \verb{threshold_mod = TRUE, anchors = "item1"}.
 
 Factor-level moderation (\code{mean_mod}, \code{var_mod}) can be \code{TRUE}/\code{FALSE}, a
 character vector of moderators (applied to all factors), a named list
@@ -336,6 +346,10 @@ m2$moderators
 # not identified: the factor means and all thresholds depend on Age and Male
 try(mofia_model(parabelief, loadings = list(UB = c("SpiritsGhosts", "Aliens",
                 "Sorcery")), moderators = c("Age", "Male"), threshold_mod = TRUE))
+# identified with an anchor: all thresholds except those of SpiritsGhosts
+mofia_model(parabelief, model = "UB =~ SpiritsGhosts + Aliens + Sorcery",
+            moderators = c("Age", "Male"), threshold_mod = TRUE,
+            anchors = "SpiritsGhosts")
 }
 \seealso{
 \code{\link[=mofia]{mofia()}}, \code{\link[=mofia_drop]{mofia_drop()}}

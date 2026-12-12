@@ -7,10 +7,14 @@
 \usage{
 mofia_wald(
   fit,
-  params,
+  params = NULL,
   se = c("MLR", "ML", "MLF"),
   information = c("default", "reduced", "exact"),
-  regex = FALSE
+  regex = FALSE,
+  items = NULL,
+  factors = NULL,
+  moderators = NULL,
+  type = NULL
 )
 
 \method{print}{mofia_wald}(x, digits = 3, ...)
@@ -30,6 +34,16 @@ the names: \verb{"^lambda1\\\[y1"} also matches items \code{y10}, \code{y11}, ..
 item name with its comma (\verb{"^lambda1\\\[y1,"}) to match it alone. The
 result lists the tested parameters.}
 
+\item{items, factors, moderators, type}{Instead of \code{params}: test the
+moderation effects that meet all the conditions given. \code{type} is one or
+more of \code{"threshold"} (thresholds/intercepts, \code{beta}), \code{"loading"}
+(\code{lambda1}), \code{"resvar"} (residual variances, \code{omega}), \code{"mean"} (factor
+means, \code{gamma}), \code{"var"} (factor variances, \code{delta}) and \code{"cor"} (factor
+correlations); default: all of them. \code{items} and \code{moderators} are names of
+items and moderators (columns of the moderator design, as in \verb{$moderators}
+of the model). \code{factors} selects the effects on these factors and on the
+items that load on them. For example, \verb{items = "Aliens", type = "threshold"} tests Aliens' threshold DIF, and \verb{moderators = "Age", type = "threshold"} all threshold DIF by Age.}
+
 \item{x}{A \code{mofia_wald} object.}
 
 \item{digits}{Decimal places of the statistic.}
@@ -38,7 +52,9 @@ result lists the tested parameters.}
 }
 \value{
 A data frame (class \code{mofia_wald}) with the Wald statistic, degrees
-of freedom, p-value and the tested parameters. The fit must have converged; otherwise the test is
+of freedom, p-value and the tested parameters (internal names, as in
+\code{coef()}); the print method shows them with the labels of
+\code{\link[=summary.mofia]{summary.mofia()}}. The fit must have converged; otherwise the test is
 refused. A test that includes a parameter with separation (\verb{$separation}
 of the fit: no finite estimate, or not informed by the data) is refused as
 well, rather than tested without it, and so is one that includes a
@@ -47,7 +63,8 @@ boundary, or held at its value; see \code{\link[=mofia]{mofia()}}, \emph{Residua
 zero}).
 }
 \description{
-Wald test that a set of parameters is zero
+Give the parameters either by name (\code{params}) or, for moderation effects,
+by \code{items}, \code{factors}, \code{moderators} and \code{type}.
 }
 \details{
 With a continuous moderator, Wald tests of loading moderation and
@@ -63,4 +80,5 @@ ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession",
 fit <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"),
                          threshold_mod = "DevilPossession"))
 mofia_wald(fit, "^beta\\\\[DevilPossession,", regex = TRUE)
+mofia_wald(fit, items = "DevilPossession", type = "threshold")   # the same
 }

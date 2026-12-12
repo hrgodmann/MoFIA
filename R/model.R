@@ -36,7 +36,8 @@
 #' character vector of item names (these items, by all moderators), a named
 #' list mapping items to moderators (e.g. `list(item3 = "age")`), or a logical
 #' items x moderators matrix. `loading_mod` also accepts an items x factors x
-#' moderators array.
+#' moderators array. To moderate all items except a few anchors, give `TRUE`
+#' together with `anchors`, e.g. `threshold_mod = TRUE, anchors = "item1"`.
 #'
 #' Factor-level moderation (`mean_mod`, `var_mod`) can be `TRUE`/`FALSE`, a
 #' character vector of moderators (applied to all factors), a named list
@@ -193,6 +194,13 @@
 #'   `"f1 =~ y1 + y2 + y3; f2 =~ y4 + y5"` (statements separated by `;` or new
 #'   lines). Items are then taken from the syntax. The same as giving the string
 #'   as `loadings`; give one of the two.
+#' @param anchors Names of anchor items: items whose loadings and
+#'   thresholds/intercepts do not depend on the moderators. With
+#'   `loading_mod = TRUE` or `threshold_mod = TRUE`, all items except the
+#'   anchors are moderated; an anchor that `loading_mod` or `threshold_mod`
+#'   names explicitly is an error. With marker identification, each factor's
+#'   default marker is its first anchor. Residual variances (`resvar_mod`) are
+#'   not affected. See *Identification* and [mofia_invariance()].
 #'
 #' @return An object of class `mofia_model`. Among its components:
 #'   \describe{
@@ -281,6 +289,10 @@
 #' # not identified: the factor means and all thresholds depend on Age and Male
 #' try(mofia_model(parabelief, loadings = list(UB = c("SpiritsGhosts", "Aliens",
 #'                 "Sorcery")), moderators = c("Age", "Male"), threshold_mod = TRUE))
+#' # identified with an anchor: all thresholds except those of SpiritsGhosts
+#' mofia_model(parabelief, model = "UB =~ SpiritsGhosts + Aliens + Sorcery",
+#'             moderators = c("Age", "Male"), threshold_mod = TRUE,
+#'             anchors = "SpiritsGhosts")
 #' @export
 mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, factors = NULL,
                         loading_mod = NULL, threshold_mod = NULL,
@@ -288,8 +300,10 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
                         cov_param = c("fisherz", "linear"),
                         identification = c("variance", "marker"), markers = NULL,
                         continuous = NULL, resvar_mod = NULL, standardize = FALSE,
-                        sparse = 5, experimental_cor = FALSE, rescor = NULL, model = NULL) {
+                        sparse = 5, experimental_cor = FALSE, rescor = NULL, model = NULL, anchors = NULL) {
   cov_param <- match.arg(cov_param); identification <- match.arg(identification)
+  if (!is.null(anchors) && (!is.character(anchors) || !length(anchors) || anyNA(anchors)))
+    stop("'anchors' must be a character vector of item names.", call. = FALSE)
   if (!is.null(model)) {
     if (!is.null(loadings)) stop("Give the factors either as 'model' or as 'loadings', not both.", call. = FALSE)
     if (!is.character(model) || length(model) != 1 || !grepl("=~", model, fixed = TRUE))
@@ -382,6 +396,27 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
   }
   lm <- lm & array(loadings, c(P, D, Q))
   tm <- .item_mod(threshold_mod, items, moderators, "threshold_mod")
+  # anchors: taken out of a TRUE specification ("all items"); named explicitly as moderated, they are an error
+  if (!is.null(anchors)) {
+    anchors <- unique(anchors)
+    bad <- setdiff(anchors, items)
+    if (length(bad)) stop("Anchor(s) not among the items: ", paste(bad, collapse = ", "), call. = FALSE)
+  }
+  if (!is.null(anchors) && Q) {
+    all_items <- function(x) is.null(dim(x)) && isTRUE(unname(x))   # TRUE, not a matrix or array with one cell
+    if (all_items(loading_mod)) lm[anchors, , ] <- FALSE
+    if (all_items(threshold_mod)) tm[anchors, ] <- FALSE
+    clash <- function(m, what) {
+      hit <- anchors[apply(m[anchors, , drop = FALSE], 1, any)]
+      if (length(hit)) stop(sprintf(paste0("%s %s %s moderated in '%s'. Anchors are not moderated: remove %s from '%s', ",
+                                           "or give '%s' as TRUE (all items except the anchors)."),
+                                    if (length(hit) == 1) "Anchor" else "Anchors", paste(hit, collapse = ", "),
+                                    if (length(hit) == 1) "is" else "are", what, if (length(hit) == 1) "it" else "them",
+                                    what, what), call. = FALSE)
+    }
+    clash(matrix(apply(lm, c(1, 3), any), P, dimnames = list(items, NULL)), "loading_mod")
+    clash(tm, "threshold_mod")
+  }
   mean_mod <- .factor_mod(mean_mod, factors, moderators, "mean_mod")
   var_mod <- .factor_mod(var_mod, factors, moderators, "var_mod")
 
@@ -406,7 +441,8 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
       } else {
         cand <- which(loadings[, d] & !apply(lm[, d, , drop = FALSE], 1, any))
         if (!length(cand)) stop("No item with an unmoderated loading on ", factors[d], " to use as marker.")
-        mk_idx[d] <- cand[1]
+        anc <- intersect(match(anchors, items), cand)     # the first anchor (in the order given), as in mofia_invariance()
+        mk_idx[d] <- if (length(anc)) anc[1] else cand[1]
       }
       if (any(lm[mk_idx[d], d, ])) stop("The marker loading (", items[mk_idx[d]], " on ", factors[d], ") must not be moderated.")
     }
@@ -825,8 +861,8 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
   if (any(errs))
     stop(structure(class = c("mofia_identification_error", "error", "condition"), list(
       message = paste0("The model is not identified: ", paste(issues$message[errs], collapse = "; "),
-                       ". Keep at least one anchor item per factor whose parameters do not depend on that moderator, ",
-                       "or drop the factor-level moderation (mean_mod / var_mod)."),
+                       ". Keep at least one anchor item per factor whose parameters do not depend on that moderator ",
+                       "(e.g. with 'anchors'), or drop the factor-level moderation (mean_mod / var_mod)."),
       call = NULL, issues = issues)))
   if (nrow(issues))
     warning(structure(class = c("mofia_identification_warning", "warning", "condition"), list(

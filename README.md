@@ -44,16 +44,14 @@ data(parabelief)
 
 model <- "UB =~ SpiritsGhosts + GnomesElves + Aliens + DevilPossession +
                 Sorcery + HauntedPlaces"
-others <- c("GnomesElves", "Aliens", "DevilPossession", "Sorcery",
-            "HauntedPlaces")                     # SpiritsGhosts as anchor item
 
 scalar <- mofia(mofia_model(parabelief, model = model, moderators = ~ Age + Male))
 metric <- mofia(mofia_model(parabelief, model = model, moderators = ~ Age + Male,
-                            threshold_mod = others))
+                            threshold_mod = TRUE, anchors = "SpiritsGhosts"))
 
 anova(scalar, metric)                            # threshold DIF?
 mofia_score_test(scalar, by = "item")            # which items? (one fit)
-mofia_wald(metric, "^beta\\[DevilPossession,", regex = TRUE)
+mofia_wald(metric, items = "DevilPossession", type = "threshold")
 summary(metric)
 plot(metric, "items", moderator = "Male", items = "DevilPossession")
 ```

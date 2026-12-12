@@ -166,6 +166,20 @@
 
 ## Usability
 
+* `mofia_model()` gains `anchors`: with `threshold_mod = TRUE` or
+  `loading_mod = TRUE`, all items except the anchors are moderated
+  (`threshold_mod = TRUE, anchors = "SpiritsGhosts"`), so the moderated items
+  need not be listed. An anchor named explicitly as moderated is an error, and
+  with marker identification each factor's default marker is its first anchor.
+  `mofia_invariance()` builds its models with it.
+* `mofia_wald()` selects moderation effects by `items`, `factors`,
+  `moderators` and `type` (`"threshold"`, `"loading"`, `"resvar"`, `"mean"`,
+  `"var"`, `"cor"`), e.g. `mofia_wald(fit, moderators = "Age", type =
+  "threshold")`, as an alternative to names and regular expressions. Its print
+  shows the tested parameters with the labels of `summary()`
+  (`DevilPossession ~ Age`); the names stay in the `parameters` column.
+* `tidy()` has a `label` column with the labels of `summary()`, next to the
+  parameter names in `term`.
 * `mofia(se = )` is renamed `compute_se` (whether to compute the information
   matrix), so that `se` always means the type of standard error (`"MLR"`,
   `"ML"`, `"MLF"`), as in `summary()`, `vcov()`, `confint()` and the tests.

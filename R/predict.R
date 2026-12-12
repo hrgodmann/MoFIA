@@ -539,7 +539,9 @@ confint.mofia <- function(object, parm, level = 0.95, se = c("MLR", "ML", "MLF")
 #' @param conf.level Confidence level.
 #' @param se,information Standard-error type and information; see [vcov.mofia()].
 #' @param ... Not used.
-#' @return A data frame. For `tidy()`, `statistic` and `p.value` are the z
+#' @return A data frame. For `tidy()`, `term` is the parameter name (as in
+#'   `coef()`) and `label` its label in [summary.mofia()] (lavaan style, e.g.
+#'   `Aliens|t1`, `UB =~ Aliens`, `Aliens ~ Male`); `statistic` and `p.value` are the z
 #'   statistics and p-values of [summary.mofia()]; they are `NA` for the
 #'   baseline log variances (`omega0`, `delta0`). For parameters with
 #'   separation, `std.error`, `statistic`, `p.value` and the interval are `NA`.
@@ -563,9 +565,11 @@ NULL
 tidy.mofia <- function(x, conf.int = FALSE, conf.level = 0.95, se = c("MLR", "ML", "MLF"),
                        information = c("default", "reduced", "exact"), ...) {
   se <- match.arg(se)
-  s <- summary.mofia(x, se = se, information = information)$coefficients
-  out <- data.frame(term = rownames(s), type = s$type, estimate = s$estimate, std.error = s$se,
-                    statistic = s$z, p.value = s$p, stringsAsFactors = FALSE)
+  sm <- summary.mofia(x, se = se, information = information); s <- sm$coefficients
+  lab <- .inline_labels(x$model, rownames(s))
+  b <- match(rownames(s), sm$boundary_rows$name); lab[!is.na(b)] <- sm$boundary_rows$label[b[!is.na(b)]]
+  out <- data.frame(term = rownames(s), label = lab, type = s$type,
+                    estimate = s$estimate, std.error = s$se, statistic = s$z, p.value = s$p, stringsAsFactors = FALSE)
   .inference_notes(x, out$term, if (conf.int) "statistics, p-values and intervals" else "statistics and p-values")
   if (conf.int) {                                    # confint() has no interval for separated parameters either
     ci <- confint.mofia(x, level = conf.level, se = se, information = information, notes = FALSE)

@@ -359,6 +359,9 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
 
 #' Wald test that a set of parameters is zero
 #'
+#' Give the parameters either by name (`params`) or, for moderation effects,
+#' by `items`, `factors`, `moderators` and `type`.
+#'
 #' @param fit A fitted `mofia` object.
 #' @param params Character vector of parameter names, or (with `regex = TRUE`)
 #'   a regular expression selecting parameters, e.g. `"^beta\\[DevilPossession,"`.
@@ -368,8 +371,21 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
 #'   the names: `"^lambda1\\[y1"` also matches items `y10`, `y11`, ...; end the
 #'   item name with its comma (`"^lambda1\\[y1,"`) to match it alone. The
 #'   result lists the tested parameters.
+#' @param items,factors,moderators,type Instead of `params`: test the
+#'   moderation effects that meet all the conditions given. `type` is one or
+#'   more of `"threshold"` (thresholds/intercepts, `beta`), `"loading"`
+#'   (`lambda1`), `"resvar"` (residual variances, `omega`), `"mean"` (factor
+#'   means, `gamma`), `"var"` (factor variances, `delta`) and `"cor"` (factor
+#'   correlations); default: all of them. `items` and `moderators` are names of
+#'   items and moderators (columns of the moderator design, as in `$moderators`
+#'   of the model). `factors` selects the effects on these factors and on the
+#'   items that load on them. For example, `items = "Aliens", type =
+#'   "threshold"` tests Aliens' threshold DIF, and `moderators = "Age", type =
+#'   "threshold"` all threshold DIF by Age.
 #' @return A data frame (class `mofia_wald`) with the Wald statistic, degrees
-#'   of freedom, p-value and the tested parameters. The fit must have converged; otherwise the test is
+#'   of freedom, p-value and the tested parameters (internal names, as in
+#'   `coef()`); the print method shows them with the labels of
+#'   [summary.mofia()]. The fit must have converged; otherwise the test is
 #'   refused. A test that includes a parameter with separation (`$separation`
 #'   of the fit: no finite estimate, or not informed by the data) is refused as
 #'   well, rather than tested without it, and so is one that includes a
@@ -388,13 +404,21 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
 #' fit <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"),
 #'                          threshold_mod = "DevilPossession"))
 #' mofia_wald(fit, "^beta\\[DevilPossession,", regex = TRUE)
+#' mofia_wald(fit, items = "DevilPossession", type = "threshold")   # the same
 #' @export
-mofia_wald <- function(fit, params, se = c("MLR", "ML", "MLF"), information = c("default", "reduced", "exact"),
-                       regex = FALSE) {
+mofia_wald <- function(fit, params = NULL, se = c("MLR", "ML", "MLF"), information = c("default", "reduced", "exact"),
+                       regex = FALSE, items = NULL, factors = NULL, moderators = NULL, type = NULL) {
   se <- match.arg(se)
   if (!isTRUE(fit$converged))
     stop("The fit has not converged; a Wald test needs the maximum-likelihood estimates.", call. = FALSE)
   nms <- names(fit$coefficients)
+  by_role <- !is.null(items) || !is.null(factors) || !is.null(moderators) || !is.null(type)
+  if (by_role && !is.null(params))
+    stop("Give the parameters either as 'params' or by 'items', 'factors', 'moderators' and 'type', not both.",
+         call. = FALSE)
+  if (!by_role && is.null(params))
+    stop("Give the parameters to test: 'params', or 'items', 'factors', 'moderators' or 'type'.", call. = FALSE)
+  if (by_role) { params <- .wald_select(fit$model, nms, items, factors, moderators, type); regex <- FALSE }
   if (!regex && anyDuplicated(params))
     stop("Parameter(s) given more than once: ", paste(unique(params[duplicated(params)]), collapse = ", "),
          call. = FALSE)
@@ -437,7 +461,58 @@ mofia_wald <- function(fit, params, se = c("MLR", "ML", "MLF"), information = c(
   W <- drop(t(th / sv) %*% solve(R, th / sv))
   structure(data.frame(statistic = W, df = length(idx), p_value = stats::pchisq(W, length(idx), lower.tail = FALSE),
                        parameters = paste(nms[idx], collapse = ", ")),
+            labels = list(names = nms[idx], labels = .inline_labels(fit$model, nms[idx])),
             class = c("mofia_wald", "data.frame"))
+}
+
+# the names of the moderation effects selected by items, factors, moderators and type (see mofia_wald())
+.wald_select <- function(model, nms, items, factors, moderators, type) {
+  types <- c(threshold = "beta", loading = "lambda1", resvar = "omega", mean = "gamma", var = "delta", cor = "r1")
+  chk <- function(x, what, valid, known) {
+    if (is.null(x)) return(invisible())
+    if (!is.character(x) || !length(x) || anyNA(x)) stop(sprintf("'%s' must be a character vector.", what), call. = FALSE)
+    bad <- setdiff(x, valid)
+    if (length(bad)) stop(sprintf("Unknown '%s': %s. %s: %s.", what, paste(bad, collapse = ", "), known,
+                                  paste(valid, collapse = ", ")), call. = FALSE)
+  }
+  chk(type, "type", names(types), "Types")
+  chk(items, "items", model$items, "The model's items")
+  chk(factors, "factors", model$factors, "The model's factors")
+  chk(moderators, "moderators", model$moderators, "The model's moderators")
+  pt <- model$par
+  keep <- pt$block %in% types[type %||% names(types)] & pt$name %in% nms
+  if (!is.null(items)) keep <- keep & !is.na(pt$item) & model$items[pt$item] %in% items
+  if (!is.null(moderators)) keep <- keep & !is.na(pt$mod) & model$moderators[pt$mod] %in% moderators
+  if (!is.null(factors)) {
+    on <- vapply(seq_len(nrow(pt)), function(r) {
+      f <- if (pt$block[r] %in% c("beta", "omega")) model$factors[model$loadings[pt$item[r], ]]
+           else if (pt$block[r] == "r1") model$factors[model$pairs[pt$pair[r], ]]
+           else if (!is.na(pt$factor[r])) model$factors[pt$factor[r]] else character()
+      any(f %in% factors)
+    }, TRUE)
+    keep <- keep & on
+  }
+  if (!any(keep)) {
+    given <- Filter(Negate(is.null), list(items = items, factors = factors, moderators = moderators, type = type))
+    stop(sprintf("No moderation effect in the model matches %s.",
+                 paste(sprintf("%s = %s", names(given), vapply(given, function(v) paste(sprintf("\"%s\"", v),
+                                                                                        collapse = ", "), "")),
+                       collapse = "; ")), call. = FALSE)
+  }
+  pt$name[keep]
+}
+
+# labels of parameters as in summary() (lavaan style), for the parameters on the scale of coef(): the baseline
+# variances are log variances there (summary() shows them as variances); a name without a row in the parameter table
+# is kept
+.inline_labels <- function(model, nms) {
+  i <- match(nms, model$par$name); out <- nms; ok <- !is.na(i)
+  if (any(ok)) {
+    pt <- model$par[i[ok], , drop = FALSE]; lab <- .par_labels(pt, model)$inline
+    lv <- pt$block %in% c("omega0", "delta0"); lab[lv] <- paste("log", lab[lv])
+    out[ok] <- lab
+  }
+  out
 }
 
 #' @rdname mofia_wald
@@ -449,8 +524,14 @@ print.mofia_wald <- function(x, digits = 3, ...) {
   if (!all(c("statistic", "df", "p_value", "parameters") %in% names(x)) || nrow(x) != 1) return(NextMethod())
   cat(sprintf("Wald test that %s %s 0:\n", if (x$df == 1) "this parameter" else sprintf("these %d parameters", x$df),
               if (x$df == 1) "is" else "are"))
-  # the names, wrapped at the separators (not inside a name)
-  p <- strsplit(x$parameters, ", ", fixed = TRUE)[[1]]; line <- ""
+  # the labels of summary(), if they belong to these parameters (not, e.g., after rbind() of two tests); the names
+  # otherwise; wrapped at the separators
+  lab <- attr(x, "labels")
+  named <- is.list(lab) && is.character(lab$names) && is.character(lab$labels) &&
+    length(lab$labels) == length(lab$names) && !anyNA(lab$labels) &&
+    identical(paste(lab$names, collapse = ", "), x$parameters)
+  p <- if (named) lab$labels else strsplit(x$parameters, ", ", fixed = TRUE)[[1]]
+  line <- ""
   for (a in p) {
     if (nzchar(line) && nchar(line) + nchar(a) + 2 > getOption("width") - 2) { cat("  ", line, ",\n", sep = ""); line <- a }
     else line <- if (nzchar(line)) paste0(line, ", ", a) else a
@@ -458,5 +539,6 @@ print.mofia_wald <- function(x, digits = 3, ...) {
   cat("  ", line, "\n", sep = "")
   cat(sprintf("\nstatistic = %s, df = %d, p_value = %s\n", formatC(x$statistic, digits = digits, format = "f"), x$df,
               format.pval(x$p_value, digits = 2, eps = 1e-4)))
+  if (named) cat("Parameter names: as.data.frame(x).\n")
   invisible(x)
 }

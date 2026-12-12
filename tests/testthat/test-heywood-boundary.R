@@ -153,6 +153,10 @@ test_that("a boundary in one group, or in both, is reported in the same way unde
     expect_identical(b$type, "lv_group")
   }
   expect_output(print(summary(f0)), "'\\.c1 \\(g = 1\\)' is a group's residual variance")
+  if (requireNamespace("generics", quietly = TRUE)) {                    # tidy() labels the derived row as summary()
+    td <- suppressWarnings(generics::tidy(f0))
+    expect_identical(td$label[td$term == "lv[c1|g=1]"], ".c1 (g = 1)")
+  }
   expect_identical(unname(summary(f0)$coefficients[c("omega0[c1]", "omega[c1,g]"), "estimate"]), c(-Inf, Inf))
   expect_identical(summary(f1)$coefficients["omega[c1,g]", "estimate"], -Inf)
   # the standard errors of the other parameters agree across the codings (c2's loading in the non-boundary group)

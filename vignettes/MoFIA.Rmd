@@ -111,13 +111,16 @@ the factor-mean difference as measured by the anchor, and every `beta` is DIF
 * **metric**: the thresholds of all items except the anchor are moderated;
 * **configural**: in addition, the loadings of all items except the anchor are moderated.
 
+`threshold_mod = TRUE` and `loading_mod = TRUE` moderate all items; `anchors`
+takes the anchor out:
+
 ```{r}
-others <- setdiff(ub, "SpiritsGhosts")
 m_scalar <- mofia_model(parabelief, items = ub, moderators = c("Age", "Male"))
 m_metric <- mofia_model(parabelief, items = ub, moderators = c("Age", "Male"),
-                        threshold_mod = others)
+                        threshold_mod = TRUE, anchors = "SpiritsGhosts")
 m_config <- mofia_model(parabelief, items = ub, moderators = c("Age", "Male"),
-                        threshold_mod = others, loading_mod = others)
+                        threshold_mod = TRUE, loading_mod = TRUE,
+                        anchors = "SpiritsGhosts")
 m_metric
 ```
 
@@ -175,12 +178,14 @@ and BIC prefer the metric model.
 with the same anchors and compares them,
 `mofia_invariance(parabelief, anchors = "SpiritsGhosts", items = ub, moderators = c("Age", "Male"))`.
 
-A Wald test needs only the larger model and tests any set of parameters, named
-or matched by a regular expression: one item's DIF, and all Age DIF:
+A Wald test needs only the larger model. It tests the moderation effects
+selected by item, factor, moderator and type, or any set of parameters given by
+name or matched by a regular expression (`mofia_wald(metric,
+"^beta\\[DevilPossession,", regex = TRUE)`). One item's DIF, and all Age DIF:
 
 ```{r}
-mofia_wald(metric, "^beta\\[DevilPossession,", regex = TRUE)
-mofia_wald(metric, "^beta\\[.*,Age\\]$", regex = TRUE)
+mofia_wald(metric, items = "DevilPossession", type = "threshold")
+mofia_wald(metric, moderators = "Age", type = "threshold")
 ```
 
 DevilPossession shows DIF (*p* = 3.5e-7), and Age DIF over the five non-anchor
@@ -327,9 +332,10 @@ log residual variances (`omega`) and is refused for categorical items:
 
 ```{r}
 m_cont <- mofia_model(parabelief, items = ub, moderators = c("Age", "Male"),
-                      threshold_mod = others, continuous = ub)
+                      threshold_mod = TRUE, anchors = "SpiritsGhosts", continuous = ub)
 m_cont_rv <- mofia_model(parabelief, items = ub, moderators = c("Age", "Male"),
-                         threshold_mod = others, continuous = ub, resvar_mod = TRUE)
+                         threshold_mod = TRUE, anchors = "SpiritsGhosts", continuous = ub,
+                         resvar_mod = TRUE)
 cont <- mofia(m_cont)
 cont_rv <- mofia(m_cont_rv)
 anova(cont, cont_rv)

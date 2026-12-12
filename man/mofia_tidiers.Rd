@@ -29,7 +29,9 @@
 \item{...}{Not used.}
 }
 \value{
-A data frame. For \code{tidy()}, \code{statistic} and \code{p.value} are the z
+A data frame. For \code{tidy()}, \code{term} is the parameter name (as in
+\code{coef()}) and \code{label} its label in \code{\link[=summary.mofia]{summary.mofia()}} (lavaan style, e.g.
+\code{Aliens|t1}, \code{UB =~ Aliens}, \code{Aliens ~ Male}); \code{statistic} and \code{p.value} are the z
 statistics and p-values of \code{\link[=summary.mofia]{summary.mofia()}}; they are \code{NA} for the
 baseline log variances (\code{omega0}, \code{delta0}). For parameters with
 separation, \code{std.error}, \code{statistic}, \code{p.value} and the interval are \code{NA}.

@@ -93,8 +93,8 @@ mofia_invariance <- function(data, anchors, ..., fit_args = list(), scaled = TRU
   }
   quiet <- function(expr) withCallingHandlers(expr, warning = function(w)   # data warnings already given
     if (conditionMessage(w) %in% seen) invokeRestart("muffleWarning"))
-  specs <- list(scalar = list(), metric = list(threshold_mod = free),
-                configural = list(threshold_mod = free, loading_mod = free))
+  specs <- list(scalar = list(), metric = list(threshold_mod = TRUE, anchors = anchors),
+                configural = list(threshold_mod = TRUE, loading_mod = TRUE, anchors = anchors))
 
   # each model is built and fitted on its own: a model that cannot be built or fitted is reported in 'errors', and
   # the others are kept
