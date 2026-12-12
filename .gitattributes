@@ -1,0 +1,3 @@
+# Test fixtures are compared byte for byte (test-diverged-fits.R checks the md5 of F07.csv): keep git from
+# converting their line endings on Windows checkouts (core.autocrlf).
+tests/testthat/fixtures/* -text
