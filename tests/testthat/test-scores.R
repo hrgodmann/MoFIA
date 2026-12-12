@@ -80,11 +80,11 @@ test_that("the WLE reference's closed-form category derivatives agree with numer
 test_that("WLE scores solve Warm's equation at each person's moderated item parameters (logit, probit, mixed)", {
   skip_on_cran()                                     # about 8 s
   data(parabelief, package = "MoFIA")
-  m <- mofia_model(parabelief, items = ub, moderators = c("Age", "Male"), threshold_mod = ub[c(2, 4)],
-                   loading_mod = ub[c(3, 5)])
+  m <- mofia_model(parabelief, items = ub, moderators = c("Age", "Male"), threshold_moderation = ub[c(2, 4)],
+                   loading_moderation = ub[c(3, 5)])
   set.seed(7); pm <- parabelief; pm$c1 <- as.numeric(scale(rowSums(parabelief[, ub]))) + stats::rnorm(600, 0, 0.6)
-  mx <- mofia_model(pm, items = c(ub[1:4], "c1"), continuous = "c1", moderators = "Age", resvar_mod = "c1",
-                    threshold_mod = ub[2])
+  mx <- mofia_model(pm, items = c(ub[1:4], "c1"), continuous = "c1", moderators = "Age", resvar_moderation = "c1",
+                    threshold_moderation = ub[2])
   for (f in list(mofia(m), mofia(m, link = "probit"), mofia(mx))) {
     w <- mofia_scores(f, method = "WLE")
     for (i in c(1, 17, 230, 455)) {                     # (row 1 answers 1 to every item)
@@ -101,7 +101,7 @@ test_that("with only continuous items the WLE is the Bartlett score", {
                                   stats::rnorm(n, 0, sqrt(exp(-0.5 + 0.3 * x * (j == 3))))))
   names(d)[-1] <- paste0("y", 1:4)
   f <- mofia(mofia_model(d, items = paste0("y", 1:4), continuous = paste0("y", 1:4), moderators = "x",
-                         loading_mod = "y2", threshold_mod = "y4", resvar_mod = "y3"))
+                         loading_moderation = "y2", threshold_moderation = "y4", resvar_moderation = "y3"))
   w <- mofia_scores(f, method = "WLE")
   ei <- MoFIA:::.engine_inputs(coef(f), f$model); Y <- f$model$Y
   lam <- ei$LAM; prec <- lam^2 / ei$RV

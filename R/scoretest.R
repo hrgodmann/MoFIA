@@ -351,7 +351,9 @@ print.mofia_score_test <- function(x, n = 20, digits = 3, ...) {
   if (length(sep_rows)) cat("Not tested because of separation in the data: ", paste(sep_rows, collapse = "; "), "\n", sep = "")
   if (any(is.na(x$statistic[k]) & !is.na(x$test[k]))) cat("NA: cannot be tested in this model, e.g. the effects of an anchor item, or a factor-mean or -variance",
       "effect of a moderator far from 0 (center it); see ?mofia_score_test.\n")
-  cat("Parameter names and statistic_ML: as.data.frame(x).\n")
+  more <- c(parameters = "the parameter names (column parameters)", statistic_ML = "the ML statistic (statistic_ML)")
+  more <- more[names(more) %in% names(x)]
+  if (length(more)) cat(sprintf("The result also holds %s.\n", paste(more, collapse = " and ")))
   invisible(x)
 }
 

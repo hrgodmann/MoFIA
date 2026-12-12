@@ -26,9 +26,9 @@
 #' @param anchors Names of the anchor items: their loadings and
 #'   thresholds/intercepts are not moderated in any of the models. Each factor
 #'   needs at least one anchor, and at least one item must not be an anchor.
-#' @param ... Arguments of [mofia_model()] other than `loading_mod` and
-#'   `threshold_mod`, which this function sets: `items`, `model` or `loadings`,
-#'   `moderators`, `continuous`, `resvar_mod`, `mean_mod`, `var_mod`, `cor_mod`,
+#' @param ... Arguments of [mofia_model()] other than `loading_moderation` and
+#'   `threshold_moderation`, which this function sets: `items`, `model` or `loadings`,
+#'   `moderators`, `continuous`, `resvar_moderation`, `mean_moderation`, `var_moderation`, `cor_moderation`,
 #'   `identification`, `markers`, and so on. With
 #'   `identification = "marker"`, the markers must be anchors; by default each
 #'   factor's first anchor is its marker.
@@ -59,7 +59,9 @@ mofia_invariance <- function(data, anchors, ..., fit_args = list(), scaled = TRU
                              information = c("default", "reduced", "exact")) {
   information <- match.arg(information)
   dots <- list(...)
-  set <- intersect(names(dots), c("loading_mod", "threshold_mod"))
+  # also their abbreviations, which mofia_model() would match: loading_mod (old name), loading_moder, ...
+  set <- Filter(function(n) any(startsWith(c("loading_moderation", "threshold_moderation"), n) &
+                                  nchar(n) >= c(nchar("loading_mod"), nchar("threshold_mod"))), names(dots))
   if (length(set)) stop(sprintf("'%s' is set by mofia_invariance(); specify the anchors instead.", set[1]), call. = FALSE)
   if (!is.list(fit_args) || (length(fit_args) && (is.null(names(fit_args)) || any(names(fit_args) == ""))))
     stop("'fit_args' must be a named list of arguments for mofia().", call. = FALSE)
@@ -93,8 +95,8 @@ mofia_invariance <- function(data, anchors, ..., fit_args = list(), scaled = TRU
   }
   quiet <- function(expr) withCallingHandlers(expr, warning = function(w)   # data warnings already given
     if (conditionMessage(w) %in% seen) invokeRestart("muffleWarning"))
-  specs <- list(scalar = list(), metric = list(threshold_mod = free),
-                configural = list(threshold_mod = free, loading_mod = free))
+  specs <- list(scalar = list(), metric = list(threshold_moderation = TRUE, anchors = anchors),
+                configural = list(threshold_moderation = TRUE, loading_moderation = TRUE, anchors = anchors))
 
   # each model is built and fitted on its own: a model that cannot be built or fitted is reported in 'errors', and
   # the others are kept

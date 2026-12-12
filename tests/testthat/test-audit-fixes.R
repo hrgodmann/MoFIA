@@ -22,12 +22,12 @@ test_that("two rare outermost categories get strictly increasing start threshold
 
 test_that("continuous items in large or small units converge to the same solution (C4)", {
   ref <- mofia(mofia_model(cont_units(0, 1), items = paste0("y", 1:4), moderators = "x", continuous = paste0("y", 1:4),
-                           threshold_mod = "y4", loading_mod = "y4"))
+                           threshold_moderation = "y4", loading_moderation = "y4"))
   expect_true(ref$converged)
   for (u in list(c(600, 150), c(40000, 15000), c(0, 1e-3))) {
     d <- cont_units(u[1], u[2])
     f <- mofia(mofia_model(d, items = paste0("y", 1:4), moderators = "x", continuous = paste0("y", 1:4),
-                           threshold_mod = "y4", loading_mod = "y4"))
+                           threshold_moderation = "y4", loading_moderation = "y4"))
     expect_true(f$converged); expect_identical(f$status, "ok"); expect_lt(f$newton_decrement, 1e-6)
     # the same model in other units: log-likelihood up to the Jacobian, estimates and standard errors rescaled
     expect_equal(f$loglik + 4 * nrow(d) * log(u[2]), ref$loglik, tolerance = 1e-8)
@@ -88,7 +88,7 @@ test_that("summary(), tidy() and confint() show no inference for parameters with
   set.seed(3); n <- 600; eta <- stats::rnorm(n); z <- rep(0:1, each = n / 2)
   d <- data.frame(z = z, sapply(1:4, function(j) stats::rbinom(n, 1, stats::plogis(1.5 * eta))))
   names(d) <- c("z", paste0("y", 1:4)); d$y4[z == 1] <- 0                # all responses of group 1 in one category
-  f <- suppressWarnings(mofia(mofia_model(d, items = paste0("y", 1:4), moderators = "z", threshold_mod = "y4")))
+  f <- suppressWarnings(mofia(mofia_model(d, items = paste0("y", 1:4), moderators = "z", threshold_moderation = "y4")))
   expect_identical(f$separation$parameters, "beta[y4,z]")
   s <- summary(f)$coefficients
   expect_true(all(is.na(unlist(s["beta[y4,z]", c("se", "z", "p")]))))
@@ -123,7 +123,7 @@ test_that("anova() names the unscaled test when the restricted model fits much w
                                                               c(-1, 1))))
   names(d) <- c("z", paste0("y", 1:5))
   scalar <- mofia(mofia_model(d, items = paste0("y", 1:5), moderators = "z"))
-  dif <- mofia(mofia_model(d, items = paste0("y", 1:5), moderators = "z", threshold_mod = "y5"))
+  dif <- mofia(mofia_model(d, items = paste0("y", 1:5), moderators = "z", threshold_moderation = "y5"))
   a <- anova(scalar, dif); tst <- mofia_lrt(scalar, dif)
   has_note <- !is.null(MoFIA:::.cd_note(tst$LR, tst$df, tst$c0, tst$c1, tst$cd))
   expect_identical(any(grepl("^Note \\('scalar' vs 'dif'\\)", attr(a, "heading"))), has_note)
@@ -132,7 +132,7 @@ test_that("anova() names the unscaled test when the restricted model fits much w
 test_that("smaller points: zero-row predictions, unknown 'at', check_nested = FALSE, the seed, few cases (C8)", {
   data(parabelief, package = "MoFIA")
   ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
-  fit <- mofia(mofia_model(parabelief, items = ub, moderators = "Male", threshold_mod = "DevilPossession"))
+  fit <- mofia(mofia_model(parabelief, items = ub, moderators = "Male", threshold_moderation = "DevilPossession"))
   p <- predict(fit, newdata = data.frame(Male = numeric(0)))
   expect_identical(dim(p), c(0L, 4L)); expect_identical(colnames(p), ub)
   pp <- predict(fit, newdata = data.frame(Male = numeric(0)), type = "prob")
@@ -141,7 +141,7 @@ test_that("smaller points: zero-row predictions, unknown 'at', check_nested = FA
   expect_error(plot(fit, "factors", moderator = "Male", at = list(Age = 30)), "Unknown moderator variable\\(s\\) in 'at': Age")
   # check_nested = FALSE warns for models not nested by names
   m2 <- mofia(mofia_model(parabelief, items = ub, moderators = "Male", identification = "marker",
-                          threshold_mod = "DevilPossession", loading_mod = "Aliens"))
+                          threshold_moderation = "DevilPossession", loading_moderation = "Aliens"))
   expect_warning(mofia_lrt(fit, m2, check_nested = FALSE), "not nested in 'fit1' by parameter names")
   # mofia_simulate(seed = ) restores the random-number state
   set.seed(99); a1 <- stats::runif(1); set.seed(99); invisible(mofia_simulate(fit, seed = 1)); a2 <- stats::runif(1)
@@ -155,7 +155,7 @@ test_that("more parameters than cases warn before fitting; moderators far from 0
                    b = c(0, 0, 1, 1, 0, 1, 1, 0), c = c(1, 0, 0, 1, 0, 1, 1, 0), e = c(0, 1, 1, 1, 0, 0, 1, 0))
   w <- character(0)
   withCallingHandlers(try(mofia(mofia_model(d8, items = c("a", "b", "c", "e"), moderators = "x",
-                                            threshold_mod = c("b", "c", "e"), sparse = 0)), silent = TRUE),
+                                            threshold_moderation = c("b", "c", "e"), sparse = 0)), silent = TRUE),
                       warning = function(x) { w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") })
   expect_match(w[1], "more parameters \\(13\\) than cases \\(8\\)")
   # the fit ends without a regular maximum (on macOS: a singular information matrix); x is not far from 0, so no

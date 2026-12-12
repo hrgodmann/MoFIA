@@ -10,7 +10,7 @@ test_that("continuous items, binary moderator: same fit and ML/MLR SEs as lavaan
   lam <- c(1, 0.8, 1.2, 0.9, 1.1); nu <- c(0, 0.3, -0.2, 0.1, 0.5)
   Y <- sapply(1:5, function(j) nu[j] + lam[j] * eta + 0.3 * (j == 4) * g + stats::rnorm(N, sd = 0.7))
   d <- data.frame(Y, g = g); its <- paste0("y", 1:5); names(d)[1:5] <- its
-  fm <- mofia(mofia_model(d, items = its, moderators = "g", continuous = its, threshold_mod = "y4"))
+  fm <- mofia(mofia_model(d, items = its, moderators = "g", continuous = its, threshold_moderation = "y4"))
   mod <- "f =~ NA*y1 + y2 + y3 + y4 + y5
           f ~~ c(1, NA)*f
           f ~ c(0, NA)*1"
@@ -71,8 +71,8 @@ test_that("continuous items, continuous moderators, two factors: likelihood equa
     0.1 * j + 0.3 * (j == 5) * x1 + (L[j] + 0.25 * (j == 2) * x1) * et + stats::rnorm(N, sd = sqrt(0.5 * exp(0.3 * (j == 6) * x2))) })
   its <- paste0("y", 1:6); d <- data.frame(Y, x1, x2); names(d)[1:6] <- its
   m <- mofia_model(d, loadings = list(f1 = its[1:3], f2 = its[4:6]), moderators = c("x1", "x2"), continuous = its,
-                   loading_mod = list(y2 = "x1"), threshold_mod = list(y5 = "x1"), resvar_mod = list(y6 = "x2"),
-                   cor_mod = "x1")
+                   loading_moderation = list(y2 = "x1"), threshold_moderation = list(y5 = "x1"), resvar_moderation = list(y6 = "x2"),
+                   cor_moderation = "x1")
   fit <- mofia(m)
   ll <- function(th) {
     g <- function(n) th[[n]]; X <- cbind(x1, x2); out <- 0
@@ -107,8 +107,8 @@ test_that("ordinal items, continuous moderators: likelihood equals adaptive inte
                                             c(-1, 0, 1) + 0.2 * j, left.open = TRUE))
   its <- paste0("y", 1:5); d <- data.frame(Y, x1, x2); names(d)[1:5] <- its
   for (link in c("logit", "probit")) {
-    m <- mofia_model(d, items = its, moderators = c("x1", "x2"), loading_mod = list(y2 = "x1"),
-                     threshold_mod = list(y4 = c("x1", "x2")), sparse = 0)
+    m <- mofia_model(d, items = its, moderators = c("x1", "x2"), loading_moderation = list(y2 = "x1"),
+                     threshold_moderation = list(y4 = c("x1", "x2")), sparse = 0)
     fit <- mofia(m, link = link)
     Fl <- if (link == "logit") stats::plogis else stats::pnorm
     th <- coef(fit); g <- function(n) th[[n]]

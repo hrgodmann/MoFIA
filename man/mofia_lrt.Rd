@@ -113,7 +113,7 @@ data(parabelief)
 ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
 scalar <- mofia(mofia_model(parabelief, items = ub, moderators = "Male"))
 dif <- mofia(mofia_model(parabelief, items = ub, moderators = "Male",
-                         threshold_mod = "DevilPossession"))
+                         threshold_moderation = "DevilPossession"))
 mofia_lrt(scalar, dif)
 mofia_lrt(scalar, dif, sb2010 = TRUE)
 }

@@ -20,8 +20,8 @@ test_that("the coding of a two-group moderator does not change the fit", {
   d <- prop_ordinal()
   codings <- list("groups swapped" = function(g) 1 - g, "coded 1 and 2" = function(g) g + 1,
                   "coded -0.5 and 0.5" = function(g) g - 0.5, "coded 0 and 10" = function(g) 10 * g)
-  models <- list("thresholds of y3 moderated" = list(threshold_mod = "y3"),
-                 "thresholds of y2 and y3 and loading of y2 moderated" = list(threshold_mod = c("y2", "y3"), loading_mod = "y2"))
+  models <- list("thresholds of y3 moderated" = list(threshold_moderation = "y3"),
+                 "thresholds of y2 and y3 and loading of y2 moderated" = list(threshold_moderation = c("y2", "y3"), loading_moderation = "y2"))
   for (mm in names(models)) {
     fit <- function(dd) do.call(prop_fit, c(list(dd), models[[mm]]))
     base <- fit(d)
@@ -43,7 +43,7 @@ test_that("with two factors, the coding of the groups and the covariance paramet
   d <- data.frame(g = g, a1 = cut(1.3 * e1, c(-1, 0, 1)), a2 = cut(1.0 * e1, c(-0.5, 0.7)), a3 = cut(1.2 * e1 + 0.5 * g, c(-0.8, 0.4)),
                   b1 = cut(1.1 * e2, c(-1, 0, 1)), b2 = cut(1.4 * e2, c(-0.6, 0.6)), b3 = cut(0.9 * e2, c(-0.2, 0.9)))
   fit <- function(dd, ...) suppressWarnings(mofia(mofia_model(dd, loadings = list(A = c("a1", "a2", "a3"), B = c("b1", "b2", "b3")),
-                                                               moderators = "g", threshold_mod = "a3", cor_mod = TRUE, ...)))
+                                                               moderators = "g", threshold_moderation = "a3", cor_moderation = TRUE, ...)))
   base <- fit(d)
   expect_true(base$converged); expect_identical(base$status, "ok")
   d2 <- d; d2$g <- 1 - d$g; expect_same_fit(base, fit(d2), "two factors; groups swapped")
@@ -150,22 +150,22 @@ separated_data <- function(group) { d <- prop_ordinal(n = 600); d$y4[d$g == grou
 # (under such a coding they describe the separated group), the moderation effect always.
 test_that("separation is named under every coding of the groups, with the parameters that coding implies", {
   skip_on_cran()
-  d <- separated_data(1); base <- prop_fit(d, threshold_mod = "y4")     # extreme group coded 1, the other 0
+  d <- separated_data(1); base <- prop_fit(d, threshold_moderation = "y4")     # extreme group coded 1, the other 0
   expect_true(base$converged); expect_false(is.null(base$vcov))
   roles <- function(f) stats::setNames(f$separation$role, f$separation$parameters)
   expect_identical(roles(base), c("beta[y4,g]" = "diverges"))
   codings <- list("groups swapped: the extreme group is the reference group" = function(g) 1 - g,
                   "coded 1 and 2" = function(g) g + 1, "coded -0.5 and 0.5" = function(g) g - 0.5)
   for (nm in names(codings)) {
-    d2 <- d; d2$g <- codings[[nm]](d$g); f <- prop_fit(d2, threshold_mod = "y4")
+    d2 <- d; d2$g <- codings[[nm]](d$g); f <- prop_fit(d2, threshold_moderation = "y4")
     expect_identical(unique(f$separation$item), "y4", label = paste("separated item:", nm))
     expect_identical(roles(f), c("tau[y4,1]" = "diverges", "tau[y4,2]" = "diverges", "beta[y4,g]" = "diverges"),
                      label = paste("flagged parameters:", nm))
     expect_lt(abs(f$loglik - base$loglik), 1e-3, label = paste("log-likelihood:", nm))
   }
   d2 <- d; d2$grp <- factor(d$g, labels = c("b", "a"))                  # as a factor: either level first
-  f1 <- prop_fit(d2, moderators = ~ grp, threshold_mod = "y4")
-  d2$grp <- stats::relevel(d2$grp, "a"); f2 <- prop_fit(d2, moderators = ~ grp, threshold_mod = "y4")
+  f1 <- prop_fit(d2, moderators = ~ grp, threshold_moderation = "y4")
+  d2$grp <- stats::relevel(d2$grp, "a"); f2 <- prop_fit(d2, moderators = ~ grp, threshold_moderation = "y4")
   expect_identical(roles(f1), c("beta[y4,grpa]" = "diverges"))
   expect_identical(roles(f2), c("tau[y4,1]" = "diverges", "tau[y4,2]" = "diverges", "beta[y4,grpb]" = "diverges"))
   expect_lt(abs(f1$loglik - f2$loglik), 1e-3)
@@ -175,25 +175,25 @@ test_that("separation gives the same status and standard errors under every codi
   skip_on_cran()
   known_issue("S9", paste("until the fit of the limiting model: with the separated group as the reference, or groups not",
                           "coded 0 and 1, the fit ends 'singular' without standard errors"))
-  d <- separated_data(1); base <- prop_fit(d, threshold_mod = "y4")
+  d <- separated_data(1); base <- prop_fit(d, threshold_moderation = "y4")
   codings <- list("groups swapped: the extreme group is the reference group" = function(g) 1 - g,
                   "coded 1 and 2" = function(g) g + 1, "coded -0.5 and 0.5" = function(g) g - 0.5)
   for (nm in names(codings)) {
-    d2 <- d; d2$g <- codings[[nm]](d$g); f <- prop_fit(d2, threshold_mod = "y4")
+    d2 <- d; d2$g <- codings[[nm]](d$g); f <- prop_fit(d2, threshold_moderation = "y4")
     expect_identical(f$converged, base$converged, label = paste("converged:", nm))
     expect_identical(f$status, base$status, label = paste("status:", nm))
     expect_identical(is.null(f$vcov), FALSE, label = paste("standard errors missing:", nm))
   }
   d2 <- d; d2$grp <- factor(d$g, labels = c("b", "a"))
-  f1 <- prop_fit(d2, moderators = ~ grp, threshold_mod = "y4")
-  d2$grp <- stats::relevel(d2$grp, "a"); f2 <- prop_fit(d2, moderators = ~ grp, threshold_mod = "y4")
+  f1 <- prop_fit(d2, moderators = ~ grp, threshold_moderation = "y4")
+  d2$grp <- stats::relevel(d2$grp, "a"); f2 <- prop_fit(d2, moderators = ~ grp, threshold_moderation = "y4")
   expect_identical(f1$status, f2$status); expect_identical(f1$converged, f2$converged)
 })
 
 test_that("a parameter on which the data carry no information is not reported as significant", {
   skip_on_cran()
   d <- separated_data(1)
-  f <- prop_fit(d, threshold_mod = "y4", loading_mod = "y4")            # the configural pattern for this item
+  f <- prop_fit(d, threshold_moderation = "y4", loading_moderation = "y4")            # the configural pattern for this item
   k <- "lambda1[y4,eta,g]"; th <- coef(f)
   up <- th; up[k] <- th[k] + 1; down <- th; down[k] <- th[k] - 1        # the likelihood is flat in this effect
   expect_lt(max(abs(c(mofia_loglik(f$model, up), mofia_loglik(f$model, down)) - f$loglik)), 1e-6)

@@ -40,7 +40,7 @@ test_that("mofia_collapse merges sparse categories", {
 
 test_that("EAP factor scores match direct numerical integration", {
   data(parabelief)
-  fit <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"), threshold_mod = "Aliens"))
+  fit <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"), threshold_moderation = "Aliens"))
   sc <- mofia_scores(fit)
   expect_equal(dim(sc), c(600, 2))
   m <- fit$model; pr <- MoFIA:::.unpack(coef(fit), m); st <- MoFIA:::.structural(pr, m)
@@ -74,7 +74,7 @@ test_that("score tests agree with likelihood-ratio tests", {
   fit0 <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male")))
   st <- mofia_score_test(fit0)
   expect_true(all(c("beta[Aliens,Age]", "lambda1[Sorcery,eta,Age]") %in% st$test))
-  fit1 <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"), threshold_mod = list(Aliens = "Age")))
+  fit1 <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"), threshold_moderation = list(Aliens = "Age")))
   lr <- 2 * (fit1$loglik - fit0$loglik)
   r <- st[st$test == "beta[Aliens,Age]", ]
   expect_equal(r$statistic_ML, lr, tolerance = 0.1)
@@ -87,7 +87,7 @@ test_that("score tests agree with likelihood-ratio tests", {
 test_that("random starts and plots run", {
   data(parabelief)
   set.seed(2)
-  fit <- mofia(mofia_model(parabelief, items = ub[1:4], moderators = ~ Age + Male, loading_mod = "Aliens"), starts = 2)
+  fit <- mofia(mofia_model(parabelief, items = ub[1:4], moderators = ~ Age + Male, loading_moderation = "Aliens"), starts = 2)
   expect_equal(nrow(fit$starts), 2)
   grDevices::pdf(NULL)
   on.exit(grDevices::dev.off())

@@ -90,7 +90,7 @@ test_that("the SB2010 test refuses models not nested by parameter names", {
   fx <- cont_fixture(); its <- paste0("y", 1:4)
   f0 <- mofia(fx$m)
   fm <- mofia(mofia_model(fx$d, items = its, moderators = "x", continuous = its, identification = "marker",
-                          threshold_mod = "y2"))
+                          threshold_moderation = "y2"))
   # models not nested by names are compared with a warning when the check is switched off (audit C8)
   expect_warning(t <- mofia_lrt(f0, fm, check_nested = FALSE), "not nested in 'fit1' by parameter names")
   expect_true(is.finite(t$p_value))

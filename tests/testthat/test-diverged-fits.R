@@ -76,8 +76,8 @@ test_that("the three-factor Custom model (JASP fixture F07), not identified, sto
   items <- c("y1", "y3", "y4", "y5", "y6", "y7", "y8", "y2")
   load <- list(Factor1 = c("y1", paste0("y", 3:8)), Factor2 = c("y2", paste0("y", 3:8)), Factor3 = c("y1", "y2"))
   m <- mofia_model(raw[, c(items, "Age")], items = items, loadings = load, moderators = ~ Age, standardize = TRUE,
-                   continuous = items, loading_mod = character(0), threshold_mod = character(0),
-                   resvar_mod = character(0), mean_mod = list(), var_mod = list(), cor_mod = FALSE,
+                   continuous = items, loading_moderation = character(0), threshold_moderation = character(0),
+                   resvar_moderation = character(0), mean_moderation = list(), var_moderation = list(), cor_moderation = FALSE,
                    identification = "variance", cov_param = "fisherz", sparse = 5)
   # Not identified (lavaan: rank-deficient information, -2LL 5515.166943 on the ridge). Before E2 the optimizer
   # followed the error of its fixed adaptive rule and diverged until a residual variance was at the limit of double

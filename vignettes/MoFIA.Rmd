@@ -70,12 +70,12 @@ moderators (see `?mofia_model`).
 
 | Argument | Parameters | Default | Meaning |
 |---|---|---|---|
-| `loading_mod` | `lambda1[item,factor,mod]` | none | loadings depend on `x` |
-| `threshold_mod` | `beta[item,mod]` | none | ordinal items: one shift of all thresholds per item and moderator; continuous items: the intercept |
-| `resvar_mod` | `omega[item,mod]` | none | log residual variances; continuous items only |
-| `mean_mod` | `gamma[factor,mod]` | all moderators | factor means |
-| `var_mod` | `delta[factor,mod]` | all moderators | log factor variances |
-| `cor_mod` | `zcor1[f1,f2,mod]` | none | factor correlations, on the Fisher-z scale |
+| `loading_moderation` | `lambda1[item,factor,mod]` | none | loadings depend on `x` |
+| `threshold_moderation` | `beta[item,mod]` | none | ordinal items: one shift of all thresholds per item and moderator; continuous items: the intercept |
+| `resvar_moderation` | `omega[item,mod]` | none | log residual variances; continuous items only |
+| `mean_moderation` | `gamma[factor,mod]` | all moderators | factor means |
+| `var_moderation` | `delta[factor,mod]` | all moderators | log factor variances |
+| `cor_moderation` | `zcor1[f1,f2,mod]` | none | factor correlations, on the Fisher-z scale |
 | `cov_param` | `zcor0`/`zcor1` or `cov0`/`cov1` | `"fisherz"` | `"linear"`: moderate covariances instead |
 | `continuous` | `nu0`, `omega0` instead of `tau` | none | items treated as normal |
 | `identification` | `delta0` (marker only) | `"variance"` | baseline factor variance 1, or `"marker"`: one loading per factor (`markers`) fixed to 1 |
@@ -91,7 +91,7 @@ Fixing the baseline mean and variance is not enough. If the factor mean and the
 thresholds of *all* items depend on Age, a higher factor mean for older people
 cannot be told apart from all thresholds shifting together; likewise, a
 moderated factor variance cannot be told apart from all loadings changing
-together. Since `mean_mod` and `var_mod` include all moderators by default, at
+together. Since `mean_moderation` and `var_moderation` include all moderators by default, at
 least one item per factor and moderator must keep an invariant threshold (or
 intercept) and loading: an anchor. Its residual variance may be moderated.
 `mofia_model()` refuses exactly unidentified patterns and warns about weakly
@@ -111,13 +111,16 @@ the factor-mean difference as measured by the anchor, and every `beta` is DIF
 * **metric**: the thresholds of all items except the anchor are moderated;
 * **configural**: in addition, the loadings of all items except the anchor are moderated.
 
+`threshold_moderation = TRUE` and `loading_moderation = TRUE` moderate all items; `anchors`
+takes the anchor out:
+
 ```{r}
-others <- setdiff(ub, "SpiritsGhosts")
 m_scalar <- mofia_model(parabelief, items = ub, moderators = c("Age", "Male"))
 m_metric <- mofia_model(parabelief, items = ub, moderators = c("Age", "Male"),
-                        threshold_mod = others)
+                        threshold_moderation = TRUE, anchors = "SpiritsGhosts")
 m_config <- mofia_model(parabelief, items = ub, moderators = c("Age", "Male"),
-                        threshold_mod = others, loading_mod = others)
+                        threshold_moderation = TRUE, loading_moderation = TRUE,
+                        anchors = "SpiritsGhosts")
 m_metric
 ```
 
@@ -175,12 +178,14 @@ and BIC prefer the metric model.
 with the same anchors and compares them,
 `mofia_invariance(parabelief, anchors = "SpiritsGhosts", items = ub, moderators = c("Age", "Male"))`.
 
-A Wald test needs only the larger model and tests any set of parameters, named
-or matched by a regular expression: one item's DIF, and all Age DIF:
+A Wald test needs only the larger model. It tests the moderation effects
+selected by item, factor, moderator and type, or any set of parameters given by
+name or matched by a regular expression (`mofia_wald(metric,
+"^beta\\[DevilPossession,", regex = TRUE)`). One item's DIF, and all Age DIF:
 
 ```{r}
-mofia_wald(metric, "^beta\\[DevilPossession,", regex = TRUE)
-mofia_wald(metric, "^beta\\[.*,Age\\]$", regex = TRUE)
+mofia_wald(metric, items = "DevilPossession", type = "threshold")
+mofia_wald(metric, moderators = "Age", type = "threshold")
 ```
 
 DevilPossession shows DIF (*p* = 3.5e-7), and Age DIF over the five non-anchor
@@ -241,7 +246,7 @@ the lowest category): weak evidence of DIF is not evidence of invariance.
 
 ```{r}
 metric_ge <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"),
-                               threshold_mod = setdiff(ub, "GnomesElves")))
+                               threshold_moderation = setdiff(ub, "GnomesElves")))
 c(SpiritsGhosts = logLik(metric), GnomesElves = logLik(metric_ge))
 rbind(SpiritsGhosts = coef(metric)[c("gamma[eta,Age]", "gamma[eta,Male]")],
       GnomesElves = coef(metric_ge)[c("gamma[eta,Age]", "gamma[eta,Male]")])
@@ -320,16 +325,19 @@ predicted rows mix the change in the factor mean with DIF.
 
 ## Continuous items
 
-Items can also be treated as normal (`continuous`). `threshold_mod` then
-moderates their intercepts. Their residual variances are not moderated unless
-`resvar_mod` says so; it takes the same forms as `threshold_mod`, acts on the
+Items can also be treated as normal: `continuous` names them, or `continuous =
+TRUE` makes all items continuous. Without it every item is categorical, the
+reverse of lavaan's `ordered`. For continuous items, `threshold_moderation`
+moderates the intercepts. Their residual variances are not moderated unless
+`resvar_moderation` says so; it takes the same forms as `threshold_moderation`, acts on the
 log residual variances (`omega`) and is refused for categorical items:
 
 ```{r}
 m_cont <- mofia_model(parabelief, items = ub, moderators = c("Age", "Male"),
-                      threshold_mod = others, continuous = ub)
+                      threshold_moderation = TRUE, anchors = "SpiritsGhosts", continuous = TRUE)
 m_cont_rv <- mofia_model(parabelief, items = ub, moderators = c("Age", "Male"),
-                         threshold_mod = others, continuous = ub, resvar_mod = TRUE)
+                         threshold_moderation = TRUE, anchors = "SpiritsGhosts", continuous = TRUE,
+                         resvar_moderation = TRUE)
 cont <- mofia(m_cont)
 cont_rv <- mofia(m_cont_rv)
 anova(cont, cont_rv)
@@ -362,15 +370,15 @@ m_f$moderators
 
 For several factors, give the loading pattern as a named list or as model
 syntax. With two factors, the factor correlation can be moderated as well
-(`cor_mod`). Here all thresholds are moderated, so the factor means are not
-(`mean_mod = FALSE`). Not run (it takes longer):
+(`cor_moderation`). Here all thresholds are moderated, so the factor means are not
+(`mean_moderation = FALSE`). Not run (it takes longer):
 
 ```{r, eval = FALSE}
 eha <- c("HealingHands", "LifeCoursePossessions", "Graphology", "Dowsing",
          "MindReading", "Willpower", "SeeingFuture", "SeeingEvents")
 m2 <- mofia_model(parabelief, loadings = list(EHA = eha, UB = ub),
                   moderators = c("Age", "Male"),
-                  threshold_mod = TRUE, mean_mod = FALSE, cor_mod = TRUE)
+                  threshold_moderation = TRUE, mean_moderation = FALSE, cor_moderation = TRUE)
 fit2 <- mofia(m2, threads = 4)
 ```
 
@@ -386,8 +394,9 @@ all moderator values, and this case is not yet methodologically established.
   (default 10) into a neighbour; separately, `mofia_model()` warns about
   categories with fewer than `sparse` (default 5). Collapsing changes the
   measurement model, so report it.
-* `mofia_drop()` removes named moderation effects, e.g. to build the restricted
-  model for a likelihood-ratio test.
+* `mofia_drop()` removes moderation effects, named as in `coef()`
+  (`"beta[Aliens,Male]"`) or as labelled in `summary()` (`"Aliens ~ Male"`),
+  e.g. to build the restricted model for a likelihood-ratio test.
 * `mofia_simulate()` draws data from a fitted or specified model, e.g. for power
   analyses or to check parameter recovery.
 * `mofia_loglik()` evaluates the log-likelihood at given parameter values

@@ -9,9 +9,12 @@ mofia_drop(model, drop)
 \arguments{
 \item{model}{A \code{mofia_model} (or a fitted \code{mofia} object, whose model is used).}
 
-\item{drop}{Character vector of parameter names to remove. Only moderation
-effects can be removed: \code{lambda1}, \code{beta}, \code{gamma}, \code{delta}, \code{zcor1}/\code{cov1}
-and \code{omega} parameters.}
+\item{drop}{The parameters to remove: names as in \code{coef()} (e.g.
+\code{"beta[Aliens,Male]"}) or labels as in \code{\link[=summary.mofia]{summary.mofia()}} (e.g.
+\code{"Aliens ~ Male"}, \code{"UB =~ Aliens x Age"}, \code{"log var(UB) ~ Male"}; spaces
+around \code{~}, \verb{=~} and \verb{~~} do not matter). Only moderation effects can be
+removed: \code{lambda1}, \code{beta}, \code{gamma}, \code{delta}, \code{zcor1}/\code{cov1} and \code{omega}
+parameters.}
 }
 \value{
 A \code{mofia_model}.
@@ -24,6 +27,8 @@ the restricted model for a likelihood-ratio test.
 data(parabelief)
 m1 <- mofia_model(parabelief, items = c("SpiritsGhosts", "GnomesElves", "Aliens",
                   "DevilPossession", "Sorcery", "HauntedPlaces"),
-                  moderators = c("Age", "Male"), threshold_mod = "DevilPossession")
+                  moderators = c("Age", "Male"), threshold_moderation = "DevilPossession")
 m0 <- mofia_drop(m1, c("beta[DevilPossession,Age]", "beta[DevilPossession,Male]"))
+# the same with the labels of summary()
+m0b <- mofia_drop(m1, c("DevilPossession ~ Age", "DevilPossession ~ Male"))
 }

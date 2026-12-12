@@ -19,8 +19,8 @@ two_group_data <- function(seed, n = 80, lambda = c(.97, .6, .5), resvar = c(.06
 }
 two_group_model <- function(d, lm = paste0("c", 1:3), rm = paste0("c", 1:3)) {
   ci <- paste0("c", 1:3)
-  mofia_model(d, items = ci, continuous = ci, moderators = "g", loading_mod = lm, threshold_mod = ci, resvar_mod = rm,
-              mean_mod = FALSE, var_mod = FALSE)
+  mofia_model(d, items = ci, continuous = ci, moderators = "g", loading_moderation = lm, threshold_moderation = ci, resvar_moderation = rm,
+              mean_moderation = FALSE, var_moderation = FALSE)
 }
 two_group_exact <- function(d) {
   ci <- paste0("c", 1:3)
@@ -58,8 +58,8 @@ test_that("the other standard errors of a boundary fit do not depend on the orde
   d <- s5_data(); it <- paste0("y", 1:3)
   fit <- function(dd, ...) suppressWarnings(mofia(mofia_model(dd, items = it, continuous = it, ...)))
   get <- function(dd) {
-    f <- fit(dd); f0 <- fit(dd, moderators = "z", mean_mod = FALSE, var_mod = FALSE)
-    f1 <- fit(dd, moderators = "z", threshold_mod = "y2", mean_mod = FALSE, var_mod = FALSE)
+    f <- fit(dd); f0 <- fit(dd, moderators = "z", mean_moderation = FALSE, var_moderation = FALSE)
+    f1 <- fit(dd, moderators = "z", threshold_moderation = "y2", mean_moderation = FALSE, var_moderation = FALSE)
     k <- setdiff(names(coef(f)), "omega0[y1]")
     ti <- suppressWarnings(generics::tidy(f, conf.int = TRUE)); ti <- ti[ti$term %in% k, ]
     lr <- mofia_lrt(f0, f1)
@@ -153,6 +153,10 @@ test_that("a boundary in one group, or in both, is reported in the same way unde
     expect_identical(b$type, "lv_group")
   }
   expect_output(print(summary(f0)), "'\\.c1 \\(g = 1\\)' is a group's residual variance")
+  if (requireNamespace("generics", quietly = TRUE)) {                    # tidy() labels the derived row as summary()
+    td <- suppressWarnings(generics::tidy(f0))
+    expect_identical(td$label[td$term == "lv[c1|g=1]"], ".c1 (g = 1)")
+  }
   expect_identical(unname(summary(f0)$coefficients[c("omega0[c1]", "omega[c1,g]"), "estimate"]), c(-Inf, Inf))
   expect_identical(summary(f1)$coefficients["omega[c1,g]", "estimate"], -Inf)
   # the standard errors of the other parameters agree across the codings (c2's loading in the non-boundary group)
