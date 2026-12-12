@@ -169,3 +169,20 @@ test_that("moderators far from 0 relative to their spread are found by one rule 
   expect_identical(far(list(X = X, moderators = colnames(X))), "year")
   expect_identical(far(list(X = matrix(0, 4, 0), moderators = character(0))), character(0))
 })
+
+test_that("intercept standard errors do not depend on how far an item's mean is from 0 (C11)", {
+  # three continuous items with an exactly known sample covariance (unit variances): the ML intercept SE is the
+  # standard error of the mean, sqrt(1 / n); before, an offset of 10^6 gave 0.048 (ML) and 0.033 (MLR)
+  set.seed(425); n <- 180; it <- paste0("c", 1:3); S <- matrix(c(1, .5, .4, .5, 1, .3, .4, .3, 1), 3)
+  Z <- qr.Q(qr(cbind(1, matrix(stats::rnorm(n * 3), n, 3))))[, -1] * sqrt(n)
+  Y <- Z %*% chol(S)
+  se <- function(off) {
+    d <- as.data.frame(Y + off); names(d) <- it
+    f <- mofia(mofia_model(d, items = it, continuous = it))
+    c(ML = sqrt(vcov(f, "ML")["nu0[c1]", "nu0[c1]"]), MLR = sqrt(vcov(f)["nu0[c1]", "nu0[c1]"]),
+      lambda = sqrt(vcov(f, "ML")["lambda0[c1,eta]", "lambda0[c1,eta]"]))
+  }
+  s0 <- se(0)
+  expect_equal(s0[["ML"]], sqrt(1 / n), tolerance = 1e-4)
+  for (off in c(1e6, 1e9)) expect_equal(se(off), s0, tolerance = 2e-3)
+})

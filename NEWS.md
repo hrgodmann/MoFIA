@@ -66,6 +66,12 @@
 
 ## Audit of 11 December 2026: fixes
 
+* Standard errors of the intercepts of continuous items whose mean is far from
+  0 relative to their standard deviation were too small (at 10^6 SDs, about
+  half the correct value, in a fit reported as converged): the
+  finite-difference step of an intercept was relative to its value. It is now
+  relative to the item's standard deviation; other standard errors do not
+  change.
 * Continuous items are optimized in standardized units, and the solution is
   mapped back to their own units (an exact change of parameters; under marker
   identification with a continuous marker, its factor is rescaled with it).

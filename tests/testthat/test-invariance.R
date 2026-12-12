@@ -225,7 +225,6 @@ test_that("a Heywood case is reported in the same way whatever the order of the 
 
 test_that("continuous items converge in their natural units", {
   skip_on_cran()
-  known_issue("C4", "items in milliseconds or currency units end as 'may not have converged'")
   cc <- prop_continuous(); base <- prop_cont_fit(cc$z, cc$g); n_obs <- length(cc$z)
   for (ab in list(c(50, 10), c(100, 15), c(600, 150), c(40000, 15000), c(1e6, 1), c(0, 0.001))) {
     f <- prop_cont_fit(cc$z, cc$g, ab[1], ab[2]); what <- sprintf("mean %g, SD %g", ab[1], ab[2])

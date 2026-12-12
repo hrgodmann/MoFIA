@@ -1144,14 +1144,24 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
 
 # central-difference step for each parameter: relative to the parameter, and for
 # moderation effects relative to the scale of their moderator (a coefficient of a
-# moderator measured in large units, e.g. age^2 in years, lives on a small scale)
+# moderator measured in large units, e.g. age^2 in years, lives on a small scale).
+# The intercept of a continuous item is a location: its step is relative to the item's
+# standard deviation, not to its value, which for an item whose mean is far from 0
+# relative to its SD (e.g. a time stamp) would be a step of many SDs and give a wrong
+# information matrix (with a mean 10^6 SDs from 0, intercept SEs about half too small).
 .fd_steps <- function(theta, model) {
   base <- rep(1, length(theta)); q <- model$par$mod
   if (model$Q && any(!is.na(q))) {
     rms <- sqrt(colMeans(model$X^2))
     base[!is.na(q)] <- pmin(1, 1 / rms[q[!is.na(q)]])
   }
-  1e-5 * pmax(base, abs(theta))
+  h <- 1e-5 * pmax(base, abs(theta))
+  k <- which(model$par$block == "nu0")
+  if (length(k)) {
+    sdj <- vapply(model$par$item[k], function(j) stats::sd(model$Y[, j], na.rm = TRUE), 1)
+    h[k] <- 1e-5 * ifelse(is.finite(sdj) & sdj > 0, sdj, pmax(1, abs(theta[k])))
+  }
+  h
 }
 
 # A likelihood evaluation that the information matrix can be built from: a finite
