@@ -1,0 +1,2 @@
+# Fixture data are compared byte for byte (md5sum in test-diverged-fits.R): no line-ending conversion
+tests/testthat/fixtures/*.csv -text

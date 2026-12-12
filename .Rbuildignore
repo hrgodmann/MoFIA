@@ -6,3 +6,4 @@
 ^validation$
 ^tempAI$
 ^cran-comments\.md$
+^\.gitattributes$
