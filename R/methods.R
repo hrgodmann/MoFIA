@@ -291,7 +291,7 @@ print.summary.mofia <- function(x, digits = 3, ...) {
                        "verified boundary).\n"), paste(sprintf("'%s'", x$boundary_rows$label), collapse = ", "),
                 if (nrow(x$boundary_rows) == 1) "is" else "are"))
   if (identical(m$cov_param, "fisherz") && any(tab$type %in% c("r0", "r1")))
-    cat("\nFactor correlations are on the Fisher-z scale: rho = tanh(zcor0 + x'zcor1).\n")
+    cat("\nFactor correlations are on the Fisher-z scale: correlation = tanh(baseline + sum of effect * moderator).\n")
   hp <- .heywood_pars(x$fit)
   if (length(hp)) {
     inl <- .par_labels(m$par, m)$inline

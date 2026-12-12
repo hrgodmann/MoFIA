@@ -68,6 +68,8 @@ test_that("factor correlations are labelled with ~~", {
   expect_true(any(grepl("^    A ~~ B ", out)))
   expect_true(any(grepl("^  A ~~ B$", out)))
   expect_true(any(grepl("Fisher-z scale", out)))
+  expect_true(any(grepl("correlation = tanh(baseline + sum of effect * moderator)", out, fixed = TRUE)))
+  expect_false(any(grepl("zcor", out)))              # no internal names in the note
 })
 
 test_that("score tests print with labels, keep their class and attributes when subset, and stay a data frame", {
