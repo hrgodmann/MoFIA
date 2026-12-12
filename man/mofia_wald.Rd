@@ -41,7 +41,10 @@ A data frame (class \code{mofia_wald}) with the Wald statistic, degrees
 of freedom, p-value and the tested parameters. The fit must have converged; otherwise the test is
 refused. A test that includes a parameter with separation (\verb{$separation}
 of the fit: no finite estimate, or not informed by the data) is refused as
-well, rather than tested without it.
+well, rather than tested without it, and so is one that includes a
+residual-variance parameter without a standard error (at a verified
+boundary, or held at its value; see \code{\link[=mofia]{mofia()}}, \emph{Residual variances at
+zero}).
 }
 \description{
 Wald test that a set of parameters is zero

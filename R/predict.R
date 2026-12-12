@@ -543,6 +543,10 @@ confint.mofia <- function(object, parm, level = 0.95, se = c("MLR", "ML", "MLF")
 #'   statistics and p-values of [summary.mofia()]; they are `NA` for the
 #'   baseline log variances (`omega0`, `delta0`). For parameters with
 #'   separation, `std.error`, `statistic`, `p.value` and the interval are `NA`.
+#'   With a residual variance at a verified boundary, the rows are those of
+#'   [summary.mofia()]: limits (`-Inf`, `Inf`) without inference for the
+#'   parameters at the boundary, and possibly a group's log variance (type
+#'   `"lv_group"`, with its Wald interval).
 #' @examples
 #' data(parabelief)
 #' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
@@ -567,6 +571,9 @@ tidy.mofia <- function(x, conf.int = FALSE, conf.level = 0.95, se = c("MLR", "ML
     ci <- confint.mofia(x, level = conf.level, se = se, information = information, notes = FALSE)
     i <- match(out$term, rownames(ci))               # by name: a residual correlation's row has no interval
     out$conf.low <- ci[i, 1]; out$conf.high <- ci[i, 2]
+    k <- out$type == "lv_group"                      # a group's log variance (boundary): Wald interval of it
+    zq <- stats::qnorm(1 - (1 - conf.level) / 2)
+    out$conf.low[k] <- out$estimate[k] - zq * out$std.error[k]; out$conf.high[k] <- out$estimate[k] + zq * out$std.error[k]
   }
   rownames(out) <- NULL
   out

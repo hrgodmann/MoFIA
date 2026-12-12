@@ -71,8 +71,10 @@ test_that("a residual variance at its boundary 0 is named, not reported as a sad
   names(d) <- it <- paste0("y", 1:6); d$Age <- 40 + 12 * age
   m <- mofia_model(d, items = it, moderators = ~ Age, standardize = TRUE, continuous = it, loading_mod = character(0),
                    threshold_mod = character(0), resvar_mod = character(0))
-  expect_warning(f <- mofia(m), "residual variance of 'y1' is practically 0 \\(a Heywood case\\)")
-  expect_identical(f$status, "singular"); expect_identical(f$heywood, "y1"); expect_false(f$converged)
+  # decided by the likelihood at 0 (audit S5/S11): a verified boundary, converged (before: "singular")
+  expect_warning(f <- mofia(m), "residual variance of 'y1' \\(all cases\\) is 0 at the maximum")
+  expect_identical(f$status, "ok"); expect_identical(f$heywood, "y1"); expect_true(f$converged)
+  expect_true(f$heywood_parameters$verified)
   expect_output(print(f), "Heywood case")
 })
 

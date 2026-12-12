@@ -205,7 +205,6 @@ test_that("a parameter on which the data carry no information is not reported as
 
 test_that("a Heywood case is reported in the same way whatever the order of the rows", {
   skip_on_cran()
-  known_issue("S5", "whether a Heywood case gets standard errors depends on rounding, e.g. on the order of the rows")
   set.seed(424); n <- 180L; it <- paste0("y", 1:3)                      # the fixture of test-review-safeguards.R
   Q <- qr.Q(qr(cbind(1, matrix(stats::rnorm(n * 3), n, 3))))[, -1] * sqrt(n)
   S <- matrix(c(1, .7, .7, .7, 1, .39, .7, .39, 1), 3, 3)

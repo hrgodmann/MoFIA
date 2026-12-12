@@ -74,6 +74,7 @@ plot.mofia <- function(x, type = c("factors", "loadings", "items"), moderator = 
   X <- .design_X(model, nd)
   th <- x$coefficients; pt <- model$par
   V <- if (type == "items") NULL else tryCatch(vcov(x, se), error = function(e) NULL)
+  if (!is.null(V)) V[is.na(V)] <- 0                  # a parameter at a verified boundary: no band contribution
   if (type != "items" && is.null(V)) message("No standard errors available; the plot shows estimates without bands.")
   z <- stats::qnorm(1 - (1 - level) / 2)
   cont <- inf$type == "continuous"

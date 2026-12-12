@@ -358,9 +358,12 @@
 # constant. Unlike the posterior of the factors, Sigma_i stays well conditioned when a
 # residual variance approaches zero, so this checks the quadrature independently (mofia()).
 # -Inf if the parameters are invalid; NaN where Sigma_i is not positive definite.
-.cont_loglik <- function(theta, spec, per_person = FALSE) {
+# 'rv' (an N x P matrix, NA where not given) replaces residual variances, e.g. by exactly 0 for the
+# cases of a group at the boundary (a value the log-linear parameterization cannot express).
+.cont_loglik <- function(theta, spec, per_person = FALSE, rv = NULL) {
   if (!all(spec$cont)) stop("The closed-form log-likelihood needs a model with only continuous items.")
   ei <- .engine_inputs(theta, spec); if (is.null(ei)) return(-Inf)
+  if (!is.null(rv)) { k <- !is.na(rv); ei$RV[k] <- rv[k] }
   N <- spec$N; P <- spec$P; D <- spec$D; o <- !is.na(spec$Y)
   lam <- function(j) matrix(vapply(seq_len(D), function(d) ei$LAM[, j + P * (d - 1)], numeric(N)), N, D)
   A <- lapply(seq_len(P), function(j) {                   # rows of Lambda_i C_i

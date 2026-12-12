@@ -4,9 +4,8 @@
 # proper or lies on the boundary (a Heywood case); see exact_three_items() in helper-properties.R. Every sample
 # can therefore be classified exactly and the fit compared with the true maximum.
 #
-# The first two tests pass and guard the likelihood and the fit of clearly proper solutions. The others state
-# what a fit at or near the boundary must report; they are skipped with known_issue() until the handling of
-# boundary solutions is settled, and then serve as its acceptance checks.
+# The first two tests guard the likelihood and the fit of clearly proper solutions. The others state what a fit at
+# or near the boundary must report: the acceptance checks of the boundary handling (R/boundary.R; audit S5, S11).
 #
 # The simulation is small by default. For the full run and its outcome table:
 #   Sys.setenv(MOFIA_BOUNDARY_SAMPLES = 300, MOFIA_KNOWN_ISSUES = "run")
@@ -72,7 +71,6 @@ test_that("a clearly proper solution is found and reported as an ordinary fit", 
 
 test_that("a proper solution near the boundary is found and is not called a Heywood case", {
   skip_on_cran()
-  known_issue("S11", "from the default start an interior maximum near the boundary can be missed and reported as a Heywood case")
   out <- boundary_run(); int <- out[out$exact == "interior", ]
   bad <- int[!int$converged | int$status != "ok" | int$named | abs(int$shortfall) > 1e-5, ]
   expect_identical(nrow(bad), 0L, info = paste(utils::capture.output(print(bad, row.names = FALSE)), collapse = "\n"))
@@ -80,7 +78,6 @@ test_that("a proper solution near the boundary is found and is not called a Heyw
 
 test_that("a solution on the boundary is named, converged and has standard errors for the other parameters", {
   skip_on_cran()
-  known_issue("S5/S11", "Heywood cases end as singular, as not converged, or without the Heywood note")
   out <- boundary_run(); bnd <- out[out$exact == "boundary", ]
   expect_gt(nrow(bnd), 5L)
   bad <- bnd[!bnd$converged | bnd$status != "ok" | !bnd$named | !bnd$se | abs(bnd$shortfall) > 1e-4, ]

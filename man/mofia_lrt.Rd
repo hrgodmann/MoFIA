@@ -73,7 +73,17 @@ or has separation (\verb{$separation}: the likelihood has no finite maximum, and
 that the fit reached its supremum is not verified). These stop with an
 error of class \code{"mofia_lrt_unavailable"} whose field \code{reason} is
 \code{"not_converged"}, \code{"not_verified"}, \code{"boundary_unverified"} or
-\code{"separation"}. A clearly negative likelihood-ratio statistic (below -0.01) means
+\code{"separation"}. A fit with a residual variance at a verified boundary
+(see \code{\link[=mofia]{mofia()}}, \emph{Residual variances at zero}) is a verified maximum: when
+both models have the same residual variances at 0 (the same cases), the
+test is as usual (the variances at 0 held in both; the degrees of freedom
+stay those of the nested models, and the boundary is a data-selected
+event); otherwise the statistic is shown, but its reference distribution
+is not established, so \code{p_value} is \code{NA} and column \code{reason} is
+\code{"boundary_differs"}; the same, with \code{reason} \code{"boundary_tested"}, when
+the boundary is the same but the tested parameters include parameters at
+it (the test is then about the boundary itself). The Satorra-Bentler (2010) test is not available
+with such a fit (\code{reason} \code{"boundary"}). A clearly negative likelihood-ratio statistic (below -0.01) means
 that the models are not nested or that a fit did not reach its maximum, and
 is an error. Scaled statistics are asymptotic mean corrections; their
 finite-sample calibration is not guaranteed.

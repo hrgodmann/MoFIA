@@ -152,7 +152,7 @@ test_that("a shallow saddle of continuous items is a saddle; a Heywood case at a
   Q <- qr.Q(qr(cbind(1, matrix(stats::rnorm(n * p), n, p))))[, -1] * sqrt(n)
   S <- matrix(c(1, .7, .7, .7, 1, .39, .7, .39, 1), p, p)
   d <- as.data.frame(Q %*% chol(S)); names(d) <- it
-  expect_warning(h <- mofia(mofia_model(d, items = it, continuous = it)), "residual variance of 'y1' \\(all cases\\) is practically 0")
+  expect_warning(h <- mofia(mofia_model(d, items = it, continuous = it)), "residual variance of 'y1' \\(all cases\\) is 0 at the maximum")
   expect_identical(h$heywood, "y1"); expect_identical(h$status, "ok")
 })
 
@@ -254,7 +254,7 @@ test_that("Heywood screen uses the conditional variance, and the boundary note r
   d <- as.data.frame(Q %*% chol(S)); names(d) <- it
   h <- suppressWarnings(mofia(mofia_model(d, items = it, continuous = it)))
   expect_identical(h$heywood, "y1")
-  expect_warning(mofia_wald(h, "omega0[y1]"), "Heywood case")
+  expect_error(mofia_wald(h, "omega0[y1]"), "boundary")          # a verified boundary: no Wald test of it
   expect_warning(confint(h, "omega0[y1]"), "Heywood case")
   expect_output(print(summary(h)), "Heywood case")
   expect_output(print(h), "Heywood case")
@@ -449,22 +449,23 @@ test_that("a residual variance at its boundary in one group is named, and its te
   it <- c("y1", "y2", "y3")
   expect_warning(f <- mofia(mofia_model(d, items = it, continuous = it, moderators = "z", mean_mod = FALSE,
                                         var_mod = FALSE, threshold_mod = TRUE, loading_mod = TRUE, resvar_mod = TRUE)),
-                 "'y1' \\(z = 1\\).*standard errors of omega\\[y1,z\\] and tests of them")
+                 "'y1' \\(z = 1\\) is 0 at the maximum.*omega\\[y1,z\\] has no standard error")
   expect_identical(f$heywood, "y1")
-  expect_warning(mofia_wald(f, "omega[y1,z]"), "Heywood case: omega\\[y1,z\\]")
+  expect_error(mofia_wald(f, "omega[y1,z]"), "omega\\[y1,z\\] is at the boundary")
   if (requireNamespace("generics", quietly = TRUE))   # a suggested package
     expect_warning(generics::tidy(f, conf.int = TRUE), "Heywood case")
   # the baseline is group 0's residual variance, estimated from its cases alone: no note
   expect_no_warning(confint(f, "omega0[y1]"))
-  expect_output(print(summary(f)), "'y1' \\(z = 1\\).*of log var\\(\\.y1\\) ~ z \\(omega\\[y1,z\\]\\) are not valid")
+  expect_output(print(summary(f)), "'y1' \\(z = 1\\).*log var\\(\\.y1\\) ~ z \\(omega\\[y1,z\\]\\) has no standard error")
   # a model comparison names the same parameters
   f0 <- suppressWarnings(mofia(mofia_model(d, items = it, continuous = it, moderators = "z", mean_mod = FALSE,
                                            var_mod = FALSE, threshold_mod = TRUE, loading_mod = FALSE, resvar_mod = TRUE)))
+  # both have the same verified boundary, and the tested parameters are not at it: the test as usual, without warning
   w <- character(0)
-  withCallingHandlers(mofia_lrt(f0, f), warning = function(x) { w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") })
-  expect_identical(grep("Heywood", w, value = TRUE),
-                   sprintf("'%s' has a Heywood case (residual variance of 'y1' (z = 1) practically 0): tests of omega[y1,z] are not valid.",
-                           c("fit0", "fit1")))
+  lr <- withCallingHandlers(mofia_lrt(f0, f), warning = function(x) { w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") })
+  expect_length(grep("Heywood", w), 0)
+  expect_false(is.na(lr$p_value)); expect_null(lr$reason)
+  expect_output(print(lr), "Both models have the residual variance of 'y1' \\(z = 1\\) at 0")
   # coded the other way round, the baseline is the boundary group's: noted as well
   d$z <- 1 - d$z
   f <- suppressWarnings(mofia(mofia_model(d, items = it, continuous = it, moderators = "z", mean_mod = FALSE,
@@ -502,10 +503,12 @@ test_that("tidy(), confint(), score and LR tests carry the notes the fit already
   if (requireNamespace("generics", quietly = TRUE))   # a suggested package
     expect_warning(generics::tidy(f), "Heywood case: omega0\\[y1\\]")
   expect_warning(confint(f, "omega0[y1]"), "Heywood case")
-  expect_warning(mofia_score_test(f, candidates = "omega[y1,x]"), "score test of omega\\[y1,x\\] is not valid")
+  expect_error(mofia_score_test(f, candidates = "omega[y1,x]"), "verified boundary")   # not available at a boundary
   larger <- suppressWarnings(mofia(m("y1"), start = coef(f)))
   w <- character(0)
-  withCallingHandlers(mofia_lrt(f, larger), warning = function(x) { w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") })
-  expect_identical(sum(grepl("has a Heywood case", w)), 2L)            # both fits
-  expect_true(any(grepl("'y1' (all cases) practically 0): tests of omega0[y1], omega[y1,x] are not valid", w, fixed = TRUE)))
+  lr <- withCallingHandlers(mofia_lrt(f, larger), warning = function(x) { w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") })
+  expect_identical(sum(grepl("has a Heywood case", w)), 0L)            # verified boundaries: the result says it
+  # y1 at 0 in both fits, and the tested omega[y1,x] is at that boundary: a test of the boundary itself, no p-value
+  expect_true(is.na(lr$p_value)); expect_identical(lr$reason, "boundary_tested")
+  expect_output(print(lr), "the test is about the boundary itself")
 })

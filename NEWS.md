@@ -1,5 +1,55 @@
 # MoFIA (development version)
 
+## Residual variances at zero (Heywood cases)
+
+* For models with only continuous items and no residual correlation, in which
+  an item's residual variance is unmoderated or moderated by one two-valued
+  moderator column, a residual variance at 0 is now decided by the likelihood
+  at 0: an interior refit first, then a fit with the variance (of the group) at
+  exactly 0 over the other parameters, verified when the likelihood has no
+  ascent into the interior. Before, the optimizer only approached 0 on the log
+  scale, and whether the fit got standard errors, converged or was
+  "singular" depended on rounding, on the order of the rows and on which group
+  was coded 0 (audit S5, S11, S12). Interior maxima that the first fit missed
+  are now found (the four samples of the audit reach the exact maximum under
+  both codings); a fit that ends not converged or not "ok" with a residual
+  variance below 1e-2 of the item's is checked in the same way. A fit at a
+  boundary takes longer than other fits, since its information comes from
+  finite differences of the closed-form likelihood (about 25 s instead of 4 s
+  for 48 parameters and 600 cases).
+* A verified boundary is reported as a converged fit (`status = "ok"`) with
+  `$heywood_parameters` (now a data frame: `parameter`, `item`, `moderator`,
+  `value`, `verified`). The parameters at the boundary have no standard error,
+  test or interval: `vcov()` gives `NA` rows and columns for them,
+  `mofia_wald()` refuses them, and `summary()` shows their limits on the log
+  scale (`-Inf`/`Inf`; the variance is 0). When the other group is not coded 0,
+  `summary()` and `tidy()` add its residual variance as a row
+  (`lv[item|moderator=value]`, type `"lv_group"`). `coef()` holds a
+  computational convention for them (log of 1e-10 of the item's variance), so
+  that predictions, scores and simulation stay finite. The other standard
+  errors come from the boundary fit and do not depend on the order of the rows.
+* `mofia_lrt()` and `anova()`: with the same residual variances at 0 in both
+  models the test is as usual; when they differ, the statistic is shown with
+  `p_value = NA` and `reason = "boundary_differs"` (its reference distribution
+  is not established), and likewise (`"boundary_tested"`) when the tested
+  parameters include parameters at the boundary. The Satorra-Bentler (2010) test and score tests are not
+  available for a fit at a verified boundary.
+* Elsewhere a residual variance practically 0 is a note (`verified = FALSE`,
+  "possibly at the boundary, not verified") and inference is left alone,
+  unless the information in that direction is numerically unstable: then those
+  parameters have no standard error, and the others are computed with them
+  held at their values (`$se_conditional`). The singularity check uses the two
+  groups' log variances for an item moderated by one two-valued column, so it
+  no longer depends on the coding of the groups.
+* A fit whose optimizer stopped short of an interior maximum (positive
+  definite information, Newton decrement between 1e-6 and 1e-2) now takes up
+  to five Newton steps before it is reported as not converged (audit C10); the
+  warning names `starts` and `control`.
+* In a fit that is not converged or not `"ok"`, a group's factor variance below
+  1e-2 of the other group's is named in `$extreme_estimates` (kind
+  `"zero_factor_variance"`; audit S17). Such a boundary is not decided for
+  factor variances.
+
 ## Separation, extreme estimates and the tests of such fits
 
 * `$separation` (of the model and the fit) now lists every parameter that

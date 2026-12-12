@@ -33,6 +33,10 @@ A data frame. For \code{tidy()}, \code{statistic} and \code{p.value} are the z
 statistics and p-values of \code{\link[=summary.mofia]{summary.mofia()}}; they are \code{NA} for the
 baseline log variances (\code{omega0}, \code{delta0}). For parameters with
 separation, \code{std.error}, \code{statistic}, \code{p.value} and the interval are \code{NA}.
+With a residual variance at a verified boundary, the rows are those of
+\code{\link[=summary.mofia]{summary.mofia()}}: limits (\code{-Inf}, \code{Inf}) without inference for the
+parameters at the boundary, and possibly a group's log variance (type
+\code{"lv_group"}, with its Wald interval).
 }
 \description{
 Parameter table and one-row model summary in the format of the broom

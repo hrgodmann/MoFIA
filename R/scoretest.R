@@ -134,7 +134,9 @@
 #' @details The fit must have converged (see [mofia()]) and have no separation
 #'   (`$separation`: its likelihood has no finite maximum, and that the fit
 #'   reached its supremum is not verified); otherwise the test is
-#'   refused. Each test (parameter or item group) is checked for identification
+#'   refused. It is also refused for a fit with a residual variance at a
+#'   verified boundary (see [mofia()], *Residual variances at zero*), at which
+#'   the scores cannot be taken in the usual way. Each test (parameter or item group) is checked for identification
 #'   given the fitted model. Parameters of an item group that are not identified
 #'   on their own are left out of the group's test; a test is reported as `NA`
 #'   if it is (still) not identified, or if
@@ -153,6 +155,12 @@ mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item")
                         "supremum that the fit approaches is not verified, so score tests (evaluated at the maximum of ",
                         "the restricted model) are not available."),
                  paste(unique(fit$separation$item), collapse = ", ")), call. = FALSE)
+  if (!is.null(fit$boundary))
+    stop(sprintf(paste0("The fit has the residual variance of %s at 0 (a verified boundary; see $heywood_parameters). ",
+                        "Score tests differentiate the likelihood at the estimates, where these variances are held at ",
+                        "the boundary; they are not available for such a fit in this version. A likelihood-ratio test ",
+                        "(mofia_lrt()) compares the models instead."),
+                 paste(.heywood_label(fit), collapse = ", ")), call. = FALSE)
   if (!is.null(fit$large_shift))
     warning(sprintf(paste0("The fit has a large threshold shift (%s) that may diverge; if the responses are ",
                            "separated, the score tests are not valid."),
@@ -169,8 +177,8 @@ mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item")
   pc <- ext$par[match(candidates, ext$par$name), ]     # residual-variance moderation of an item at its boundary
   at_hw <- pc$block == "omega" & model$items[pc$item] %in% fit$heywood
   if (any(at_hw))
-    warning(sprintf(paste0("Heywood case: the residual variance of %s is at its boundary (practically 0), so the ",
-                           "score test of %s is not valid."),
+    warning(sprintf(paste0("Heywood case: the residual variance of %s is practically 0 (possibly at the boundary, not ",
+                           "verified for this model), so the score test of %s may not be valid."),
                     paste(sprintf("'%s'", unique(model$items[pc$item[at_hw]])), collapse = ", "),
                     paste(candidates[at_hw], collapse = ", ")), call. = FALSE)
   miss <- setdiff(candidates, ext$par$name)

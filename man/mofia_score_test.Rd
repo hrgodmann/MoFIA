@@ -78,7 +78,9 @@ moderation, like modification indices in SEM.
 The fit must have converged (see \code{\link[=mofia]{mofia()}}) and have no separation
 (\verb{$separation}: its likelihood has no finite maximum, and that the fit
 reached its supremum is not verified); otherwise the test is
-refused. Each test (parameter or item group) is checked for identification
+refused. It is also refused for a fit with a residual variance at a
+verified boundary (see \code{\link[=mofia]{mofia()}}, \emph{Residual variances at zero}), at which
+the scores cannot be taken in the usual way. Each test (parameter or item group) is checked for identification
 given the fitted model. Parameters of an item group that are not identified
 on their own are left out of the group's test; a test is reported as \code{NA}
 if it is (still) not identified, or if

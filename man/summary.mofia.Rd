@@ -52,6 +52,16 @@ With a residual correlation, its row is the correlation \eqn{\rho}
 (\code{rho[item1,item2]}, type \code{"rescor"}, without standard error, z or p; see
 \code{\link[=mofia_rescor]{mofia_rescor()}}); the variance of the residual factor stays in \code{\link[=coef]{coef()}}.
 
+With a residual variance at a verified boundary (a Heywood case; see
+\code{\link[=mofia]{mofia()}}, \emph{Residual variances at zero}), the parameters at the boundary
+are shown by their limits on the log scale (\code{-Inf} or \code{Inf}, \code{NA} for an
+effect of an item at 0 in both groups; \code{\link[=coef]{coef()}} holds a computational
+convention instead), without standard error, z or p; the other standard
+errors are conditional on the boundary. When the other group of a
+two-valued moderator is not coded 0, its residual variance is no parameter
+of the model and is added as a row named \verb{lv[item|moderator=value]} (type
+\code{"lv_group"}, its log variance, with a standard error, without z or p).
+
 The rows of the table keep the parameter names of \code{\link[=coef]{coef()}}, which
 \code{\link[=mofia_wald]{mofia_wald()}}, \code{\link[=mofia_drop]{mofia_drop()}} and \code{\link[=mofia_score_test]{mofia_score_test()}} take. \code{print()}
 labels them as lavaan does: \code{Aliens|t1} for a threshold, \code{UB =~ Aliens}

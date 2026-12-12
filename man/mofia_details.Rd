@@ -116,14 +116,9 @@ withheld rather than given for a model that may not be identified. A clearly neg
 eigenvalue is a \code{"saddle"} only if the log-likelihood rises along its
 direction (evaluated at a few steps; with only continuous items, whose
 quadrature is exact, down to gains of about \code{1e-7}); otherwise the fit is
-\code{"singular"} as well. A continuous item whose residual variance is
-practically 0 (below \code{1e-6} of the item's conditional variance given the
-moderators, for every case: a Heywood case, a maximum at the boundary) is
-named in a warning and in \verb{$heywood}; if the information matrix is not
-positive definite the fit is \code{"singular"}, otherwise standard errors are
-reported, but those of that item's residual variance parameters are not
-valid, and \code{\link[=summary.mofia]{summary.mofia()}}, \code{\link[=confint.mofia]{confint.mofia()}} and \code{\link[=mofia_wald]{mofia_wald()}} say so.
-With \code{compute_se = FALSE} only the gradient is
+\code{"singular"} as well. A continuous item whose residual variance is 0 or
+practically 0 is a Heywood case; see \code{\link[=mofia]{mofia()}}, section \emph{Residual variances
+at zero}. With \code{compute_se = FALSE} only the gradient is
 checked (maximum absolute gradient below \code{1e-3}, which does depend on the
 units of the moderators; for continuous items it is taken in their
 standardized units, see below), and \code{status} is \code{NULL}.

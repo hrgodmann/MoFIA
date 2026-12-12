@@ -92,9 +92,17 @@ fit has no standard errors at all (see \code{\link[=mofia_model]{mofia_model()}}
 \code{extreme_estimates}, if some estimates are extreme in a way that may be a
 divergence: an item that is practically a step function of a factor, a
 factor or residual variance that varies by more than a factor of e^10
-across the cases, or a factor correlation above 0.999 in absolute value
-(\code{kind}, \code{description}, \code{parameters}; one row per parameter), with a
-warning; inference is kept, with a note. And
+across the cases, a factor correlation above 0.999 in absolute value, or,
+in a fit that is not converged or not \code{"ok"}, a factor variance below
+\code{1e-2} of the other group's in a group of a two-valued moderator
+(\code{"zero_factor_variance"}; a boundary that MoFIA does not decide for factor
+variances) (\code{kind}, \code{description}, \code{parameters}; one row per parameter),
+with a warning; inference is kept, with a note. With a Heywood case (see
+\emph{Residual variances at zero}): \code{heywood} (the items), \code{heywood_parameters}
+(a data frame: \code{parameter}, \code{item}, \code{moderator}, \code{value} of the group, \code{NA}
+for all cases, and \code{verified}), \code{boundary} (a verified boundary fit: the
+variances at 0, the free coordinates and their covariance matrices) and
+\code{se_conditional} (parameters held at their values, see there). And
 \code{large_shift}, if a moderated threshold shift spans more than 15 logit or
 9 probit units over the cases that answered the item (\code{item}, \code{span},
 \code{parameters}; one row per parameter): its response probabilities are then
@@ -135,14 +143,15 @@ an unidentified one, and the fit may be reported as \code{"singular"}.
 Centering the moderator (or \code{standardize = TRUE}) helps; the centered
 model is equivalent only if the parameters whose baselines move with the
 origin are free, so check that it is the model you intend.}
-\item{Heywood warning}{A continuous item's residual variance is
-practically 0 (\verb{$heywood}). The standard error of that variance is not
-valid; the data may support no residual variance for the item, or the
-model may be misspecified.}
+\item{Heywood warning}{A continuous item's residual variance is 0 at the
+maximum (verified), or practically 0 (not verified); see \emph{Residual
+variances at zero}. The data may support no residual variance for the
+item (in that group), or the model may be misspecified.}
 \item{Not converged, \code{status = "ok"}}{The optimizer stopped before the
-maximum (warning "The model may not have converged"). Use several starts,
-or start from the estimates of a simpler model
-(\code{start = coef(simpler_fit)}).}
+maximum (warning "The model may not have converged"); a few Newton steps
+were already tried when the remaining gain was small. Use several starts,
+more optimizer iterations (\code{control}), or start from the estimates of a
+simpler model (\code{start = coef(simpler_fit)}).}
 \item{Quadrature warning}{The log-likelihood still changes with a finer
 quadrature rule after three refits, so it may be inaccurate. Very
 discriminating categorical items can need many nodes: increase \code{nq}.}
@@ -167,6 +176,69 @@ the model.}
 }
 With a residual correlation, \code{\link[=mofia_rescor]{mofia_rescor()}} reports whether its estimate
 is at the bound 0 and whether that solution was verified.
+}
+
+\section{Residual variances at zero (Heywood cases)}{
+
+A continuous item's residual variance can have its maximum at 0, the
+boundary of the parameter space (a Heywood case). MoFIA estimates it on the
+log scale, where 0 is a limit at minus infinity that the optimizer only
+approaches. For models with only continuous items and no residual
+correlation, in which the item's residual variance is unmoderated or
+moderated by one two-valued moderator column (then the two groups'
+variances are an exact reparameterization), the boundary is decided by the
+likelihood at 0. A residual variance below \code{1e-3} of the item's conditional
+variance given the moderators, for all cases or for one group, starts the
+check (it decides nothing; below \code{1e-2} for a fit that ended not converged
+or not \code{"ok"}): the model is refitted from an interior start (that variance
+at \code{1e-2} of the item's variance; if that refit does not converge, from the
+maximum of the closed-form likelihood found from there), and fitted with the
+variance at exactly 0, with the closed-form Gaussian likelihood, over the
+other parameters (for a group, the other group's log variance is free). The
+boundary is a verified maximum when the boundary fit converged (Newton
+decrement below \code{1e-6}, positive definite information over the free
+parameters), the log-likelihood has no ascent into the interior at 0 (the
+one-sided derivative on the variance scale, for each variance at 0, is not
+positive, or the gain it allows is below \code{1e-6}), and the interior refit is
+not higher by more than \code{1e-6}; otherwise the interior solution is reported
+as an ordinary fit (if it converged with status \code{"ok"} and is not lower than
+the first fit). The result does not depend on the coding of the groups or the
+order of the rows. The boundary fit computes its information by finite
+differences of the closed form, about \eqn{2p^2} likelihood evaluations for
+\eqn{p} free parameters, so a fit at a boundary takes longer than other fits
+(e.g. about 25 s instead of 4 s for 48 parameters and 600 cases).
+
+At a verified boundary, \verb{$loglik} is the boundary log-likelihood, the fit is
+converged with \code{status = "ok"}, and \verb{$heywood_parameters} lists the
+parameters at the boundary (\code{verified = TRUE}): the item's \code{omega0} for all
+cases; for a group, its \code{omega} effect and, unless the other group is coded
+0, \code{omega0}. They have no standard error, test or interval
+(\code{\link[=vcov.mofia]{vcov.mofia()}} gives \code{NA} rows and columns for them, \code{\link[=mofia_wald]{mofia_wald()}} refuses
+them); \code{\link[=summary.mofia]{summary.mofia()}} shows their limits on the log scale (\code{-Inf} or
+\code{Inf}; the variance is 0) and, when the other group is not coded 0, that
+group's residual variance as a derived row. \code{coef()} holds a computational
+convention for them, the log of \code{1e-10} of the item's variance concerned, so
+that predictions, factor scores and simulation stay finite; do not use it as
+an estimate. The other standard errors (ML, MLR, MLF, exact information)
+come from the information and scores of the boundary fit over its free
+parameters and are conditional on the boundary. Likelihood-ratio tests
+(\code{\link[=mofia_lrt]{mofia_lrt()}}, \code{\link[=anova.mofia]{anova.mofia()}}) compare such fits as usual when both have
+the same residual variances at 0; otherwise the statistic is shown without
+a p-value (its reference distribution is not established). Score tests and
+the Satorra-Bentler (2010) test are not available for such a fit.
+
+Elsewhere (categorical items in the model, a residual correlation, other
+moderation of that residual variance), and when the check does not settle,
+a residual variance below \code{1e-6} of the item's conditional variance for all
+cases (or for all cases of a group of a two-valued moderator) is named in a
+warning, in \verb{$heywood} and in \verb{$heywood_parameters} (\code{verified = FALSE}):
+possibly a maximum at the boundary, not verified. Inference is left alone,
+with a note that the standard errors of those parameters may not be valid,
+unless the information in their direction is numerically unstable (the
+finite differences disagree): then they have no standard error, the others
+are computed with them held at their values and are conditional on that
+(\verb{$se_conditional}), or, if that information is not positive definite
+either, the fit is \code{"singular"} without standard errors.
 }
 
 \section{Standard errors}{
