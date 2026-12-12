@@ -59,6 +59,15 @@ information, the ordinal models' ratios are 0.90 to 1.54 and the scaled
 statistics differ by up to 2.65. The reduced information is robust only when
 the model is correctly specified (see `?mofia_details`).
 
+## Edge cases
+
+`edge_cases/` adds six simulated data sets that are harder for the estimation:
+binary items, sparse categories with small N, missing responses, three
+factors, a moderator formula with an interaction and a factor, and mixed
+continuous and ordinal items. It contains the data, the Mplus inputs and the
+MoFIA results; the Mplus outputs are not included yet. See
+`edge_cases/README.md`.
+
 ## Rerunning the comparison
 
 Mplus is not needed, because its outputs are included. Install the packages
