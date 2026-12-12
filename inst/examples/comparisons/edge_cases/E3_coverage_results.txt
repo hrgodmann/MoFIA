@@ -1,0 +1,46 @@
+Results of E3_coverage.R (see README.md in this folder)
+
+MoFIA:  0.1.1.9000, commit b24bc47 (main), in R 4.5.3 (2026-03-11), aarch64-apple-darwin20, on 2026-12-12;
+        8 parallel processes on an Apple M5, 24.8 minutes.
+Mplus:  the standard errors of MPLUS/E3_conf.out (Mplus 8, Mac; MLR, after its adjustment of the information matrix).
+Coverage: 95% Wald intervals on the scale of coef() (log variances, Fisher z), true values from simulate_and_fit.R
+        (effects not in the true model are 0).
+
+E3 configural: 1000 data sets, 1000 converged with a positive-definite (exact) information
+Reduced information not positive definite: 83 of 1000 data sets (8.3%)
+
+Coverage of 95% Wald intervals, 93 parameters (Monte Carlo SE of a 95% coverage: 0.007)
+  MLR, exact information (MoFIA's default): median 0.955, range 0.937 to 0.970 
+  ML, exact information:                    median 0.949, range 0.925 to 0.966 
+  MLR, reduced information (the 917 data sets where it is positive definite): median 0.959, range 0.942 to 0.979
+
+Monte Carlo SD / mean standard error (1: right on average)
+  MLR, exact information: median 0.984, range 0.889 to 1.047 
+  ML, exact information:  median 1.014, range 0.961 to 1.079 
+Bias of the estimates, in Monte Carlo SDs: median 0.017, range -0.142 to 0.168 
+Scaling factor (MLR, exact information): mean 1.016, SD 0.011
+
+The original data set (logLik -8888.076): standard error / Monte Carlo SD
+  MoFIA (MLR, exact information): median 1.076, range 0.765 to 2.676 
+  Mplus (MLR, adjusted):          median 2.140, range 0.778 to 13.025 
+Parameters where MoFIA's standard error is more than 1.3 Monte Carlo SDs, and the share of the simulated
+standard errors below it (this data set has little information in that direction):
+           parameter MC_SD SE_MoFIA SE_Mplus share_below
+  lambda1[y2,F1,Age] 0.164    0.314    0.397       0.986
+  lambda1[y3,F1,Age] 0.180    0.394    1.308       0.992
+ lambda1[y3,F1,Male] 0.352    0.477    1.477       0.940
+  lambda1[y4,F1,Age] 0.154    0.404    0.258       0.999
+  lambda1[y5,F1,Age] 0.154    0.411    0.468       0.999
+ lambda1[y5,F1,Male] 0.300    0.476    0.725       0.992
+  lambda1[y7,F2,Age] 0.169    0.250    0.533       0.913
+       delta[F1,Age] 0.154    0.323    0.822       0.994
+Largest Mplus/MoFIA ratios:
+      parameter MC_SD SE_MoFIA SE_Mplus
+ gamma[F1,Male] 0.148    0.124    1.923
+  gamma[F2,Age] 0.070    0.079    0.864
+ lambda0[y2,F1] 0.213    0.163    1.447
+ lambda0[y9,F2] 0.197    0.206    1.104
+      tau[y2,1] 0.179    0.163    0.855
+   beta[y4,Age] 0.128    0.120    0.590
+   beta[y2,Age] 0.132    0.116    0.550
+      tau[y4,4] 0.164    0.182    0.844
