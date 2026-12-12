@@ -40,6 +40,9 @@ factors only, because MoFIA does not allow them with three.
   and prints the same tables as `../compare_MoFIA_Mplus.R`. It needs no MoFIA.
 * `comparison_results.txt` is the output of `compare_edge_cases.R`, with the
   MoFIA, R and Mplus versions that produced it.
+* `E3_coverage.R` simulates 1000 data sets of the E3 design and checks MoFIA's
+  standard errors in the configural model (see below); its output is
+  `E3_coverage_results.txt`. About 25 minutes on 8 cores.
 
 ## Running the comparison
 
@@ -84,6 +87,22 @@ positive definite (below).
   MoFIA's exact ones (0.64 to 15.45) and a scaling correction factor of 2.15
   (MoFIA, exact information: 1.04). Its scaled metric-vs-configural statistic
   is therefore 3.09 (p = .9998).
+
+  `E3_coverage.R` checks which standard errors are right. In 1000 data sets
+  from the true model, fitted with the configural model (which contains it),
+  MoFIA's default standard errors are calibrated: the 95% intervals of all 93
+  parameters cover 93.7% to 97.0% (Monte Carlo SE 0.7%), the Monte Carlo SDs
+  are 0.89 to 1.05 times the mean standard errors, and the scaling factor
+  averages 1.016. For the original data set, MoFIA's standard errors are a
+  median 1.08 times the Monte Carlo SDs; they are larger (up to 2.7 times) only
+  in the weakly informed direction, where this data set carries unusually
+  little information (its standard errors there are larger than 91% to 99.9% of
+  the simulated ones). Mplus's are a median 2.14 times the Monte Carlo SDs (up
+  to 13 times: 1.92 for the Male effect on the mean of F1, whose Monte Carlo SD
+  is 0.15). The reduced information is not positive definite in 8.3% of the
+  simulated data sets, so with this design Mplus would warn in about one data
+  set in twelve; where it is positive definite, its standard errors cover as
+  well (94.2% to 97.9%).
 * **E4** is the slowest case in both programs (15³ = 3,375 quadrature points
   per person). On an Apple M5, MoFIA fits its three models in about 8 minutes;
   Mplus 8 (an Intel build, run through Rosetta) took 9, 11 and 32 minutes for

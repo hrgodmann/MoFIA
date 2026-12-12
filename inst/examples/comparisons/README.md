@@ -69,8 +69,10 @@ outputs, and the MoFIA results. The two programs agree closely in 17 of the 18
 models (standard-error ratios 0.967 to 1.018, scaled statistics within 0.036).
 In E3 configural the reduced information is not positive definite: MoFIA then
 gives no standard errors with it, while Mplus warns, adjusts the information
-matrix and reports standard errors a median 1.88 times MoFIA's exact ones. See
-`edge_cases/README.md`.
+matrix and reports standard errors a median 1.88 times MoFIA's exact ones. A
+simulation of that design shows MoFIA's default standard errors to be
+calibrated (coverage 93.7% to 97.0%), and Mplus's for that data set to be
+about twice the true sampling SDs. See `edge_cases/README.md`.
 
 ## Rerunning the comparison
 
