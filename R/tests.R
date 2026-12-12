@@ -35,7 +35,14 @@
 #'   use the same link for categorical items, and have converged (positive
 #'   definite information, see [mofia()]); every moderator of `fit0` must be a
 #'   moderator of `fit1` with the same values. Otherwise the test stops with the
-#'   reason. A clearly negative likelihood-ratio statistic (below -0.01) means
+#'   reason. A comparison also needs the maximum of both models to be
+#'   verified: it is not available if a fit has not converged, was fitted with
+#'   `compute_se = FALSE`, has its residual correlation at an unverified bound,
+#'   or has separation (`$separation`: the likelihood has no finite maximum, and
+#'   that the fit reached its supremum is not verified). These stop with an
+#'   error of class `"mofia_lrt_unavailable"` whose field `reason` is
+#'   `"not_converged"`, `"not_verified"`, `"boundary_unverified"` or
+#'   `"separation"`. A clearly negative likelihood-ratio statistic (below -0.01) means
 #'   that the models are not nested or that a fit did not reach its maximum, and
 #'   is an error. Scaled statistics are asymptotic mean corrections; their
 #'   finite-sample calibration is not guaranteed.
@@ -219,22 +226,30 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
     why <- "they model different residual correlations (both models need the same pair and sign)"
   if (!is.null(why)) stop(sprintf("'%s' and '%s' cannot be compared: %s.", nm[1], nm[2], why), call. = FALSE)
   fits <- list(fit0, fit1)
+  # a comparison needs the maximum (or supremum) of both models to be verified; otherwise it is not available, with an
+  # error of class "mofia_lrt_unavailable" whose field 'reason' says why
   for (k in 1:2) if (!isTRUE(fits[[k]]$converged))
-    stop(sprintf("'%s' has not converged%s; a likelihood-ratio test needs the maximum of both models.", nm[k],
-                 if (!is.null(fits[[k]]$se_note)) paste0(" (", fits[[k]]$se_note, ")") else ""), call. = FALSE)
+    .lrt_unavailable(sprintf("'%s' has not converged%s; a likelihood-ratio test needs the maximum of both models.",
+                             nm[k], if (!is.null(fits[[k]]$se_note)) paste0(" (", fits[[k]]$se_note, ")") else ""),
+                     "not_converged")
   # a residual correlation at its bound counts only as a verified maximum (positive definite information of the
   # other parameters, which needs compute_se = TRUE); an unverified point at the bound can be a saddle
   for (k in 1:2) if (identical(fits[[k]][["rescor"]][["status"]], "boundary_unverified"))
-    stop(sprintf(paste0("'%s' has its residual correlation at the bound (psi = 0), but that solution is not verified as ",
-                        "a maximum (see ?mofia_rescor); refit it with compute_se = TRUE."), nm[k]), call. = FALSE)
+    .lrt_unavailable(sprintf(paste0("'%s' has its residual correlation at the bound (psi = 0), but that solution is not ",
+                                    "verified as a maximum (see ?mofia_rescor); refit it with compute_se = TRUE."), nm[k]),
+                     "boundary_unverified")
   # with compute_se = FALSE, convergence is judged on the gradient alone, which a saddle point also satisfies
   for (k in 1:2) if (is.null(fits[[k]][["status"]]))
-    stop(sprintf(paste0("'%s' was fitted with compute_se = FALSE, so it is not verified as a maximum (the gradient ",
-                        "alone cannot exclude a saddle point); refit it with compute_se = TRUE."), nm[k]), call. = FALSE)
-  for (k in which(warn_separation)) if (!is.null(fits[[k]]$separation))
-    warning(sprintf(paste0("'%s' has separation (%s): estimates that diverge, so the asymptotic distribution of the ",
-                           "test is not valid."), nm[k],
-                    paste(unique(fits[[k]]$separation$parameters), collapse = "; ")), call. = FALSE)
+    .lrt_unavailable(sprintf(paste0("'%s' was fitted with compute_se = FALSE, so it is not verified as a maximum (the ",
+                                    "gradient alone cannot exclude a saddle point); refit it with compute_se = TRUE."),
+                             nm[k]), "not_verified")
+  # separation: the likelihood has no finite maximum, and the fit only approaches its supremum; that the reported
+  # log-likelihood is the supremum is not verified (an optimizer status of "ok" does not establish it)
+  for (k in 1:2) if (!is.null(fits[[k]]$separation))
+    .lrt_unavailable(sprintf(paste0("'%s' has separation (%s; see $separation): its likelihood has no finite maximum, ",
+                                    "and the supremum that the fit approaches is not verified, so the likelihood-ratio ",
+                                    "test is not available. Remove that moderation, or combine groups or categories."),
+                             nm[k], paste(unique(fits[[k]]$separation$item), collapse = ", ")), "separation")
   for (k in which(warn_separation)) if (length(fits[[k]]$heywood))
     warning(sprintf("'%s' has a Heywood case (residual variance of %s practically 0): tests of %s are not valid.",
                     nm[k], paste(.heywood_label(fits[[k]]), collapse = ", "),
@@ -248,6 +263,12 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
                     nm[1], nm[2]), call. = FALSE)
   invisible(TRUE)
 }
+
+# A likelihood-ratio comparison that is not available: an error of class "mofia_lrt_unavailable" (also "error"), with
+# field 'reason' ("not_converged", "boundary_unverified", "not_verified", "separation"), so that callers can tell it
+# from a comparison that is impossible for other reasons (different data or items) without parsing the message.
+.lrt_unavailable <- function(msg, reason)
+  stop(structure(class = c("mofia_lrt_unavailable", "error", "condition"), list(message = msg, call = NULL, reason = reason)))
 
 # scaling correction factors of a fitted model's specification at other parameter values
 .scaling_at <- function(fit, theta) {
@@ -271,7 +292,9 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
 #'   result lists the tested parameters.
 #' @return A data frame (class `mofia_wald`) with the Wald statistic, degrees
 #'   of freedom, p-value and the tested parameters. The fit must have converged; otherwise the test is
-#'   refused.
+#'   refused. A test that includes a parameter with separation (`$separation`
+#'   of the fit: no finite estimate, or not informed by the data) is refused as
+#'   well, rather than tested without it.
 #' @details With a continuous moderator, Wald tests of loading moderation and
 #'   factor-variance moderation can reject a true null hypothesis too often in
 #'   samples of a few hundred. For these effects, prefer a likelihood-ratio
@@ -299,6 +322,15 @@ mofia_wald <- function(fit, params, se = c("MLR", "ML", "MLF"), information = c(
   if (anyNA(idx)) stop("Unknown parameter(s): ", paste(params[is.na(idx)], collapse = ", "))
   if (any(fit$model$par$block[idx] == "psi"))
     stop("No Wald test of the residual-factor variance: under no residual correlation it is at its bound 0.", call. = FALSE)
+  # a hypothesis about a coefficient that separation leaves without an estimate is not testable (it is refused, not
+  # reduced: dropping it would change the question)
+  s <- fit$separation; flagged <- intersect(nms[idx], s$parameters)
+  if (length(flagged))
+    stop(sprintf(paste0("No Wald test: %s %s no estimate because of separation (%s; see $separation), so a hypothesis ",
+                        "about %s cannot be tested."), paste(flagged, collapse = ", "),
+                 if (length(flagged) == 1) "has" else "have",
+                 paste(unique(s$role[s$parameters %in% flagged]), collapse = ", "),
+                 if (length(flagged) == 1) "it" else "them"), call. = FALSE)
   .inference_notes(fit, nms[idx], "Wald tests")
   V <- vcov(fit, se, information)
   th <- fit$coefficients[idx]

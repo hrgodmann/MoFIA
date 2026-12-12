@@ -77,9 +77,16 @@ print.mofia <- function(x, digits = 3, ...) {
                 sprintf(": residual variance of %s practically 0 (Heywood case)", paste(x$heywood, collapse = ", "))
               else if (status == "singular") ": information matrix singular (model not identified by these data)"
               else if (is.finite(x$newton_decrement)) sprintf(" (Newton decrement %.1e)", x$newton_decrement) else ""))
-  if (!is.null(x$separation))
-    cat(sprintf("  Separation (no finite estimate; see $separation): %s\n",
-                paste(unique(x$separation$parameters), collapse = "; ")))
+  if (!is.null(x$separation)) {
+    s <- x$separation; div <- s$parameters[s$role %in% "diverges"]; uninf <- s$parameters[s$role %in% "not_informed"]
+    cat(sprintf("  Separation (see $separation): %s\n",
+                paste(c(if (length(div)) sprintf("no finite estimate: %s", paste(div, collapse = ", ")),
+                        if (length(uninf)) sprintf("not informed by the data: %s", paste(uninf, collapse = ", "))),
+                      collapse = "; ")))
+  }
+  if (!is.null(x$extreme_estimates))
+    cat(sprintf("  Extreme estimates (possibly diverging; see $extreme_estimates): %s\n",
+                paste(x$extreme_estimates$parameters, collapse = "; ")))
   if (!is.null(x$large_shift))
     cat(sprintf("  Large threshold shift (possibly diverging; see $large_shift): %s\n",
                 paste(x$large_shift$parameters, collapse = "; ")))
@@ -127,10 +134,11 @@ print.mofia <- function(x, digits = 3, ...) {
 #'   The baseline log variances (`omega0`, `delta0`) keep their standard errors
 #'   but have no z statistic or p-value: their z tests would test a variance of
 #'   1, which depends on the scale of the item or factor. Parameters with
-#'   separation (`$separation` of the fit, see [mofia()]) have no finite
-#'   estimate; their standard errors, z statistics and p-values are `NA` (the
-#'   robust standard error of such an effect can be small and its z statistic
-#'   large, although the estimate diverges).
+#'   separation (`$separation` of the fit, see [mofia_model()]) have no finite
+#'   estimate (role `"diverges"`) or are not informed by the data (role
+#'   `"not_informed"`); their standard errors, z statistics and p-values are
+#'   `NA` (the robust standard error of such a parameter can be small and its z
+#'   statistic large, although the data do not determine it).
 #'
 #'   With a continuous moderator, Wald tests of loading moderation (`lambda1`)
 #'   and factor-variance moderation (`delta`) can reject a true null
@@ -199,9 +207,18 @@ print.summary.mofia <- function(x, digits = 3, ...) {
   if (is.null(x$fit$vcov)) cat("Standard errors not available: ", x$fit$se_note %||% "fitted with compute_se = FALSE", ".\n", sep = "")
   else if (anyNA(x$coefficients$se[x$coefficients$type != "rescor" & !rownames(x$coefficients) %in% sep]))
     cat("Some standard errors are not available (non-positive variance estimates).\n")
-  if (length(sep))
-    cat("Separation: ", paste(sep, collapse = ", "), " have no finite estimate (they diverge); their standard errors, ",
-        "z and p are not shown.\n", sep = "")
+  if (length(sep)) {
+    s <- x$fit$separation
+    div <- s$parameters[s$role %in% "diverges"]; uninf <- s$parameters[s$role %in% "not_informed"]
+    cat("Separation: ", paste(c(if (length(div)) paste0(paste(div, collapse = ", "),
+                                                           if (length(div) == 1) " has" else " have",
+                                                           " no finite estimate (diverging)"),
+                                if (length(uninf)) paste0(paste(uninf, collapse = ", "),
+                                                          if (length(uninf) == 1) " is" else " are",
+                                                          " not informed by the data")),
+                              collapse = "; "),
+        "; no standard errors, z or p are shown for them.\n", sep = "")
+  }
   # one block per parameter type, laid out as in lavaan; the baseline log variances (omega0, delta0) are shown
   # together as variances
   groups <- list(tau = "Thresholds", nu0 = "Intercepts", lambda0 = "Loadings (baseline)",

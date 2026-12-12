@@ -80,11 +80,21 @@ of covariance matrices), \code{scaling} (robust scaling correction factors),
 \code{model}, \code{link},
 \code{nq}, \code{at_bound} (names of parameters at a bound: \code{psi[.rc1]} when a
 residual correlation's variance is 0), with a residual correlation,
-\code{rescor} (see \code{\link[=mofia_rescor]{mofia_rescor()}}), and, if a moderation effect of a
-categorical item has no finite estimate, \code{separation}: the separation
-found in the data (see \code{\link[=mofia_model]{mofia_model()}}), with a warning. Such estimates
-diverge; their standard errors are not meaningful, and Wald,
-likelihood-ratio and score tests that involve the fit warn. And
+\code{rescor} (see \code{\link[=mofia_rescor]{mofia_rescor()}}), and, if a group of a binary moderator
+answers a categorical item in one category only while the item's
+thresholds depend on that moderator, \code{separation}: the separation found in
+the data and the parameters it leaves without an estimate (see
+\code{\link[=mofia_model]{mofia_model()}}), with a warning. Their standard errors, tests and
+intervals are not reported; Wald tests of them are refused, and
+likelihood-ratio and score tests of the fit are not available. With some
+codings of the moderator the information matrix is then singular and the
+fit has no standard errors at all (see \code{\link[=mofia_model]{mofia_model()}}). And
+\code{extreme_estimates}, if some estimates are extreme in a way that may be a
+divergence: an item that is practically a step function of a factor, a
+factor or residual variance that varies by more than a factor of e^10
+across the cases, or a factor correlation above 0.999 in absolute value
+(\code{kind}, \code{description}, \code{parameters}; one row per parameter), with a
+warning; inference is kept, with a note. And
 \code{large_shift}, if a moderated threshold shift spans more than 15 logit or
 9 probit units over the cases that answered the item (\code{item}, \code{span},
 \code{parameters}; one row per parameter): its response probabilities are then
@@ -136,10 +146,20 @@ or start from the estimates of a simpler model
 \item{Quadrature warning}{The log-likelihood still changes with a finer
 quadrature rule after three refits, so it may be inaccurate. Very
 discriminating categorical items can need many nodes: increase \code{nq}.}
-\item{Separation warning}{A moderation effect of a categorical item has
-no finite estimate, e.g. for an item with all responses in one category
-within a group of a binary moderator. Remove that moderation, or combine
-groups or categories (\code{\link[=mofia_collapse]{mofia_collapse()}}).}
+\item{Separation warning}{A group of a binary moderator answers a
+categorical item in one category only, while the item's thresholds depend
+on that moderator: the moderation effect (and with some codings the
+item's thresholds) has no finite estimate, and loading effects that only
+that group informed are not informed by the data (\verb{$separation}). No
+inference is given for them, and likelihood-ratio and score tests of the
+fit are not available. Remove that moderation, or combine groups or
+categories (\code{\link[=mofia_collapse]{mofia_collapse()}}). If the fit is \code{"singular"} because of
+it, coding the moderator so that the separated group is 1 and the other
+0 can help (see \code{\link[=mofia_model]{mofia_model()}}).}
+\item{Warning "Extreme estimates"}{Some estimates are so extreme that they
+may be diverging (\verb{$extreme_estimates}), e.g. a loading at which an item
+is practically a step function of its factor. Other starting values are
+unlikely to help; check the data where the estimate is extreme.}
 \item{Error "Estimation failed"}{The estimates reached the edge of the
 region where the likelihood can be computed, typically because the model
 is not identified. The message names the parameters concerned; simplify

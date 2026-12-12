@@ -253,10 +253,20 @@ NULL
 #'   \item{Quadrature warning}{The log-likelihood still changes with a finer
 #'     quadrature rule after three refits, so it may be inaccurate. Very
 #'     discriminating categorical items can need many nodes: increase `nq`.}
-#'   \item{Separation warning}{A moderation effect of a categorical item has
-#'     no finite estimate, e.g. for an item with all responses in one category
-#'     within a group of a binary moderator. Remove that moderation, or combine
-#'     groups or categories ([mofia_collapse()]).}
+#'   \item{Separation warning}{A group of a binary moderator answers a
+#'     categorical item in one category only, while the item's thresholds depend
+#'     on that moderator: the moderation effect (and with some codings the
+#'     item's thresholds) has no finite estimate, and loading effects that only
+#'     that group informed are not informed by the data (`$separation`). No
+#'     inference is given for them, and likelihood-ratio and score tests of the
+#'     fit are not available. Remove that moderation, or combine groups or
+#'     categories ([mofia_collapse()]). If the fit is `"singular"` because of
+#'     it, coding the moderator so that the separated group is 1 and the other
+#'     0 can help (see [mofia_model()]).}
+#'   \item{Warning "Extreme estimates"}{Some estimates are so extreme that they
+#'     may be diverging (`$extreme_estimates`), e.g. a loading at which an item
+#'     is practically a step function of its factor. Other starting values are
+#'     unlikely to help; check the data where the estimate is extreme.}
 #'   \item{Error "Estimation failed"}{The estimates reached the edge of the
 #'     region where the likelihood can be computed, typically because the model
 #'     is not identified. The message names the parameters concerned; simplify
@@ -332,11 +342,21 @@ NULL
 #'   `model`, `link`,
 #'   `nq`, `at_bound` (names of parameters at a bound: `psi[.rc1]` when a
 #'   residual correlation's variance is 0), with a residual correlation,
-#'   `rescor` (see [mofia_rescor()]), and, if a moderation effect of a
-#'   categorical item has no finite estimate, `separation`: the separation
-#'   found in the data (see [mofia_model()]), with a warning. Such estimates
-#'   diverge; their standard errors are not meaningful, and Wald,
-#'   likelihood-ratio and score tests that involve the fit warn. And
+#'   `rescor` (see [mofia_rescor()]), and, if a group of a binary moderator
+#'   answers a categorical item in one category only while the item's
+#'   thresholds depend on that moderator, `separation`: the separation found in
+#'   the data and the parameters it leaves without an estimate (see
+#'   [mofia_model()]), with a warning. Their standard errors, tests and
+#'   intervals are not reported; Wald tests of them are refused, and
+#'   likelihood-ratio and score tests of the fit are not available. With some
+#'   codings of the moderator the information matrix is then singular and the
+#'   fit has no standard errors at all (see [mofia_model()]). And
+#'   `extreme_estimates`, if some estimates are extreme in a way that may be a
+#'   divergence: an item that is practically a step function of a factor, a
+#'   factor or residual variance that varies by more than a factor of e^10
+#'   across the cases, or a factor correlation above 0.999 in absolute value
+#'   (`kind`, `description`, `parameters`; one row per parameter), with a
+#'   warning; inference is kept, with a note. And
 #'   `large_shift`, if a moderated threshold shift spans more than 15 logit or
 #'   9 probit units over the cases that answered the item (`item`, `span`,
 #'   `parameters`; one row per parameter): its response probabilities are then
@@ -532,7 +552,12 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
               starts = if (starts > 1) data.frame(start = seq_len(starts), logLik = lls, dropped = failed) else NULL,
               model = model, call = call)
   class(fit) <- "mofia"
+  fit$extreme_estimates <- .extreme_estimates(fit)     # before .mofia_se(), whose saddle message refers to it
   if (compute_se) fit <- .mofia_se(fit)
+  if (!is.null(fit$extreme_estimates) && length(fit$heywood)) {   # a Heywood case has its own note
+    ee <- fit$extreme_estimates[!fit$extreme_estimates$parameters %in% .heywood_pars(fit), , drop = FALSE]
+    fit$extreme_estimates <- if (nrow(ee)) ee else NULL
+  }
   if (!is.null(incomplete)) {          # the optimization of psi did not finish: not a verified maximum
     fit$converged <- FALSE
     warning(sprintf(paste0("The optimization of the residual correlation did not finish (%s); the estimates are not a ",
@@ -543,11 +568,26 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   sep <- model$separation                              # established by the data (see mofia_model())
   if (!is.null(sep)) {
     fit$separation <- sep
-    warning(sprintf(paste0("Separation: %s. These moderation effects have no finite estimate (they diverge): their ",
-                           "estimates and standard errors are not meaningful, and tests involving them are not valid. ",
-                           "Remove that moderation, or combine groups or categories."),
-                    paste(sprintf("item '%s' by '%s' (%s; %s)", sep$item, sep$moderator, sep$evidence, sep$parameters),
-                          collapse = "; ")), call. = FALSE)
+    div <- sep$parameters[sep$role == "diverges"]; uninf <- sep$parameters[sep$role == "not_informed"]
+    by_item <- unique(sep[, c("item", "evidence")])
+    warning(sprintf(paste0("Separation: %s. %s%s Their estimates and standard errors are not meaningful, and Wald, ",
+                           "likelihood-ratio and score tests involving the fit are not available. Remove that moderation, ",
+                           "or combine groups or categories."),
+                    paste(sprintf("item '%s' (%s)", by_item$item, by_item$evidence), collapse = "; "),
+                    if (length(div)) sprintf("No finite estimate (they diverge): %s.", paste(div, collapse = ", ")) else "",
+                    if (length(uninf)) sprintf(" Not informed by the data (the separated group was their only source): %s.",
+                                               paste(uninf, collapse = ", ")) else ""),
+            call. = FALSE)
+  }
+  if (!is.null(fit$extreme_estimates)) {
+    ee <- fit$extreme_estimates
+    warning(sprintf(paste0("Extreme estimates: %s. Such an estimate may diverge (the likelihood may have no finite ",
+                           "maximum), and its standard error and tests may not be valid; other starting values are ",
+                           "unlikely to help. Check the data where the estimate is extreme (e.g. an item that a group ",
+                           "answers in one category only)."),
+                    paste(vapply(split(ee$parameters, factor(ee$description, unique(ee$description))), function(p)
+                      paste0(ee$description[match(p[1], ee$parameters)], " (", paste(p, collapse = ", "), ")"), ""),
+                      collapse = "; ")), call. = FALSE)
   }
   big <- .large_shift(fit)
   if (!is.null(big)) {
@@ -562,6 +602,8 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   if (is.null(incomplete) && !isTRUE(fit$converged) && identical(fit$status %||% "ok", "ok"))
     warning("The model may not have converged (max |gradient| = ", signif(fit$max_abs_grad, 3),
             if (is.finite(fit$newton_decrement)) paste0(", Newton decrement = ", signif(fit$newton_decrement, 3)), ").",
+            if (!is.null(fit$extreme_estimates) || !is.null(fit$separation))
+              " Some estimates diverge or are extreme (see above), which can keep the optimizer from converging.",
             call. = FALSE)
   fit
 }
@@ -570,7 +612,7 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
 # (9 probit units) over the cases that answered it, so that its response probabilities are practically 0 or 1 for
 # some moderator values. That can be a diverging estimate (separation along a moderator, also a continuous one) or a
 # large finite effect; a fitted value cannot tell which, so this is reported as a note, not as separation. Effects
-# already known to diverge from the data (.separation_groups) are not repeated. One row per parameter; NULL if none.
+# already known to diverge from the data (.separation_flags) are not repeated. One row per parameter; NULL if none.
 .large_shift <- function(fit) {
   m <- fit$model; pr <- .unpack(fit$coefficients, m); lim <- if (fit$link == "logit") 15 else 9; out <- NULL
   known <- m$separation$parameters %||% character(0)
@@ -583,6 +625,59 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
     k <- which(m$par$block == "beta" & m$par$item == j & m$par$mod %in% q)
     par <- setdiff(m$par$name[k], known); if (!length(par)) next
     out <- rbind(out, data.frame(item = m$items[j], span = r, parameters = par, stringsAsFactors = FALSE))
+  }
+  out
+}
+
+# Extreme fitted estimates that may be diverging (a maximum at infinity that the optimizer only approaches): a
+# categorical item that is practically a step function of a factor for some cases (its loading times the factor's SD
+# above 15 logit / 9 probit units, the cut-offs of .large_shift); a factor variance or a residual variance that varies by
+# more than a factor of e^10 across the cases; a factor correlation above 0.999 in absolute value for some case. A fitted
+# value cannot tell a diverging estimate from a large finite one, so these are notes and inference is kept; they replace
+# the advice to try other starting values, which cannot help if the estimate diverges. Parameters with separation are
+# not repeated. NULL if there is none; otherwise one row per parameter: kind ("steep_loading", "variance_ratio",
+# "correlation"), description (of the finding, shared by its parameters), parameters.
+.extreme_estimates <- function(fit) {
+  m <- fit$model; pt <- m$par; X <- m$X
+  pr <- tryCatch(.unpack(fit$coefficients, m), error = function(e) NULL); if (is.null(pr)) return(NULL)
+  st <- tryCatch(.structural(pr, m), error = function(e) NULL); if (is.null(st$s)) return(NULL)
+  known <- m$separation$parameters %||% character(0); rcf <- m$rescor$factor %||% 0L; out <- NULL
+  add <- function(kind, desc, pars) {
+    pars <- setdiff(pars, known)
+    if (length(pars)) out <<- rbind(out, data.frame(kind = kind, description = desc, parameters = pars,
+                                                    stringsAsFactors = FALSE))
+  }
+  lim <- if (identical(fit$link, "probit")) 9 else 15
+  for (j in which(!m$cont)) {
+    o <- !is.na(m$Y[, j]); if (!any(o)) next
+    for (d in setdiff(which(m$loadings[j, ]), rcf)) {
+      slope <- max(abs(pr$L0[j, d] + drop(X %*% pr$L1[j, d, ]))[o] * st$s[o, d])
+      if (is.finite(slope) && slope > lim)
+        add("steep_loading", sprintf(paste0("item '%s' is practically a step function of factor '%s' for some cases ",
+                                            "(loading times factor SD up to %.0f %s units)"),
+                                     m$items[j], m$factors[d], slope, fit$link),
+            pt$name[pt$item %in% j & pt$factor %in% d & pt$block %in% c("lambda0", "lambda1")])
+    }
+  }
+  for (d in setdiff(seq_len(m$D), rcf)) {
+    r <- diff(range(2 * log(st$s[, d])))
+    if (is.finite(r) && r > 10)
+      add("variance_ratio", sprintf("the variance of factor '%s' varies by a factor of %.2g across the cases",
+                                    m$factors[d], exp(r)), pt$name[pt$block == "delta" & pt$factor %in% d])
+  }
+  for (j in which(m$cont)) {
+    o <- !is.na(m$Y[, j]); if (!any(o)) next
+    r <- diff(range((pr$Om0[j] + drop(X %*% pr$Om[j, ]))[o]))
+    if (is.finite(r) && r > 10)
+      add("variance_ratio", sprintf("the residual variance of item '%s' varies by a factor of %.2g across the cases",
+                                    m$items[j], exp(r)), pt$name[pt$block == "omega" & pt$item %in% j])
+  }
+  if (m$D >= 2 && !is.null(st$rho)) for (p in seq_len(nrow(m$pairs))) {
+    if (any(m$pairs[p, ] == rcf)) next
+    r <- max(abs(st$rho[, p]))
+    if (is.finite(r) && r > 0.999)
+      add("correlation", sprintf("the correlation of factors '%s' and '%s' reaches %.4f", m$factors[m$pairs[p, 1]],
+                                 m$factors[m$pairs[p, 2]], r), pt$name[pt$block %in% c("r0", "r1") & pt$pair %in% p])
   }
   out
 }
@@ -985,10 +1080,19 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
 # data, a large fitted threshold shift (possibly diverging), a Heywood boundary. 'what' names the inference, plural
 # (e.g. "Wald tests"). Used by every function that reports tests or intervals of single parameters.
 .inference_notes <- function(fit, params, what) {
-  sep <- intersect(params, fit$separation$parameters %||% character(0))
-  if (length(sep))
-    warning(sprintf("Separation: %s diverge (no finite estimate), so their %s are not valid.",
-                    paste(sep, collapse = ", "), what), call. = FALSE)
+  s <- fit$separation
+  div <- intersect(params, s$parameters[s$role %in% "diverges"])
+  uninf <- intersect(params, s$parameters[s$role %in% "not_informed"])
+  if (length(div) || length(uninf))
+    warning(sprintf("Separation: %s, so their %s are not available.",
+                    paste(c(if (length(div)) sprintf("%s diverge (no finite estimate)", paste(div, collapse = ", ")),
+                            if (length(uninf)) sprintf("%s are not informed by the data", paste(uninf, collapse = ", "))),
+                          collapse = "; "), what), call. = FALSE)
+  ee <- fit$extreme_estimates
+  if (!is.null(ee) && any(hit <- ee$parameters %in% params))
+    warning(sprintf("Extreme estimates: %s; such an estimate may diverge, so the %s of %s may not be valid.",
+                    paste(unique(ee$description[hit]), collapse = "; "), what,
+                    paste(ee$parameters[hit], collapse = ", ")), call. = FALSE)
   big <- intersect(params, fit$large_shift$parameters %||% character(0))
   if (length(big))
     warning(sprintf("Large threshold shift: %s may diverge (see $large_shift); if the responses are separated, their %s are not valid.",
@@ -1159,6 +1263,8 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   fit$status <- ex$status
   if (check && !pd) {
     fit$converged <- FALSE; fit$vcov <- NULL; fit$scaling <- NULL; fit$npar_free <- NULL; fit$newton_decrement <- NA_real_
+    pt_tau <- model$par[model$par$block == "tau", , drop = FALSE]                   # thresholds flagged by separation
+    sep_tau <- pt_tau$name %in% (model$separation$parameters %||% character(0))
     fit$se_note <- if (fit$status == "saddle")
       sprintf("the solution is a saddle point, not a maximum (smallest eigenvalue of the scaled information matrix %.3g)", ex$eigen[["min"]])
     else if (length(hw))
@@ -1166,14 +1272,26 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
                      "practically 0 (a Heywood case), so the information matrix is not positive definite (smallest ",
                      "eigenvalue of the scaled information matrix %.3g)"),
               paste(sprintf("'%s'", hw), collapse = ", "), ex$eigen[["min"]])
+    else if (any(sep_tau))
+      sprintf(paste0("the information matrix is singular because of separation (smallest eigenvalue of the scaled ",
+                     "information matrix %.3g): the thresholds of %s diverge together with the moderation effect, since ",
+                     "the group with the extreme responses is not coded 1 against 0 (see $separation)"),
+              ex$eigen[["min"]], paste(sprintf("'%s'", unique(model$items[pt_tau$item[sep_tau]])), collapse = ", "))
     else sprintf(paste0("the information matrix is singular (smallest eigenvalue of the scaled information matrix %.3g, ",
                         "largest %.3g%s): the model is not identified, or not identified by these data"),
                  ex$eigen[["min"]], ex$eigen[["max"]],
                  if (flat) "; the log-likelihood does not rise along the direction of negative curvature" else "")
     warning("Standard errors and tests are not available: ", fit$se_note, ". ",
-            if (fit$status == "saddle") "Try other starting values (starts > 1)."
+            if (fit$status == "saddle" && !is.null(fit$extreme_estimates))
+              "Other starting values are unlikely to help: some estimates are extreme (see $extreme_estimates)."
+            else if (fit$status == "saddle") "Try other starting values (starts > 1)."
             else if (length(hw)) paste0("More starting values cannot help; the data may support no residual variance ",
                                         "for that item, or the model may be misspecified.")
+            else if (any(sep_tau))
+              paste0("Coding the moderator so that the separated group is 1 and the other group 0 gives an equivalent ",
+                     "model (if every parameter whose baseline moves with that coding is free) in which only the ",
+                     "moderation effects diverge, with standard errors for the other parameters; or remove that ",
+                     "moderation, or combine groups or categories.")
             else paste0("More starting values usually cannot help (a very shallow saddle point can look like this); ",
                         "check the anchor items and the moderation.",
                         if (length(far <- .far_moderators(model)))

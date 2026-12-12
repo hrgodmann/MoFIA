@@ -108,6 +108,11 @@
 #'   information, or aliased with the fitted parameters) and were left out of
 #'   its test, or all of them if the rest cannot be tested jointly either.
 #'   `df` counts the tested parameters (0, with an `NA` statistic, if none).
+#'   `reason` says why candidates were not tested because of separation in the
+#'   data, judged in the model with the candidate added: one that would have
+#'   no finite estimate or would not be informed by the data (see
+#'   `separation` in [mofia_model()]), or whose addition would leave a fitted
+#'   parameter without an estimate (`""` otherwise). Its row is kept.
 #'   Whether a parameter can be tested is judged from the per-person scores and
 #'   does not depend on the units of its moderator, nor on its origin when the
 #'   parameter's baseline is free. A factor-mean candidate (baseline fixed at
@@ -126,7 +131,9 @@
 #'         "Sorcery", "HauntedPlaces")
 #' scalar <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male")))
 #' mofia_score_test(scalar, by = "item")
-#' @details The fit must have converged (see [mofia()]); otherwise the test is
+#' @details The fit must have converged (see [mofia()]) and have no separation
+#'   (`$separation`: its likelihood has no finite maximum, and that the fit
+#'   reached its supremum is not verified); otherwise the test is
 #'   refused. Each test (parameter or item group) is checked for identification
 #'   given the fitted model. Parameters of an item group that are not identified
 #'   on their own are left out of the group's test; a test is reported as `NA`
@@ -142,8 +149,10 @@ mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item")
   if (!isTRUE(fit$converged))
     stop("The fit has not converged; score tests need the maximum of the restricted model.", call. = FALSE)
   if (!is.null(fit$separation))
-    warning(sprintf("The fit has separation (%s): estimates that diverge, so the score tests are not valid.",
-                    paste(unique(fit$separation$parameters), collapse = "; ")), call. = FALSE)
+    stop(sprintf(paste0("The fit has separation (%s; see $separation): its likelihood has no finite maximum, and the ",
+                        "supremum that the fit approaches is not verified, so score tests (evaluated at the maximum of ",
+                        "the restricted model) are not available."),
+                 paste(unique(fit$separation$item), collapse = ", ")), call. = FALSE)
   if (!is.null(fit$large_shift))
     warning(sprintf(paste0("The fit has a large threshold shift (%s) that may diverge; if the responses are ",
                            "separated, the score tests are not valid."),
@@ -208,6 +217,18 @@ mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item")
   }
   explained <- own_var <= 1e-16 * raw                    # exactly explained by the baseline (rounding residue only)
   groups <- if (by == "parameter") as.list(candidates) else split(candidates, .candidate_group(candidates, full))
+  # separation judged in the model with each group added: a candidate that would diverge or not be informed, or that
+  # would leave a fitted parameter without an estimate, is not tested (its row stays, with the reason)
+  extreme <- .extreme_groups(model$Y, model$X, model$cont)
+  sep_reason <- function(a) {
+    fl <- .candidate_separation(model, ext, a, extreme); if (is.null(fl)) return(list(drop = character(0), why = ""))
+    nuis <- setdiff(fl$parameters, a)
+    if (length(nuis))
+      return(list(drop = a, why = sprintf("adding it leaves %s without an estimate (separation)", paste(nuis, collapse = ", "))))
+    hit <- intersect(a, fl$parameters)
+    list(drop = hit, why = if (length(hit)) sprintf("%s: %s if added (separation)", paste(hit, collapse = ", "),
+                                                    paste(unique(fl$role[fl$parameters %in% hit]), collapse = ", ")) else "")
+  }
   one <- function(a) {
     K <- Aa0[a, , drop = FALSE] %*% A00inv                    # q x p0
     M <- Aaa[a, a, drop = FALSE] - K %*% t(Aa0[a, , drop = FALSE])
@@ -240,7 +261,16 @@ mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item")
     epc <- if (pd && length(a) == 1) tryCatch(drop(solve(Ms, Us)) / sb, error = function(e) NA_real_) else NA_real_
     list(df = length(a), MLR = unname(T_r), ML = unname(T_ml), epc = unname(epc), not_tested = "", indefinite = !pd)
   }
-  res <- lapply(groups, one)
+  res <- lapply(groups, function(a) {
+    sr <- sep_reason(a)
+    if (!length(sr$drop)) return(c(one(a), reason = ""))
+    if (all(a %in% sr$drop))
+      return(list(df = 0, MLR = NA_real_, ML = NA_real_, epc = NA_real_, not_tested = paste(a, collapse = ", "),
+                  indefinite = FALSE, reason = sr$why))
+    r <- one(setdiff(a, sr$drop))
+    r$not_tested <- paste(c(sr$drop, if (nzchar(r$not_tested)) r$not_tested), collapse = ", ")
+    c(r, reason = sr$why)
+  })
   lab <- if (by == "parameter") candidates else names(groups)
   indef <- lab[vapply(res, `[[`, TRUE, "indefinite")]
   if (length(indef))
@@ -251,11 +281,12 @@ mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item")
   out <- data.frame(test = lab, parameters = vapply(groups, paste, "", collapse = ", "),
                     df = vapply(res, `[[`, 1, "df"), statistic = vapply(res, `[[`, 1, se),
                     statistic_ML = vapply(res, `[[`, 1, "ML"), epc = vapply(res, `[[`, 1, "epc"),
-                    not_tested = vapply(res, `[[`, "", "not_tested"), stringsAsFactors = FALSE)
+                    not_tested = vapply(res, `[[`, "", "not_tested"), reason = vapply(res, `[[`, "", "reason"),
+                    stringsAsFactors = FALSE)
   out$p <- stats::pchisq(out$statistic, out$df, lower.tail = FALSE)
   out$p_adj <- stats::p.adjust(out$p, method = adjust)
   out <- out[order(-out$statistic), c("test", "parameters", "df", "statistic", "p", "p_adj", "statistic_ML", "epc",
-                                      "not_tested")]
+                                      "not_tested", "reason")]
   if (by == "item") out$epc <- NULL else out$not_tested <- NULL
   rownames(out) <- NULL
   # lavaan-style labels for print(), from the parameter table of the model with the candidates, of the tested
@@ -307,7 +338,10 @@ print.mofia_score_test <- function(x, n = 20, digits = 3, ...) {
   if (length(k)) .print_rows(lab[k], cols[k, , drop = FALSE])
   if (nrow(x) > length(k)) cat(sprintf("... %d more; print(x, n = Inf) shows all\n", nrow(x) - length(k)))
   nt <- if (item) x$not_tested[k][!is.na(x$not_tested[k]) & nzchar(x$not_tested[k])] else character(0)
+  sep_rows <- if ("reason" %in% names(x)) x$reason[k][!is.na(x$reason[k]) & nzchar(x$reason[k])] else character(0)
+  nt <- setdiff(nt, nt[nt %in% x$not_tested[k][!is.na(x$reason[k]) & nzchar(x$reason[k])]])
   if (length(nt)) cat("Not tested, as not identified on their own: ", paste(nt, collapse = ", "), "\n", sep = "")
+  if (length(sep_rows)) cat("Not tested because of separation in the data: ", paste(sep_rows, collapse = "; "), "\n", sep = "")
   if (any(is.na(x$statistic[k]) & !is.na(x$test[k]))) cat("NA: cannot be tested in this model, e.g. the effects of an anchor item, or a factor-mean or -variance",
       "effect of a moderator far from 0 (center it); see ?mofia_score_test.\n")
   cat("Parameter names and statistic_ML: as.data.frame(x).\n")
@@ -372,6 +406,30 @@ rbind.mofia_score_test <- function(..., deparse.level = 1)
   }
   .rebuild(model, loading_mod = lm, threshold_mod = tm, mean_mod = mm, var_mod = vm, cor_mod = cm, resvar_mod = rm_,
            check_identification = FALSE)
+}
+
+# loadings fixed at 1 (not coefficients): markers, and the residual factor of a residual correlation (items x factors)
+.fixed_loadings <- function(model) {
+  f <- matrix(FALSE, model$P, model$D)
+  if (identical(model$identification, "marker")) f[cbind(model$markers, seq_along(model$markers))] <- TRUE
+  if (!is.null(model$rescor)) f[, model$rescor$factor] <- TRUE
+  f
+}
+
+# The coefficients that separation would take from the model with the candidates 'a' added (see .separation_flags),
+# judged on the extended pattern: a loading effect absent from the restricted model can lose its information only
+# once added (when the item's thresholds depend on the moderator of an extreme group), and adding a threshold effect
+# can make it diverge (and, with some codings, the item's thresholds too). NULL if nothing is flagged.
+.candidate_separation <- function(model, ext, a, extreme) {
+  if (is.null(extreme)) return(NULL)
+  tm <- model$threshold_mod; lm <- model$loading_mod; pt <- ext$par
+  for (n in a) {
+    k <- match(n, pt$name)
+    if (pt$block[k] == "beta") tm[pt$item[k], pt$mod[k]] <- TRUE
+    else if (pt$block[k] == "lambda1") lm[pt$item[k], pt$factor[k], pt$mod[k]] <- TRUE
+  }
+  .separation_flags(extreme, model$Y, model$X, tm, lm, model$loadings, .fixed_loadings(model), pt, model$items,
+                    model$moderators)
 }
 
 # group label: parameter type and item/factor (all moderators together)

@@ -93,7 +93,7 @@ test_that("summary(), tidy() and confint() show no inference for parameters with
   s <- summary(f)$coefficients
   expect_true(all(is.na(unlist(s["beta[y4,z]", c("se", "z", "p")]))))
   expect_false(anyNA(s["tau[y4,1]", c("se", "z", "p")]))
-  expect_output(print(summary(f)), "Separation: beta\\[y4,z\\] have no finite estimate")
+  expect_output(print(summary(f)), "Separation: beta\\[y4,z\\] has no finite estimate")
   expect_false(any(grepl("non-positive variance estimates", utils::capture.output(print(summary(f))))))
   ci <- suppressWarnings(confint(f))
   expect_true(all(is.na(ci["beta[y4,z]", ]))); expect_false(anyNA(ci["tau[y4,1]", ]))

@@ -81,14 +81,16 @@ test_that("separation is reported in the fit, its print, and the tests that invo
   data(parabelief, package = "MoFIA")
   set.seed(3); d <- parabelief; d$Sep <- ifelse(d$Male == 0, stats::rbinom(nrow(d), 1, .4), 0)   # no man endorses Sep
   expect_warning(f <- mofia(mofia_model(d, items = c(ub, "Sep"), moderators = c("Age", "Male"), threshold_mod = "Sep")),
-                 "Separation: item 'Sep' by 'Male'")
+                 "Separation: item 'Sep' \\(all \\d+ responses with Male = 1 in the lowest category\\)")
   expect_identical(f$separation$parameters, "beta[Sep,Male]"); expect_identical(f$separation$source, "data")
-  expect_output(print(f), "Separation \\(no finite estimate")
-  expect_warning(mofia_wald(f, "beta[Sep,Male]"), "Separation: beta\\[Sep,Male\\]")
+  expect_identical(f$separation$role, "diverges")
+  expect_output(print(f), "Separation \\(see \\$separation\\): no finite estimate: beta\\[Sep,Male\\]")
+  # a test of the separated effect is refused; one of another effect of the same item is not
+  expect_error(mofia_wald(f, "beta[Sep,Male]"), "No Wald test: beta\\[Sep,Male\\] has no estimate because of separation")
   expect_no_warning(mofia_wald(f, "beta[Sep,Age]"))
   f0 <- suppressWarnings(mofia(mofia_model(d, items = c(ub, "Sep"), moderators = c("Age", "Male"))))
-  expect_warning(mofia_lrt(f0, f), "has separation")
-  expect_warning(mofia_score_test(f, by = "item"), "has separation")
+  expect_error(mofia_lrt(f0, f), "has separation", class = "mofia_lrt_unavailable")
+  expect_error(mofia_score_test(f, by = "item"), "has separation")
   # along a continuous moderator: a note after fitting (the threshold shift spans thousands of logits); a fitted value
   # cannot tell divergence from a large finite effect, so it is a large shift, not separation
   d$Sep2 <- as.integer(d$Age > stats::median(d$Age))

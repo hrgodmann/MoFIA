@@ -132,11 +132,29 @@ patterns (\code{status} \code{"not_identified"}), to the error (class
 without parsing messages.}
 \item{\code{separation}}{Groups of a binary moderator in which a categorical
 item whose thresholds depend on that moderator has all its observed
-responses in its lowest or in its highest category (separation: the
-threshold moderation effect has no finite estimate); a data frame with
-one row per parameter (\code{item}, \code{moderator}, \code{evidence}, \code{parameters},
-\code{source}), \code{NULL} if there are none. \code{\link[=mofia]{mofia()}} reports it with a
-warning.}
+responses in its lowest or in its highest category (separation), and
+the coefficients this takes from the model; a data frame with one row
+per parameter (\code{item}, \code{moderator}, \code{evidence}, \code{parameters}, \code{source},
+\code{role}), \code{NULL} if there are none. \code{\link[=mofia]{mofia()}} reports it with a
+warning. The likelihood then has no finite maximum: the group's
+threshold location moves outward without bound, and in the limit its
+responses to the item carry no information. Role \code{"diverges"}: the
+threshold moderation effect, and the item's thresholds when the other
+group is not coded 0 (e.g. when the separated group is the reference
+level of a factor, or the moderator is coded 1/2). Role
+\code{"not_informed"}: loading coefficients of the item that only the
+separated group informed, e.g. its loading moderation by that
+moderator. Which coefficients are flagged follows from the item's
+design on the cases outside the separated group, so interactions and
+other moderators are covered; a combination of flagged coefficients can
+still be estimable (such as the other group's loading). No standard
+error, test or interval is given for flagged parameters. When the
+thresholds are flagged, the information matrix is singular and the fit
+has no standard errors at all; coding the moderator so that the
+separated group is 1 and the other 0 gives an equivalent model in which
+only the moderation effects are flagged. An extreme group of a
+moderator that moderates the item's loading but not its thresholds is
+not separation; \code{mofia_model()} warns about it.}
 }
 }
 \description{

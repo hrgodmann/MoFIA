@@ -66,7 +66,14 @@ Both models must be fitted to the same cases and item responses,
 use the same link for categorical items, and have converged (positive
 definite information, see \code{\link[=mofia]{mofia()}}); every moderator of \code{fit0} must be a
 moderator of \code{fit1} with the same values. Otherwise the test stops with the
-reason. A clearly negative likelihood-ratio statistic (below -0.01) means
+reason. A comparison also needs the maximum of both models to be
+verified: it is not available if a fit has not converged, was fitted with
+\code{compute_se = FALSE}, has its residual correlation at an unverified bound,
+or has separation (\verb{$separation}: the likelihood has no finite maximum, and
+that the fit reached its supremum is not verified). These stop with an
+error of class \code{"mofia_lrt_unavailable"} whose field \code{reason} is
+\code{"not_converged"}, \code{"not_verified"}, \code{"boundary_unverified"} or
+\code{"separation"}. A clearly negative likelihood-ratio statistic (below -0.01) means
 that the models are not nested or that a fit did not reach its maximum, and
 is an error. Scaled statistics are asymptotic mean corrections; their
 finite-sample calibration is not guaranteed.

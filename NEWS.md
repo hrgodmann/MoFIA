@@ -1,5 +1,44 @@
 # MoFIA (development version)
 
+## Separation, extreme estimates and the tests of such fits
+
+* `$separation` (of the model and the fit) now lists every parameter that
+  separation leaves without an estimate, one row per parameter, with a new
+  column `role`: `"diverges"` for the threshold moderation effect and, when
+  the other group is not coded 0 (e.g. the separated group is the reference
+  level of a factor, or the moderator is coded 1/2), the item's thresholds;
+  `"not_informed"` for loading coefficients that only the separated group
+  informed, e.g. the item's loading moderation by that moderator (before, only
+  the threshold moderation effect was named, and the loading effect got a
+  standard error and a p-value from the robust sandwich although the data do
+  not determine it). Which coefficients are flagged follows from the item's
+  design on the cases outside the separated group, so interactions with the
+  separating moderator and fixed marker loadings are handled.
+* No standard error, test or interval is reported for flagged parameters;
+  `mofia_wald()` refuses a test that includes one. Likelihood-ratio tests
+  (`mofia_lrt()`, `anova()`) and score tests of a fit with separation are not
+  available: the likelihood has no finite maximum, and that the fit reached its
+  supremum is not verified. `mofia_lrt()` signals comparisons that are not
+  available with an error of class `"mofia_lrt_unavailable"` and a field
+  `reason`.
+* A fit whose information matrix is singular because of separation says so (and
+  that coding the separated group as 1 and the other as 0 gives an equivalent
+  model with standard errors for the other parameters), instead of "not
+  identified".
+* Score tests judge each candidate in the model with the candidate added: a
+  candidate that would diverge or not be informed, or would leave a fitted
+  parameter without an estimate, keeps its row with `df` 0 and the reason in a
+  new column `reason`.
+* `mofia_model()` warns about an item that a group of a binary moderator
+  answers in one category only when that moderator moderates the item's loading
+  but not its thresholds (the likelihood may then have no finite maximum), and
+  about groups of a binary moderator with fewer than 5 cases.
+* New `$extreme_estimates` with a warning: estimates that may be diverging (an
+  item that is practically a step function of a factor, a factor or residual
+  variance that varies by more than a factor of e^10, a factor correlation above
+  0.999). Inference is kept, with a note, and a saddle point with such estimates
+  no longer advises other starting values.
+
 ## Audit of 11 December 2026: fixes
 
 * Continuous items are optimized in standardized units, and the solution is

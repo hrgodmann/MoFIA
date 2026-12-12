@@ -35,10 +35,11 @@ a non-positive variance) are \code{NA}, as are their z statistics and p-values.
 The baseline log variances (\code{omega0}, \code{delta0}) keep their standard errors
 but have no z statistic or p-value: their z tests would test a variance of
 1, which depends on the scale of the item or factor. Parameters with
-separation (\verb{$separation} of the fit, see \code{\link[=mofia]{mofia()}}) have no finite
-estimate; their standard errors, z statistics and p-values are \code{NA} (the
-robust standard error of such an effect can be small and its z statistic
-large, although the estimate diverges).
+separation (\verb{$separation} of the fit, see \code{\link[=mofia_model]{mofia_model()}}) have no finite
+estimate (role \code{"diverges"}) or are not informed by the data (role
+\code{"not_informed"}); their standard errors, z statistics and p-values are
+\code{NA} (the robust standard error of such a parameter can be small and its z
+statistic large, although the data do not determine it).
 
 With a continuous moderator, Wald tests of loading moderation (\code{lambda1})
 and factor-variance moderation (\code{delta}) can reject a true null

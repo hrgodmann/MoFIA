@@ -51,6 +51,11 @@ parameters of the group that cannot be tested on their own (without
 information, or aliased with the fitted parameters) and were left out of
 its test, or all of them if the rest cannot be tested jointly either.
 \code{df} counts the tested parameters (0, with an \code{NA} statistic, if none).
+\code{reason} says why candidates were not tested because of separation in the
+data, judged in the model with the candidate added: one that would have
+no finite estimate or would not be informed by the data (see
+\code{separation} in \code{\link[=mofia_model]{mofia_model()}}), or whose addition would leave a fitted
+parameter without an estimate (\code{""} otherwise). Its row is kept.
 Whether a parameter can be tested is judged from the per-person scores and
 does not depend on the units of its moderator, nor on its origin when the
 parameter's baseline is free. A factor-mean candidate (baseline fixed at
@@ -70,7 +75,9 @@ model's estimates. This makes it cheap to screen all items for DIF
 moderation, like modification indices in SEM.
 }
 \details{
-The fit must have converged (see \code{\link[=mofia]{mofia()}}); otherwise the test is
+The fit must have converged (see \code{\link[=mofia]{mofia()}}) and have no separation
+(\verb{$separation}: its likelihood has no finite maximum, and that the fit
+reached its supremum is not verified); otherwise the test is
 refused. Each test (parameter or item group) is checked for identification
 given the fitted model. Parameters of an item group that are not identified
 on their own are left out of the group's test; a test is reported as \code{NA}

@@ -217,11 +217,29 @@
 #'       without parsing messages.}
 #'     \item{`separation`}{Groups of a binary moderator in which a categorical
 #'       item whose thresholds depend on that moderator has all its observed
-#'       responses in its lowest or in its highest category (separation: the
-#'       threshold moderation effect has no finite estimate); a data frame with
-#'       one row per parameter (`item`, `moderator`, `evidence`, `parameters`,
-#'       `source`), `NULL` if there are none. [mofia()] reports it with a
-#'       warning.}
+#'       responses in its lowest or in its highest category (separation), and
+#'       the coefficients this takes from the model; a data frame with one row
+#'       per parameter (`item`, `moderator`, `evidence`, `parameters`, `source`,
+#'       `role`), `NULL` if there are none. [mofia()] reports it with a
+#'       warning. The likelihood then has no finite maximum: the group's
+#'       threshold location moves outward without bound, and in the limit its
+#'       responses to the item carry no information. Role `"diverges"`: the
+#'       threshold moderation effect, and the item's thresholds when the other
+#'       group is not coded 0 (e.g. when the separated group is the reference
+#'       level of a factor, or the moderator is coded 1/2). Role
+#'       `"not_informed"`: loading coefficients of the item that only the
+#'       separated group informed, e.g. its loading moderation by that
+#'       moderator. Which coefficients are flagged follows from the item's
+#'       design on the cases outside the separated group, so interactions and
+#'       other moderators are covered; a combination of flagged coefficients can
+#'       still be estimable (such as the other group's loading). No standard
+#'       error, test or interval is given for flagged parameters. When the
+#'       thresholds are flagged, the information matrix is singular and the fit
+#'       has no standard errors at all; coding the moderator so that the
+#'       separated group is 1 and the other 0 gives an equivalent model in which
+#'       only the moderation effects are flagged. An extreme group of a
+#'       moderator that moderates the item's loading but not its thresholds is
+#'       not separation; `mofia_model()` warns about it.}
 #'   }
 #' @seealso [mofia()], [mofia_drop()]
 #' @examples
@@ -492,7 +510,11 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
                                      mean_mod[sub, , drop = FALSE], var_mod[sub, , drop = FALSE], X, identification,
                                      cov_param, pairs[!rc_pair, , drop = FALSE], cor_mod[!rc_pair, , drop = FALSE])
   id_issues <- rbind(few, id_issues)
-  separation <- .separation_groups(Y, X, cont, tm, items, moderators)   # reported by mofia()
+  extreme <- .extreme_groups(Y, X, cont)                 # groups of binary moderators with all responses extreme
+  if (Q && !isFALSE(.mofia_state$check_identification)) {
+    .warn_small_groups(Y, X, tm, lm, rm_, items, moderators)
+    .warn_loading_only_extreme(extreme, tm, lm, items, moderators, Y)
+  }
 
   # ---- parameter table ----
   rows <- list()
@@ -536,6 +558,11 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
   if (length(dup))
     stop(sprintf(paste0("Parameter names would be ambiguous (%s): item and moderator names that contain commas ",
                         "combine into the same name. Rename them."), paste(dup, collapse = ", ")), call. = FALSE)
+  # separation and the coefficients it takes from the model (reported by mofia())
+  fixed_l0 <- matrix(FALSE, P, D)
+  if (identification == "marker") fixed_l0[cbind(mk_idx, seq_along(mk_idx))] <- TRUE
+  if (!is.null(rc)) fixed_l0[, rc$factor] <- TRUE
+  separation <- .separation_flags(extreme, Y, X, tm, lm, loadings, fixed_l0, pt, items, moderators)
   structure(list(Y = Y, X = X, K = K, levels = levels_list, items = items, moderators = moderators,
                  factors = factors, P = P, Q = Q, D = D, N = nrow(Y), loadings = loadings,
                  loading_mod = lm, threshold_mod = tm, mean_mod = mean_mod, var_mod = var_mod,
@@ -888,35 +915,157 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
   Md[apply(v, 1, max) > 1e-6]
 }
 
-# Separation in the data: moderator groups in which a categorical item has all its observed responses in its lowest
-# or in its highest category, while the item's thresholds depend on that moderator. The threshold moderation effect
-# then has no finite maximum-likelihood estimate (it diverges). A loading effect alone does not diverge this way. Binary
-# moderators only (two values among the cases that answered the item, e.g. a dummy of a factor); separation along a
-# continuous moderator can only be suspected after fitting (a large threshold shift, .large_shift). One row per
-# parameter (evidence from both groups combined); NULL if there is none.
-.separation_groups <- function(Y, X, cont, tm, items, moderators) {
+# ---- separation ----------------------------------------------------------------------
+# Extreme groups in the data: for a categorical item and a moderator column with two values among the cases that
+# answered the item (a binary moderator, e.g. a dummy of a factor), a group in which every observed response is in
+# the item's lowest or in its highest category. One row per item, moderator and group (indices: item, mod; the group's
+# value, the other group's value, the number of responses, which extreme); NULL if there is none. Along a continuous
+# moderator separation can only be suspected after fitting (a large threshold shift, .large_shift).
+.extreme_groups <- function(Y, X, cont) {
   out <- NULL
   for (j in which(!cont)) {
     o <- !is.na(Y[, j]); if (!any(o)) next              # only the cases in which the item was answered
     K <- max(Y[o, j]) + 1
-    for (q in which(tm[j, ])) {                         # threshold moderation only: a group in which every response
-      vals <- sort(unique(X[o, q])); if (length(vals) != 2) next   # is extreme does not make a loading effect diverge
+    for (q in seq_len(ncol(X))) {
+      vals <- sort(unique(X[o, q])); if (length(vals) != 2) next
       for (v in vals) {
         y <- Y[o & X[, q] == v, j]
         ext <- if (all(y == 0)) "lowest" else if (all(y == K - 1)) "highest" else next
-        out <- rbind(out, data.frame(item = items[j], moderator = moderators[q],
-                                     evidence = sprintf("all %d responses with %s = %s in the %s category", length(y),
-                                                        moderators[q], format(v), ext),
-                                     parameters = sprintf("beta[%s,%s]", items[j], moderators[q]), source = "data",
-                                     stringsAsFactors = FALSE))
+        out <- rbind(out, data.frame(item = j, mod = q, value = v, other = vals[vals != v], n = length(y),
+                                     extreme = ext))
       }
     }
   }
-  if (!is.null(out) && anyDuplicated(out$parameters)) {   # both groups extreme: one row, both pieces of evidence
-    ev <- tapply(out$evidence, factor(out$parameters, unique(out$parameters)), paste, collapse = "; ")
-    out <- out[!duplicated(out$parameters), ]; out$evidence <- unname(ev[out$parameters]); rownames(out) <- NULL
-  }
   out
+}
+
+# Directions in the coefficients of a design that the rows of A_inf leave undetermined but the rows of A_all
+# determine: the null space of A_inf, without the part that is also in the null space of A_all (aliases that do not
+# come from the dropped rows). Columns are compared after scaling them to unit length on A_all, so the result does not
+# depend on the units of the moderators; the returned directions are in the coefficients' own units (one per column).
+.lost_directions <- function(A_all, A_inf, tol = 1e-8) {
+  p <- ncol(A_all); if (!p) return(matrix(0, 0, 0))
+  s <- sqrt(colSums(A_all^2)); s[!(s > 0)] <- 1
+  nb <- function(A) {
+    if (!nrow(A)) return(diag(p))
+    sv <- svd(sweep(A, 2, s, "/"), nu = 0, nv = p); d <- c(sv$d, rep(0, p - length(sv$d)))
+    sv$v[, d <= tol * max(d[1], 1), drop = FALSE]
+  }
+  N0 <- nb(A_all); N1 <- nb(A_inf)
+  if (!ncol(N1)) return(matrix(0, p, 0))
+  R <- if (ncol(N0)) N1 - N0 %*% crossprod(N0, N1) else N1
+  sv <- svd(R); L <- sv$u[, sv$d > 1e-6, drop = FALSE]
+  L / s
+}
+
+# Separation and what it takes from the model. When an item's thresholds depend on a binary moderator q and one group
+# of q has all its responses to the item in one extreme category, the likelihood rises without bound as that group's
+# threshold location moves outward (no finite maximum): in the limit the group's responses to the item have
+# probability 1 and carry no information. What the data can no longer determine follows from the item's design on the
+# rows that stay informative (the cases that answered the item, outside every such group): a direction in the item's
+# threshold coefficients (all thresholds together, and the threshold moderation effects) or in its loading coefficients
+# on a factor that leaves every informative row unchanged, and is determined on all observed rows (not an alias that
+# exists without separation). A coefficient is flagged when it has a component in such a direction; a combination of
+# flagged coefficients can still be estimable (e.g. the ordinary group's loading). Threshold coefficients get role
+# "diverges" (they move with the group's diverging location), loading coefficients "not_informed" (the separated group
+# was their only source of information). A loading fixed at 1 (a marker) is not a coefficient. With one binary
+# moderator, values a (ordinary group) and b (separated), the moderation effect is always flagged; the thresholds (and
+# the baseline loading) only if a != 0, e.g. when the separated group is the reference level or the moderator is coded
+# 1/2. An extreme group of a moderator that does not moderate the item's thresholds is not separation (its loading
+# stays finite; see .warn_loading_only_extreme).
+# Returns one row per flagged parameter (item, moderator, evidence, parameters, source, role), with attribute "lost":
+# per item, the undetermined directions over its threshold coefficients and over its loading coefficients on each
+# factor (rows named by parameter); NULL if there is no separation.
+.separation_flags <- function(extreme, Y, X, tm, lm, loadings, fixed_l0, pt, items, moderators) {
+  if (is.null(extreme)) return(NULL)
+  sep <- extreme[tm[cbind(extreme$item, extreme$mod)], , drop = FALSE]
+  if (!nrow(sep)) return(NULL)
+  out <- NULL; lost <- list()
+  for (j in unique(sep$item)) {
+    s <- sep[sep$item == j, , drop = FALSE]
+    o <- !is.na(Y[, j]); inf <- o
+    for (r in seq_len(nrow(s))) inf <- inf & X[, s$mod[r]] != s$value[r]
+    ev <- paste(sprintf("all %d responses with %s = %s in the %s category", s$n, moderators[s$mod], format(s$value),
+                        s$extreme), collapse = "; ")
+    smod <- paste(unique(moderators[s$mod]), collapse = ", ")
+    flag <- function(names, role, mod) data.frame(item = items[j], moderator = mod, evidence = ev, parameters = names,
+                                                  source = "data", role = role, stringsAsFactors = FALSE)
+    # thresholds: one column for all thresholds together (they shift together), one per threshold moderation effect
+    qt <- which(tm[j, ])
+    At <- cbind(1, X[, qt, drop = FALSE])
+    Lt <- .lost_directions(At[o, , drop = FALSE], At[inf, , drop = FALSE])
+    tau <- pt$name[pt$block == "tau" & pt$item %in% j]
+    beta <- vapply(qt, function(q) pt$name[pt$block == "beta" & pt$item %in% j & pt$mod %in% q], "")
+    on <- rowSums(abs(Lt)) > 0
+    if (ncol(Lt)) {
+      rownames(Lt) <- c("tau", beta); lost[[items[j]]]$thresholds <- Lt
+      if (on[1]) out <- rbind(out, flag(tau, "diverges", smod))
+      for (k in which(on[-1])) out <- rbind(out, flag(beta[k], "diverges", moderators[qt[k]]))
+    }
+    # loadings on each factor: the baseline loading (unless fixed) and the loading moderation effects
+    for (d in which(loadings[j, ])) {
+      ql <- which(lm[j, d, ])
+      Al <- cbind(if (!fixed_l0[j, d]) 1, X[, ql, drop = FALSE])
+      if (!ncol(Al)) next
+      Ll <- .lost_directions(Al[o, , drop = FALSE], Al[inf, , drop = FALSE])
+      if (!ncol(Ll)) next
+      l0 <- if (!fixed_l0[j, d]) pt$name[pt$block == "lambda0" & pt$item %in% j & pt$factor %in% d]
+      l1 <- vapply(ql, function(q) pt$name[pt$block == "lambda1" & pt$item %in% j & pt$factor %in% d & pt$mod %in% q], "")
+      rownames(Ll) <- c(l0, l1); lost[[items[j]]]$loadings[[as.character(d)]] <- Ll
+      onl <- rowSums(abs(Ll)) > 0
+      if (length(l0) && onl[1]) out <- rbind(out, flag(l0, "not_informed", smod))
+      for (k in which(onl[length(l0) + seq_along(l1)])) out <- rbind(out, flag(l1[k], "not_informed", moderators[ql[k]]))
+    }
+  }
+  if (is.null(out)) return(NULL)
+  rownames(out) <- NULL
+  structure(out, lost = lost)
+}
+
+# A warning, when the model is built, for an item that one group of a binary moderator answers entirely in its lowest
+# or in its highest category, while that moderator moderates the item's loading but not its thresholds. This is not
+# separation, and the loading in that group stays finite, but the likelihood may have no finite maximum: the item's
+# loading in the other group can grow without bound (the item becomes a step function of the factor there), with the
+# shared thresholds following. Fitted values cannot always tell this from a finite solution, so it is a warning.
+.warn_loading_only_extreme <- function(extreme, tm, lm, items, moderators, Y) {
+  if (is.null(extreme)) return(invisible())
+  k <- !tm[cbind(extreme$item, extreme$mod)] &
+    vapply(seq_len(nrow(extreme)), function(r) any(lm[extreme$item[r], , extreme$mod[r]]), TRUE)
+  if (!any(k)) return(invisible())
+  e <- extreme[k, , drop = FALSE]
+  warning(sprintf(paste0("%s: the loading depends on that moderator but the thresholds do not. The likelihood may then ",
+                         "have no finite maximum (the loading in the other group can grow without bound); if the fit ",
+                         "reports a saddle point or extreme loadings, consider moderating the item's thresholds by that ",
+                         "moderator as well (a different model, in which this is separation; see ?mofia_model)."),
+                  paste(sprintf("Item '%s' has all %d responses with %s = %s in its %s category", items[e$item], e$n,
+                                moderators[e$mod], format(e$value), e$extreme), collapse = "; ")), call. = FALSE)
+}
+
+# A warning, when the model is built, for a group of a binary moderator with fewer than 5 cases, overall or among the
+# cases that answered an item that this moderator moderates: the effects of that moderator then rest on very few
+# cases, and their estimates and tests are unreliable (with a single case, a factor-variance effect can get a tiny
+# p-value). A descriptive threshold: the counts alone show neither divergence nor non-identification.
+.small_group_n <- 5
+.warn_small_groups <- function(Y, X, tm, lm, rm_, items, moderators) {
+  msg <- character(0)
+  for (q in seq_len(ncol(X))) {
+    vals <- sort(unique(X[, q])); if (length(vals) != 2) next
+    n <- vapply(vals, function(v) sum(X[, q] == v), 1)
+    parts <- if (any(n < .small_group_n))
+      sprintf("%d case(s) with %s = %s", n[n < .small_group_n], moderators[q], format(vals[n < .small_group_n]))
+    for (j in which(tm[, q] | apply(lm[, , q, drop = FALSE], 1, any) | rm_[, q])) {
+      nj <- vapply(vals, function(v) sum(X[, q] == v & !is.na(Y[, j])), 1)
+      small <- nj < .small_group_n & n >= .small_group_n
+      if (any(small))
+        parts <- c(parts, sprintf("%d response(s) to item '%s' with %s = %s", nj[small], items[j], moderators[q],
+                                  format(vals[small])))
+    }
+    if (length(parts)) msg <- c(msg, paste(parts, collapse = ", "))
+  }
+  if (length(msg))
+    warning(sprintf(paste0("Very small groups of a binary moderator (%s). Effects of that moderator rest on so few cases ",
+                           "that their estimates and tests are unreliable."), paste(msg, collapse = "; ")), call. = FALSE)
+  invisible()
 }
 
 # deterministic values without special structure for the generic rank checks below (no random-number side effects)
