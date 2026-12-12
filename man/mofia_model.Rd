@@ -10,22 +10,28 @@ mofia_model(
   moderators = NULL,
   loadings = NULL,
   factors = NULL,
-  loading_mod = NULL,
-  threshold_mod = NULL,
-  mean_mod = TRUE,
-  var_mod = TRUE,
-  cor_mod = FALSE,
+  loading_moderation = NULL,
+  threshold_moderation = NULL,
+  mean_moderation = TRUE,
+  var_moderation = TRUE,
+  cor_moderation = FALSE,
   cov_param = c("fisherz", "linear"),
   identification = c("variance", "marker"),
   markers = NULL,
   continuous = NULL,
-  resvar_mod = NULL,
+  resvar_moderation = NULL,
   standardize = FALSE,
   sparse = 5,
   experimental_cor = FALSE,
   rescor = NULL,
   model = NULL,
-  anchors = NULL
+  anchors = NULL,
+  loading_mod,
+  threshold_mod,
+  mean_mod,
+  var_mod,
+  cor_mod,
+  resvar_mod
 )
 }
 \arguments{
@@ -57,13 +63,13 @@ logical items x factors matrix, or measurement syntax as in \code{model}. \code{
 
 \item{factors}{Factor names; taken from \code{loadings} when it is a list.}
 
-\item{loading_mod, threshold_mod}{Moderation of loadings and of
+\item{loading_moderation, threshold_moderation}{Moderation of loadings and of
 thresholds/intercepts; see \emph{Specifying moderation}. Default: none.}
 
-\item{mean_mod, var_mod}{Moderation of factor means and variances. Default:
+\item{mean_moderation, var_moderation}{Moderation of factor means and variances. Default:
 all moderators.}
 
-\item{cor_mod}{Moderation of the factor correlations (two or more factors;
+\item{cor_moderation}{Moderation of the factor correlations (two or more factors;
 with one factor any moderation requested here is an error). Default: none.}
 
 \item{cov_param}{\code{"fisherz"} (moderated correlation on the Fisher-z scale,
@@ -78,10 +84,12 @@ loading is fixed to 1 (it must not be moderated), named by factor (e.g.
 \code{c(f1 = "y1", f2 = "y4")}) or, unnamed, in the order of the factors.
 Default: the first item with an unmoderated loading.}
 
-\item{continuous}{Names of items treated as continuous (normal). All other
-items are categorical (binary or ordinal; any integer coding).}
+\item{continuous}{Which items are continuous (normal): their names, or
+\code{TRUE} for all items. All other items are categorical (binary or ordinal;
+any integer coding). Note that this is the reverse of lavaan's \code{ordered}:
+by default every item is categorical.}
 
-\item{resvar_mod}{Moderation of the residual variances of continuous items.}
+\item{resvar_moderation}{Moderation of the residual variances of continuous items.}
 
 \item{standardize}{Standardize continuous moderators (z-scores) before the
 model is built? \code{TRUE} standardizes all continuous moderator variables
@@ -111,11 +119,15 @@ as \code{loadings}; give one of the two.}
 
 \item{anchors}{Names of anchor items: items whose loadings and
 thresholds/intercepts do not depend on the moderators. With
-\code{loading_mod = TRUE} or \code{threshold_mod = TRUE}, all items except the
-anchors are moderated; an anchor that \code{loading_mod} or \code{threshold_mod}
+\code{loading_moderation = TRUE} or \code{threshold_moderation = TRUE}, all items except the
+anchors are moderated; an anchor that \code{loading_moderation} or \code{threshold_moderation}
 names explicitly is an error. With marker identification, each factor's
-default marker is its first anchor. Residual variances (\code{resvar_mod}) are
+default marker is its first anchor. Residual variances (\code{resvar_moderation}) are
 not affected. See \emph{Identification} and \code{\link[=mofia_invariance]{mofia_invariance()}}.}
+
+\item{loading_mod, threshold_mod, mean_mod, var_mod, cor_mod, resvar_mod}{Deprecated names of \code{loading_moderation}, \code{threshold_moderation},
+\code{mean_moderation}, \code{var_moderation}, \code{cor_moderation} and
+\code{resvar_moderation} (still accepted, with a warning).}
 }
 \value{
 An object of class \code{mofia_model}. Among its components:
@@ -213,18 +225,21 @@ and residual variance \eqn{\exp(\omega_{0j} + x_i'\omega_j)}.
 
 \section{Specifying moderation}{
 
-Item-level moderation (\code{loading_mod}, \code{threshold_mod}, \code{resvar_mod}) can be
+Item-level moderation (\code{loading_moderation}, \code{threshold_moderation}, \code{resvar_moderation}) can be
 given as \code{FALSE}/\code{NULL} (none), \code{TRUE} (all items by all moderators), a
 character vector of item names (these items, by all moderators), a named
 list mapping items to moderators (e.g. \code{list(item3 = "age")}), or a logical
-items x moderators matrix. \code{loading_mod} also accepts an items x factors x
-moderators array. To moderate all items except a few anchors, give \code{TRUE}
-together with \code{anchors}, e.g. \verb{threshold_mod = TRUE, anchors = "item1"}.
+items x moderators matrix. \code{loading_moderation} also accepts an items x factors x
+moderators array. Moderators are named by their columns (\verb{$moderators} of
+the model) or, with a moderator formula, by its terms: a factor \code{AgeGroup}
+stands for all its dummy columns, an interaction \code{Age:Male} for its column(s).
+To moderate all items except a few anchors, give \code{TRUE}
+together with \code{anchors}, e.g. \verb{threshold_moderation = TRUE, anchors = "item1"}.
 
-Factor-level moderation (\code{mean_mod}, \code{var_mod}) can be \code{TRUE}/\code{FALSE}, a
+Factor-level moderation (\code{mean_moderation}, \code{var_moderation}) can be \code{TRUE}/\code{FALSE}, a
 character vector of moderators (applied to all factors), a named list
 mapping factors to moderators, or a logical factors x moderators matrix.
-\code{cor_mod} can be \code{TRUE}/\code{FALSE}, a character vector of moderators (applied
+\code{cor_moderation} can be \code{TRUE}/\code{FALSE}, a character vector of moderators (applied
 to all factor pairs), or a logical pairs x moderators matrix.
 
 Matrices and arrays must have exactly the model's dimensions. If they carry
@@ -330,7 +345,7 @@ m <- mofia_model(parabelief,
                   UB = c("SpiritsGhosts", "GnomesElves", "Aliens",
                          "DevilPossession", "Sorcery", "HauntedPlaces")),
   moderators = c("Age", "Male"),
-  threshold_mod = c("Dowsing", "DevilPossession"), cor_mod = TRUE)
+  threshold_moderation = c("Dowsing", "DevilPossession"), cor_moderation = TRUE)
 m
 
 # the same, with measurement syntax and a moderator formula
@@ -339,16 +354,16 @@ m2 <- mofia_model(parabelief,
                      MindReading + Willpower + SeeingFuture + SeeingEvents
               UB =~ SpiritsGhosts + GnomesElves + Aliens + DevilPossession +
                     Sorcery + HauntedPlaces",
-  moderators = ~ Age * Male, threshold_mod = c("Dowsing", "DevilPossession"),
-  cor_mod = TRUE)
+  moderators = ~ Age * Male, threshold_moderation = c("Dowsing", "DevilPossession"),
+  cor_moderation = TRUE)
 m2$moderators
 
 # not identified: the factor means and all thresholds depend on Age and Male
 try(mofia_model(parabelief, loadings = list(UB = c("SpiritsGhosts", "Aliens",
-                "Sorcery")), moderators = c("Age", "Male"), threshold_mod = TRUE))
+                "Sorcery")), moderators = c("Age", "Male"), threshold_moderation = TRUE))
 # identified with an anchor: all thresholds except those of SpiritsGhosts
 mofia_model(parabelief, model = "UB =~ SpiritsGhosts + Aliens + Sorcery",
-            moderators = c("Age", "Male"), threshold_mod = TRUE,
+            moderators = c("Age", "Male"), threshold_moderation = TRUE,
             anchors = "SpiritsGhosts")
 }
 \seealso{

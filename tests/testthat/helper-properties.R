@@ -34,8 +34,8 @@ prop_ordinal <- function(n = 300, seed = 1) {
              y3 = cut(1.4 * eta + 0.6 * g, c(-1, 0.2, 1.1)), y4 = cut(0.9 * eta, c(-0.3, 0.8)))
 }
 prop_items <- paste0("y", 1:4)
-prop_fit <- function(d, moderators = "g", items = prop_items, threshold_mod = "y3", ...) {
-  suppressWarnings(mofia(mofia_model(d, items = items, moderators = moderators, threshold_mod = threshold_mod, ...)))
+prop_fit <- function(d, moderators = "g", items = prop_items, threshold_moderation = "y3", ...) {
+  suppressWarnings(mofia(mofia_model(d, items = items, moderators = moderators, threshold_moderation = threshold_moderation, ...)))
 }
 
 # Four standardized continuous items (matrix) and a two-group moderator; the intercept of c3 and the residual
@@ -52,7 +52,7 @@ prop_cont_items <- paste0("c", 1:4)
 prop_cont_fit <- function(z, g, a = 0, b = 1) {                      # items on the scale a + b * z
   d <- as.data.frame(a + b * z); names(d) <- prop_cont_items; d$g <- g
   suppressWarnings(mofia(mofia_model(d, items = prop_cont_items, continuous = prop_cont_items, moderators = "g",
-                                     threshold_mod = "c3", resvar_mod = list(c2 = "g"))))
+                                     threshold_moderation = "c3", resvar_moderation = list(c2 = "g"))))
 }
 
 # ---- Two fits of one model ----------------------------------------------------------------------------------

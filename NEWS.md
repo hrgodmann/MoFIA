@@ -166,10 +166,26 @@
 
 ## Usability
 
-* `mofia_model()` gains `anchors`: with `threshold_mod = TRUE` or
-  `loading_mod = TRUE`, all items except the anchors are moderated
-  (`threshold_mod = TRUE, anchors = "SpiritsGhosts"`), so the moderated items
-  need not be listed. An anchor named explicitly as moderated is an error, and
+* The moderation arguments of `mofia_model()` are renamed after what they
+  specify: `threshold_moderation`, `loading_moderation`, `resvar_moderation`,
+  `mean_moderation`, `var_moderation` and `cor_moderation` (before:
+  `threshold_mod` etc.; still accepted with a deprecation warning). The
+  components of the model object keep their names (`$threshold_mod` etc.).
+* `mofia_model(continuous = TRUE)` treats all items as continuous. The README
+  now says plainly that items are categorical unless declared continuous, the
+  reverse of lavaan's `ordered` and Mplus's `CATEGORICAL`.
+* With a moderator formula, a term stands for its columns wherever moderators
+  are named: `threshold_moderation = list(Aliens = "AgeGroup")` moderates by all
+  dummies of the factor `AgeGroup`, in the moderation arguments and in
+  `mofia_wald(moderators = )`. Column names (`"AgeGroupold"`) still work.
+* `mofia_drop()` and `mofia_wald()` accept the labels of `summary()` as well as
+  the names of `coef()`: `mofia_drop(fit, "DevilPossession ~ Age")`,
+  `mofia_wald(fit, c("UB =~ Aliens x Age", "Aliens ~ Male"))`. A label of
+  several parameters is an error that lists their names.
+* `mofia_model()` gains `anchors`: with `threshold_moderation = TRUE` or
+  `loading_moderation = TRUE`, all items except the anchors are moderated
+  (`threshold_moderation = TRUE, anchors = "SpiritsGhosts"`), so the moderated
+  items need not be listed. An anchor named explicitly as moderated is an error, and
   with marker identification each factor's default marker is its first anchor.
   `mofia_invariance()` builds its models with it.
 * `mofia_wald()` selects moderation effects by `items`, `factors`,

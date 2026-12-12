@@ -44,10 +44,10 @@ test_that("a moderator in other units gives the same fit, transformed covariance
   data(parabelief)
   its <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession", "Sorcery")
   d <- parabelief; d$AgeK <- d$Age * 1e4                     # same moderator, other units
-  f1 <- mofia(mofia_model(d, items = its, moderators = c("Age", "Male"), threshold_mod = "Aliens",
-                          loading_mod = list(Sorcery = "Age")))
-  f2 <- mofia(mofia_model(d, items = its, moderators = c("AgeK", "Male"), threshold_mod = "Aliens",
-                          loading_mod = list(Sorcery = "AgeK")))
+  f1 <- mofia(mofia_model(d, items = its, moderators = c("Age", "Male"), threshold_moderation = "Aliens",
+                          loading_moderation = list(Sorcery = "Age")))
+  f2 <- mofia(mofia_model(d, items = its, moderators = c("AgeK", "Male"), threshold_moderation = "Aliens",
+                          loading_moderation = list(Sorcery = "AgeK")))
   expect_identical(f2$status, "ok"); expect_true(f2$converged)
   # the raw spectrum alone would have called it singular (kept as a diagnostic)
   expect_lt(f2$information_eigen[["min"]] / f2$information_eigen[["max"]], 1e-8)
@@ -84,9 +84,9 @@ test_that("age in years and its square match the standardized model after transf
   data(parabelief)
   ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession", "Sorcery", "HauntedPlaces")
   d <- parabelief; d$AgeY <- round(48 + 17 * d$Age)
-  fr <- mofia(mofia_model(d, items = ub, moderators = ~ AgeY + I(AgeY^2) + Male, threshold_mod = "DevilPossession"))
+  fr <- mofia(mofia_model(d, items = ub, moderators = ~ AgeY + I(AgeY^2) + Male, threshold_moderation = "DevilPossession"))
   fs <- mofia(mofia_model(d, items = ub, moderators = ~ AgeY + I(AgeY^2) + Male, standardize = TRUE,
-                          threshold_mod = "DevilPossession"))
+                          threshold_moderation = "DevilPossession"))
   expect_identical(fr$status, "ok"); expect_true(fr$converged)      # was "singular" in 0.1.0
   expect_equal(fr$loglik, fs$loglik, tolerance = 1e-6)
   # standardized parameters as a function of the raw ones (origin and scale of the
@@ -127,8 +127,8 @@ test_that("a truly unidentified model is still reported as singular", {
   skip_on_cran()
   data(parabelief)
   ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession", "Sorcery", "HauntedPlaces")
-  m <- with_check_off(mofia_model(parabelief, items = ub, moderators = "Male", var_mod = FALSE,
-                                  threshold_mod = TRUE, loading_mod = TRUE))
+  m <- with_check_off(mofia_model(parabelief, items = ub, moderators = "Male", var_moderation = FALSE,
+                                  threshold_moderation = TRUE, loading_moderation = TRUE))
   expect_warning(f <- mofia(m), "singular")
   expect_identical(f$status, "singular")
   expect_false(f$converged)
@@ -141,7 +141,7 @@ test_that("score tests flag candidates without information given the model, in a
   its <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
   d <- parabelief; d$MaleK <- d$Male * 1e4
   for (mod in c("Male", "MaleK")) {
-    f <- mofia(mofia_model(d, items = its, moderators = mod, threshold_mod = its[-1]))
+    f <- mofia(mofia_model(d, items = its, moderators = mod, threshold_moderation = its[-1]))
     # adding the last threshold shift makes the mean shift unidentified
     st <- mofia_score_test(f, c(sprintf("beta[%s,%s]", its[1], mod), sprintf("lambda1[%s,eta,%s]", its[1], mod)))
     expect_true(is.na(st$statistic[st$test == sprintf("beta[%s,%s]", its[1], mod)]))
@@ -165,25 +165,25 @@ its3 <- c("y1", "y2", "y3")
 
 test_that("mean + all thresholds + loadings by the same binary moderator is refused (exact alias)", {
   dat <- id_data()
-  e <- id_cond(mofia_model(dat, items = its3, moderators = "z", threshold_mod = TRUE, loading_mod = TRUE,
-                           var_mod = FALSE, sparse = 0))
+  e <- id_cond(mofia_model(dat, items = its3, moderators = "z", threshold_moderation = TRUE, loading_moderation = TRUE,
+                           var_moderation = FALSE, sparse = 0))
   expect_s3_class(e, "mofia_identification_error")
   expect_identical(e$issues$status, "not_identified")
   expect_identical(e$issues$parameter, "mean")
   expect_identical(e$issues$moderators, "z")
   expect_match(conditionMessage(e), "offset exactly")
   # some loadings moderated is no different: z * z = z
-  e <- id_cond(mofia_model(dat, items = its3, moderators = "z", threshold_mod = TRUE, loading_mod = "y2",
-                           var_mod = FALSE, sparse = 0))
+  e <- id_cond(mofia_model(dat, items = its3, moderators = "z", threshold_moderation = TRUE, loading_moderation = "y2",
+                           var_moderation = FALSE, sparse = 0))
   expect_s3_class(e, "mofia_identification_error")
   # two binary moderators with their interaction (closed under products)
-  e <- id_cond(mofia_model(dat, items = its3, moderators = ~ z * a, threshold_mod = TRUE, loading_mod = TRUE,
-                           var_mod = FALSE, sparse = 0))
+  e <- id_cond(mofia_model(dat, items = its3, moderators = ~ z * a, threshold_moderation = TRUE, loading_moderation = TRUE,
+                           var_moderation = FALSE, sparse = 0))
   expect_s3_class(e, "mofia_identification_error")
   expect_match(e$issues$moderators, "z, a, z:a")
   # x and x^2 in the threshold moderation absorb the product x * x
-  e <- id_cond(mofia_model(dat, items = its3, moderators = ~ w + I(w^2), mean_mod = "w", threshold_mod = TRUE,
-                           loading_mod = list(y1 = "w"), var_mod = FALSE, sparse = 0))
+  e <- id_cond(mofia_model(dat, items = its3, moderators = ~ w + I(w^2), mean_moderation = "w", threshold_moderation = TRUE,
+                           loading_moderation = list(y1 = "w"), var_moderation = FALSE, sparse = 0))
   expect_s3_class(e, "mofia_identification_error")
   expect_identical(e$issues$moderators, "w")
 })
@@ -191,8 +191,8 @@ test_that("mean + all thresholds + loadings by the same binary moderator is refu
 test_that("the refused patterns are exact likelihood invariances", {
   dat <- id_data()
   for (spec in list(list(mods = "z", lm = TRUE), list(mods = ~ z * a, lm = TRUE))) {
-    m <- with_check_off(mofia_model(dat, items = its3, moderators = spec$mods, threshold_mod = TRUE,
-                                    loading_mod = spec$lm, var_mod = FALSE, sparse = 0))
+    m <- with_check_off(mofia_model(dat, items = its3, moderators = spec$mods, threshold_moderation = TRUE,
+                                    loading_moderation = spec$lm, var_moderation = FALSE, sparse = 0))
     set.seed(9); th <- get(".mofia_start", ns)(m)
     b <- m$par$block; th[b == "lambda1"] <- stats::rnorm(sum(b == "lambda1"), 0, 0.3)
     th[b %in% c("gamma", "beta")] <- stats::rnorm(sum(b %in% c("gamma", "beta")), 0, 0.3)
@@ -213,34 +213,34 @@ test_that("the refused patterns are exact likelihood invariances", {
 test_that("weakly identified and identified patterns are not refused", {
   dat <- id_data()
   # continuous moderator: the product w * w is not absorbed -> identified through the loadings only
-  w <- id_cond(mofia_model(dat, items = its3, moderators = "w", threshold_mod = TRUE, loading_mod = TRUE,
-                           var_mod = FALSE, sparse = 0))
+  w <- id_cond(mofia_model(dat, items = its3, moderators = "w", threshold_moderation = TRUE, loading_moderation = TRUE,
+                           var_moderation = FALSE, sparse = 0))
   expect_s3_class(w, "mofia_identification_warning")
   expect_identical(w$issues$status, "identified_by_loading_moderation")
   expect_match(conditionMessage(w), "only through the moderated loadings")
-  m <- suppressWarnings(mofia_model(dat, items = its3, moderators = "w", threshold_mod = TRUE, loading_mod = TRUE,
-                                    var_mod = FALSE, sparse = 0))
+  m <- suppressWarnings(mofia_model(dat, items = its3, moderators = "w", threshold_moderation = TRUE, loading_moderation = TRUE,
+                                    var_moderation = FALSE, sparse = 0))
   expect_identical(m$identification_issues$status, "identified_by_loading_moderation")
   # binary mean moderator, loadings moderated by a continuous one: z * w is not absorbed
-  w <- id_cond(mofia_model(dat, items = its3, moderators = c("z", "w"), mean_mod = "z",
-                           threshold_mod = list(y1 = "z", y2 = "z", y3 = "z"), loading_mod = list(y1 = "w"),
-                           var_mod = FALSE, sparse = 0))
+  w <- id_cond(mofia_model(dat, items = its3, moderators = c("z", "w"), mean_moderation = "z",
+                           threshold_moderation = list(y1 = "z", y2 = "z", y3 = "z"), loading_moderation = list(y1 = "w"),
+                           var_moderation = FALSE, sparse = 0))
   expect_s3_class(w, "mofia_identification_warning")
   expect_identical(w$issues$moderators, "z")
   # anchor item, no mean moderation, or mean on another moderator: no issue
-  expect_silent(m <- mofia_model(dat, items = its3, moderators = "z", threshold_mod = c("y2", "y3"),
-                                 loading_mod = TRUE, var_mod = FALSE, sparse = 0))
+  expect_silent(m <- mofia_model(dat, items = its3, moderators = "z", threshold_moderation = c("y2", "y3"),
+                                 loading_moderation = TRUE, var_moderation = FALSE, sparse = 0))
   expect_identical(nrow(m$identification_issues), 0L)
-  expect_silent(mofia_model(dat, items = its3, moderators = "z", threshold_mod = TRUE, loading_mod = TRUE,
-                            mean_mod = FALSE, var_mod = FALSE, sparse = 0))
-  expect_silent(mofia_model(dat, items = its3, moderators = c("z", "a"), mean_mod = "a",
-                            threshold_mod = list(y1 = "z", y2 = "z", y3 = "z"), loading_mod = TRUE,
-                            var_mod = FALSE, sparse = 0))
+  expect_silent(mofia_model(dat, items = its3, moderators = "z", threshold_moderation = TRUE, loading_moderation = TRUE,
+                            mean_moderation = FALSE, var_moderation = FALSE, sparse = 0))
+  expect_silent(mofia_model(dat, items = its3, moderators = c("z", "a"), mean_moderation = "a",
+                            threshold_moderation = list(y1 = "z", y2 = "z", y3 = "z"), loading_moderation = TRUE,
+                            var_moderation = FALSE, sparse = 0))
   # the existing functional-form warning (scale) keeps its status
-  w <- id_cond(mofia_model(dat, items = its3, moderators = "w", loading_mod = TRUE, mean_mod = FALSE, sparse = 0))
+  w <- id_cond(mofia_model(dat, items = its3, moderators = "w", loading_moderation = TRUE, mean_moderation = FALSE, sparse = 0))
   expect_identical(w$issues$status, "identified_by_functional_form")
   # and the binary scale alias stays an error
-  e <- id_cond(mofia_model(dat, items = its3, moderators = "z", loading_mod = TRUE, mean_mod = FALSE, sparse = 0))
+  e <- id_cond(mofia_model(dat, items = its3, moderators = "z", loading_moderation = TRUE, mean_moderation = FALSE, sparse = 0))
   expect_s3_class(e, "mofia_identification_error")
   expect_identical(e$issues$parameter, "variance")
 })
@@ -248,13 +248,13 @@ test_that("weakly identified and identified patterns are not refused", {
 test_that("cross-loadings are checked per factor", {
   dat <- id_data()
   ld <- list(f1 = c("y1", "y2", "y3"), f2 = c("y3", "y4", "y5"))
-  e <- id_cond(mofia_model(dat, loadings = ld, moderators = "z", threshold_mod = TRUE, loading_mod = TRUE,
-                           var_mod = FALSE, sparse = 0))
+  e <- id_cond(mofia_model(dat, loadings = ld, moderators = "z", threshold_moderation = TRUE, loading_moderation = TRUE,
+                           var_moderation = FALSE, sparse = 0))
   expect_s3_class(e, "mofia_identification_error")
   expect_setequal(e$issues$factor, c("f1", "f2"))
   # an anchor for f1 only: f2 is still aliased
-  e <- id_cond(mofia_model(dat, loadings = ld, moderators = "z", threshold_mod = c("y2", "y3", "y4", "y5"),
-                           loading_mod = TRUE, var_mod = FALSE, sparse = 0))
+  e <- id_cond(mofia_model(dat, loadings = ld, moderators = "z", threshold_moderation = c("y2", "y3", "y4", "y5"),
+                           loading_moderation = TRUE, var_moderation = FALSE, sparse = 0))
   expect_identical(e$issues$factor, "f2")
 })
 
@@ -291,7 +291,7 @@ test_that("original row positions and names are kept through both exclusions and
 test_that("scores and predictions carry the identities of their rows", {
   skip_on_cran()
   d <- row_data(); its <- c("y1", "y2", "y3", "y4")
-  m <- suppressWarnings(mofia_model(d, items = its, moderators = c("age", "g"), standardize = TRUE, var_mod = FALSE))
+  m <- suppressWarnings(mofia_model(d, items = its, moderators = c("age", "g"), standardize = TRUE, var_moderation = FALSE))
   f <- mofia(m)
   sc <- mofia_scores(f)
   expect_s3_class(sc, "data.frame"); expect_identical(nrow(sc), m$N)          # unchanged type and count
@@ -299,7 +299,7 @@ test_that("scores and predictions carry the identities of their rows", {
   expect_identical(attr(sc, "row_index"), m$cases$index)
   # the same cases fitted from manually prefiltered data give the same scores, row by row
   dp <- d[m$cases$index, ]
-  fp <- mofia(mofia_model(dp, items = its, moderators = c("age", "g"), standardize = TRUE, var_mod = FALSE))
+  fp <- mofia(mofia_model(dp, items = its, moderators = c("age", "g"), standardize = TRUE, var_moderation = FALSE))
   expect_equal(coef(f), coef(fp), tolerance = 1e-6)
   scp <- mofia_scores(fp)
   expect_equal(sc$eta[match(rownames(dp), rownames(sc))], scp$eta, tolerance = 1e-6)
@@ -415,8 +415,8 @@ test_that("the origin of a continuous moderator does not turn near dependence in
   dat$w <- seq(-1, 1, length.out = 120)
   st <- vapply(c(0, 1e4, 1e9), function(o) {
     d <- dat; d$x <- o + d$w
-    w <- id_cond(mofia_model(d, items = its3, moderators = "x", threshold_mod = TRUE, loading_mod = TRUE,
-                             var_mod = FALSE, sparse = 0))
+    w <- id_cond(mofia_model(d, items = its3, moderators = "x", threshold_moderation = TRUE, loading_moderation = TRUE,
+                             var_moderation = FALSE, sparse = 0))
     expect_s3_class(w, "mofia_identification_warning")
     w$issues$status
   }, "")
@@ -424,24 +424,24 @@ test_that("the origin of a continuous moderator does not turn near dependence in
   # real absorbed products stay errors, whatever the origin or coding
   for (o in c(0, 1e4)) {
     d <- dat; d$x <- o + d$w
-    e <- id_cond(mofia_model(d, items = its3, moderators = ~ x + I(x^2), mean_mod = "x", threshold_mod = TRUE,
-                             loading_mod = list(y1 = "x"), var_mod = FALSE, sparse = 0))
+    e <- id_cond(mofia_model(d, items = its3, moderators = ~ x + I(x^2), mean_moderation = "x", threshold_moderation = TRUE,
+                             loading_moderation = list(y1 = "x"), var_moderation = FALSE, sparse = 0))
     expect_s3_class(e, "mofia_identification_error")
   }
   for (cod in list(c(1, 2), c(0, 1000), c(-5e4, -5e4 + 1), c(1e9, 1e9 + 1))) {
     d <- dat; d$zz <- cod[d$z + 1]
-    e <- id_cond(mofia_model(d, items = its3, moderators = "zz", threshold_mod = TRUE, loading_mod = TRUE,
-                             var_mod = FALSE, sparse = 0))
+    e <- id_cond(mofia_model(d, items = its3, moderators = "zz", threshold_moderation = TRUE, loading_moderation = TRUE,
+                             var_moderation = FALSE, sparse = 0))
     expect_s3_class(e, "mofia_identification_error"); expect_identical(e$issues$status, "not_identified")
   }
   d <- dat; d$z2 <- 1e4 + d$z; d$a2 <- 1e4 + d$a
-  e <- id_cond(mofia_model(d, items = its3, moderators = ~ z2 * a2, threshold_mod = TRUE, loading_mod = TRUE,
-                           var_mod = FALSE, sparse = 0))
+  e <- id_cond(mofia_model(d, items = its3, moderators = ~ z2 * a2, threshold_moderation = TRUE, loading_moderation = TRUE,
+                           var_moderation = FALSE, sparse = 0))
   expect_s3_class(e, "mofia_identification_error")
   # far-origin moderators are not mistaken for linearly dependent ones: the only warning is that they are far from 0
   d <- dat; d$x <- 1e4 + d$w; w <- character(0)
-  m <- withCallingHandlers(mofia_model(d, items = its3, moderators = ~ x + I(x^2), threshold_mod = "y2", sparse = 0,
-                                       var_mod = FALSE),
+  m <- withCallingHandlers(mofia_model(d, items = its3, moderators = ~ x + I(x^2), threshold_moderation = "y2", sparse = 0,
+                                       var_moderation = FALSE),
                            warning = function(x) { w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") })
   expect_s3_class(m, "mofia_model"); expect_length(w, 1); expect_match(w, "far from 0 relative to their spread")
 })
@@ -466,7 +466,7 @@ test_that("the documented score assignment leaves excluded rows, also trailing o
   skip_on_cran()
   d <- row_data(); its <- c("y1", "y2", "y3", "y4")
   d[nrow(d), its] <- NA                                    # trailing exclusion
-  m <- suppressWarnings(mofia_model(d, items = its, moderators = c("age", "g"), standardize = TRUE, var_mod = FALSE))
+  m <- suppressWarnings(mofia_model(d, items = its, moderators = c("age", "g"), standardize = TRUE, var_moderation = FALSE))
   s <- mofia_scores(mofia(m))
   d$score <- 99                                            # an existing column with stale values
   d$score <- rep(NA_real_, nrow(d))

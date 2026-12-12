@@ -6,8 +6,8 @@ sim_two_factor <- function(N = 400, seed = 1, continuous = FALSE) {
   ph <- data.frame(matrix(rep(0:3, length.out = N * 6), N, 6, dimnames = list(NULL, items)), X)
   if (continuous) ph$y6 <- stats::rnorm(N)
   args <- list(loadings = list(f1 = items[1:3], f2 = items[4:6]), moderators = c("x1", "x2"),
-               loading_mod = list(y2 = "x1"), threshold_mod = list(y3 = "x2"), cor_mod = TRUE,
-               continuous = if (continuous) "y6" else NULL, resvar_mod = if (continuous) list(y6 = "x1") else NULL)
+               loading_moderation = list(y2 = "x1"), threshold_moderation = list(y3 = "x2"), cor_moderation = TRUE,
+               continuous = if (continuous) "y6" else NULL, resvar_moderation = if (continuous) list(y6 = "x1") else NULL)
   m0 <- do.call(mofia_model, c(list(data = ph), args))
   th <- stats::setNames(numeric(nrow(m0$par)), m0$par$name)
   th[grepl("^tau", names(th))] <- rep(c(-1.2, 0, 1.2), length.out = sum(grepl("^tau", names(th))))

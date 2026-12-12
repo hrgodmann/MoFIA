@@ -22,8 +22,10 @@ mofia_wald(
 \arguments{
 \item{fit}{A fitted \code{mofia} object.}
 
-\item{params}{Character vector of parameter names, or (with \code{regex = TRUE})
-a regular expression selecting parameters, e.g. \verb{"^beta\\\[DevilPossession,"}.}
+\item{params}{Character vector of parameter names, as in \code{coef()} (e.g.
+\code{"beta[Aliens,Male]"}) or as labelled in \code{\link[=summary.mofia]{summary.mofia()}} (e.g.
+\code{"Aliens ~ Male"}, \code{"UB =~ Aliens x Age"}); or (with \code{regex = TRUE}) a
+regular expression matching the names, e.g. \verb{"^beta\\\[DevilPossession,"}.}
 
 \item{se}{Covariance type: \code{"MLR"} (default), \code{"ML"} or \code{"MLF"}.}
 
@@ -40,8 +42,9 @@ more of \code{"threshold"} (thresholds/intercepts, \code{beta}), \code{"loading"
 (\code{lambda1}), \code{"resvar"} (residual variances, \code{omega}), \code{"mean"} (factor
 means, \code{gamma}), \code{"var"} (factor variances, \code{delta}) and \code{"cor"} (factor
 correlations); default: all of them. \code{items} and \code{moderators} are names of
-items and moderators (columns of the moderator design, as in \verb{$moderators}
-of the model). \code{factors} selects the effects on these factors and on the
+items and moderators: columns of the moderator design (\verb{$moderators} of the
+model) or terms of the moderator formula, such as a factor \code{AgeGroup} for
+all its dummy columns. \code{factors} selects the effects on these factors and on the
 items that load on them. For example, \verb{items = "Aliens", type = "threshold"} tests Aliens' threshold DIF, and \verb{moderators = "Age", type = "threshold"} all threshold DIF by Age.}
 
 \item{x}{A \code{mofia_wald} object.}
@@ -78,7 +81,7 @@ data(parabelief)
 ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession",
         "Sorcery", "HauntedPlaces")
 fit <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"),
-                         threshold_mod = "DevilPossession"))
+                         threshold_moderation = "DevilPossession"))
 mofia_wald(fit, "^beta\\\\[DevilPossession,", regex = TRUE)
 mofia_wald(fit, items = "DevilPossession", type = "threshold")   # the same
 }

@@ -31,8 +31,8 @@ test_that("named markers are matched by factor; cor_mod with one factor and item
   expect_identical(m1$markers, m2$markers); expect_identical(m1$items[m1$markers], c("y2", "y5"))
   expect_error(mofia_model(d, loadings = lo, continuous = it, identification = "marker",
                            markers = c(a = "y2", c = "y5")), "Unknown factor")
-  expect_error(mofia_model(d, items = it, moderators = "z", continuous = it, cor_mod = TRUE), "at least two factors")
-  expect_error(mofia_model(d, items = it, moderators = "z", continuous = it, cor_mod = "z"), "at least two factors")
+  expect_error(mofia_model(d, items = it, moderators = "z", continuous = it, cor_moderation = TRUE), "at least two factors")
+  expect_error(mofia_model(d, items = it, moderators = "z", continuous = it, cor_moderation = "z"), "at least two factors")
   expect_error(mofia_model(d, items = it, moderators = ~ I(y1^2), continuous = it), "Items cannot also be moderators")
 })
 
@@ -80,7 +80,7 @@ test_that("an undone first outer iteration reports no optimizer run, not the dis
 test_that("an item's score test leaves out its parameters that are not identified on their own", {
   data(parabelief, package = "MoFIA")
   f <- mofia(mofia_model(parabelief, items = ub, moderators = ~ Age + Male,
-                         threshold_mod = stats::setNames(rep(list("Male"), 5), ub[-1])))
+                         threshold_moderation = stats::setNames(rep(list("Male"), 5), ub[-1])))
   sp <- mofia_score_test(f); si <- mofia_score_test(f, by = "item")
   r <- si[si$test == "beta[SpiritsGhosts]", ]
   expect_identical(r$df, 1); expect_identical(r$not_tested, "beta[SpiritsGhosts,Male]")    # before: the row was NA
@@ -89,23 +89,23 @@ test_that("an item's score test leaves out its parameters that are not identifie
 
 test_that("Wald, confint and LR tests check their input", {
   data(parabelief, package = "MoFIA")
-  f <- mofia(mofia_model(parabelief, items = ub, moderators = "Male", threshold_mod = "Aliens"))
+  f <- mofia(mofia_model(parabelief, items = ub, moderators = "Male", threshold_moderation = "Aliens"))
   expect_error(mofia_wald(f, c("beta[Aliens,Male]", "beta[Aliens,Male]")), "more than once")
   expect_error(confint(f, "nonexistent"), "Unknown parameter")
   expect_error(confint(f, 1000), "positions")
   expect_identical(rownames(confint(f, "beta[Aliens,Male]")), "beta[Aliens,Male]")
   a0 <- mofia(mofia_model(parabelief, items = ub, moderators = "Male"), compute_se = FALSE)
-  a1 <- mofia(mofia_model(parabelief, items = ub, moderators = "Male", threshold_mod = "Aliens"), compute_se = FALSE)
+  a1 <- mofia(mofia_model(parabelief, items = ub, moderators = "Male", threshold_moderation = "Aliens"), compute_se = FALSE)
   expect_error(mofia_lrt(a0, a1, scaled = FALSE), "compute_se = FALSE")
   expect_error(anova(a0, a1, scaled = FALSE), "compute_se = FALSE")
 })
 
 test_that("mofia_drop() finds parameters by name in the parameter table, not by parsing the name", {
   d <- cont_data(); names(d)[3] <- "yes,no"; i2 <- c("yes,no", it[-1])
-  m <- mofia_model(d, items = i2, moderators = "z", continuous = i2, threshold_mod = "yes,no")
+  m <- mofia_model(d, items = i2, moderators = "z", continuous = i2, threshold_moderation = "yes,no")
   expect_false(any(mofia_drop(m, "beta[yes,no,z]")$threshold_mod))
   d <- cont_data(); names(d)[3] <- "y_1"; i3 <- c("y_1", it[-1])
-  m <- mofia_model(d, items = i3, moderators = ~ I(x / x[1]), continuous = i3, threshold_mod = "y_1")
+  m <- mofia_model(d, items = i3, moderators = ~ I(x / x[1]), continuous = i3, threshold_moderation = "y_1")
   nm <- grep("^beta", m$par$name, value = TRUE)
   expect_false(any(mofia_drop(m, nm)$threshold_mod))
 })
@@ -116,7 +116,7 @@ test_that("an item loading on two factors gets a panel per factor, so every load
   d[, it[4:6]] <- sapply(1:3, function(j) b + stats::rnorm(nrow(d), sd = .6))
   d$y7 <- 0.6 * a + (0.6 + 0.8 * d$x) * b + stats::rnorm(nrow(d), sd = .6)
   f <- mofia(mofia_model(d, loadings = "a =~ y1 + y2 + y3 + y7\nb =~ y4 + y5 + y6 + y7", moderators = "x",
-                         continuous = c(it, "y7"), loading_mod = "y7"))
+                         continuous = c(it, "y7"), loading_moderation = "y7"))
   grDevices::pdf(NULL); on.exit(grDevices::dev.off(), add = TRUE)
   r <- plot(f, "items", moderator = "x", items = "y7")
   expect_identical(unique(r$factor), c("a", "b"))

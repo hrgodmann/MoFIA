@@ -16,7 +16,7 @@ it <- paste0("y", 1:5)
 test_that("the moderation effect is flagged; thresholds and baseline loading only when the ordinary group is not coded 0", {
   d <- sep_data()
   build <- function(dd, mod = "z", load = NULL) suppressWarnings(mofia_model(dd, items = it, moderators = mod,
-                                                                             threshold_mod = "y4", loading_mod = load))
+                                                                             threshold_moderation = "y4", loading_moderation = load))
   # the separated group coded 1, the other 0
   expect_identical(roles(build(d)), c("beta[y4,z]" = "diverges"))
   expect_identical(roles(build(d, load = "y4")), c("beta[y4,z]" = "diverges", "lambda1[y4,eta,z]" = "not_informed"))
@@ -34,27 +34,27 @@ test_that("the moderation effect is flagged; thresholds and baseline loading onl
 
 test_that("interactions lose their information with the main effect; a fixed marker loading is not flagged", {
   d <- sep_data(); set.seed(2); d$r <- stats::rnorm(nrow(d))
-  m <- suppressWarnings(mofia_model(d, items = it, moderators = ~ z * r, threshold_mod = "y4", loading_mod = "y4"))
+  m <- suppressWarnings(mofia_model(d, items = it, moderators = ~ z * r, threshold_moderation = "y4", loading_moderation = "y4"))
   expect_identical(roles(m), c("beta[y4,z]" = "diverges", "beta[y4,z:r]" = "diverges",
                                "lambda1[y4,eta,z]" = "not_informed", "lambda1[y4,eta,z:r]" = "not_informed"))
-  m <- suppressWarnings(mofia_model(d, items = c("y4", it[-4]), moderators = "z", threshold_mod = "y4",
+  m <- suppressWarnings(mofia_model(d, items = c("y4", it[-4]), moderators = "z", threshold_moderation = "y4",
                                     identification = "marker", markers = "y4"))
   expect_identical(roles(m), c("beta[y4,z]" = "diverges"))
   # a moderator that varies within the ordinary group keeps its information
-  m <- suppressWarnings(mofia_model(d, items = it, moderators = c("z", "r"), threshold_mod = "y4", loading_mod = "y4"))
+  m <- suppressWarnings(mofia_model(d, items = it, moderators = c("z", "r"), threshold_moderation = "y4", loading_moderation = "y4"))
   expect_false(any(c("beta[y4,r]", "lambda1[y4,eta,r]", "tau[y4,1]", "lambda0[y4,eta]") %in% m$separation$parameters))
 })
 
 test_that("an extreme group without threshold moderation by that moderator is a warning, not separation", {
   d <- sep_data()
-  expect_warning(m <- mofia_model(d, items = it, moderators = "z", loading_mod = "y4"),
+  expect_warning(m <- mofia_model(d, items = it, moderators = "z", loading_moderation = "y4"),
                  "Item 'y4' has all 300 responses with z = 1 in its lowest category: the loading depends on that moderator")
   expect_null(m$separation)
 })
 
 test_that("flagged parameters get no inference; the other group's loading keeps it (S10)", {
   d <- sep_data()
-  expect_warning(f <- mofia(mofia_model(d, items = it, moderators = "z", threshold_mod = "y4", loading_mod = "y4")),
+  expect_warning(f <- mofia(mofia_model(d, items = it, moderators = "z", threshold_moderation = "y4", loading_moderation = "y4")),
                  "Not informed by the data \\(the separated group was their only source\\): lambda1\\[y4,eta,z\\]")
   s <- summary(f)$coefficients
   expect_true(all(is.na(unlist(s[c("beta[y4,z]", "lambda1[y4,eta,z]"), c("se", "z", "p")]))))
@@ -73,11 +73,11 @@ test_that("flagged parameters get no inference; the other group's loading keeps 
 
 test_that("Wald tests of flagged parameters are refused; likelihood-ratio and score tests of a separated fit are not available", {
   d <- sep_data()
-  f <- suppressWarnings(mofia(mofia_model(d, items = it, moderators = "z", threshold_mod = "y4", loading_mod = "y4")))
+  f <- suppressWarnings(mofia(mofia_model(d, items = it, moderators = "z", threshold_moderation = "y4", loading_moderation = "y4")))
   expect_error(mofia_wald(f, "lambda1[y4,eta,z]"), "No Wald test: lambda1\\[y4,eta,z\\] has no estimate because of separation")
   expect_error(mofia_wald(f, c("beta[y4,z]", "lambda0[y2,eta]")), "beta\\[y4,z\\] has no estimate")
   expect_s3_class(mofia_wald(f, "lambda0[y2,eta]"), "mofia_wald")
-  f0 <- suppressWarnings(mofia(mofia_model(d, items = it, moderators = "z", threshold_mod = "y4")))
+  f0 <- suppressWarnings(mofia(mofia_model(d, items = it, moderators = "z", threshold_moderation = "y4")))
   e <- tryCatch(mofia_lrt(f0, f), error = function(e) e)
   expect_s3_class(e, "mofia_lrt_unavailable"); expect_identical(e$reason, "separation")
   expect_error(anova(f0, f), "has separation")
@@ -104,7 +104,7 @@ test_that("score candidates are judged in the model with the candidate added; th
 test_that("a fit singular because of separation names it and the recoding (S9)", {
   d <- sep_data(); d$z <- 1 - d$z
   w <- character(0)
-  f <- withCallingHandlers(mofia(mofia_model(d, items = it, moderators = "z", threshold_mod = "y4")),
+  f <- withCallingHandlers(mofia(mofia_model(d, items = it, moderators = "z", threshold_moderation = "y4")),
                            warning = function(x) { w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") })
   if (identical(f$status, "singular"))                 # how the information check ends here depends on the arithmetic
     expect_true(any(grepl("singular because of separation.*Another reference group gives them: coding the moderator", w)))
@@ -141,10 +141,10 @@ three_groups <- function(seed = 84, n = 600) {
 
 test_that("separation in the reference level of a factor with three levels is recognized (S14)", {
   d <- three_groups(); it4 <- paste0("y", 1:4)
-  m1 <- suppressWarnings(mofia_model(d, items = it4, moderators = ~ grp, threshold_mod = "y4"))
+  m1 <- suppressWarnings(mofia_model(d, items = it4, moderators = ~ grp, threshold_moderation = "y4"))
   expect_identical(roles(m1), c("beta[y4,grpc]" = "diverges"))
   d$grp <- factor(as.character(d$grp), levels = c("c", "a", "b"))       # the separated level as the reference
-  m2 <- suppressWarnings(mofia_model(d, items = it4, moderators = ~ grp, threshold_mod = "y4"))
+  m2 <- suppressWarnings(mofia_model(d, items = it4, moderators = ~ grp, threshold_moderation = "y4"))
   expect_identical(roles(m2), c("tau[y4,1]" = "diverges", "tau[y4,2]" = "diverges", "beta[y4,grpa]" = "diverges",
                                 "beta[y4,grpb]" = "diverges"))
   expect_match(m2$separation$evidence[1], "grpa = 0, grpb = 0")
@@ -157,7 +157,7 @@ test_that("a reference level across another binary moderator is separated; that 
   d <- data.frame(grp = factor(lev), z = z, y1 = cut(1.2 * eta, c(-1, 0, 1)), y2 = cut(eta, c(-0.5, 0.7)),
                   y3 = cut(1.4 * eta, c(-1, 0.2, 1.1)), y4 = cut(0.9 * eta, c(-0.3, 0.8)))
   d$y4[d$grp == "a"] <- 0L                                                # the reference level, for both values of z
-  m <- suppressWarnings(mofia_model(d, items = paste0("y", 1:4), moderators = ~ grp + z, threshold_mod = "y4"))
+  m <- suppressWarnings(mofia_model(d, items = paste0("y", 1:4), moderators = ~ grp + z, threshold_moderation = "y4"))
   expect_identical(roles(m), c("tau[y4,1]" = "diverges", "tau[y4,2]" = "diverges", "beta[y4,grpb]" = "diverges",
                                "beta[y4,grpc]" = "diverges"))
 })
@@ -171,7 +171,7 @@ two_binary <- function(seed = 95, n = 800) {
 
 test_that("one cell of two binary moderators without their interaction is not separation (it cannot be moved alone)", {
   d <- two_binary(); d$y4[d$z1 == 0 & d$z2 == 0] <- 0L
-  m <- mofia_model(d, items = paste0("y", 1:4), moderators = c("z1", "z2"), threshold_mod = list(y4 = c("z1", "z2")))
+  m <- mofia_model(d, items = paste0("y", 1:4), moderators = c("z1", "z2"), threshold_moderation = list(y4 = c("z1", "z2")))
   expect_null(m$separation)
 })
 
@@ -180,7 +180,7 @@ test_that("opposite extremes in two cells that only move together are not found 
                              "another to its lowest category) is not detected"))
   d <- two_binary(); d$y4[d$z1 == 1 & d$z2 == 0] <- 2L; d$y4[d$z1 == 0 & d$z2 == 1] <- 0L
   m <- suppressWarnings(mofia_model(d, items = paste0("y", 1:4), moderators = c("z1", "z2"),
-                                    threshold_mod = list(y4 = c("z1", "z2"))))
+                                    threshold_moderation = list(y4 = c("z1", "z2"))))
   expect_false(is.null(m$separation))
 })
 
@@ -199,12 +199,12 @@ test_that("an item in order along its only moderator is separated, in every unit
   for (tr in list(function(x) x, function(x) 100 * x, function(x) x / 100, function(x) x + 10, function(x) x - 0.5,
                   function(x) -x)) {
     dd <- d; dd$x <- tr(d$x)
-    m <- suppressWarnings(mofia_model(dd, items = it4, moderators = "x", threshold_mod = "y4"))
+    m <- suppressWarnings(mofia_model(dd, items = it4, moderators = "x", threshold_moderation = "y4"))
     expect_identical(roles(m), flags)
   }
   expect_match(m$separation$evidence[1], "ordered by x without overlap \\(higher categories at lower values\\)")
   # in a fit, the flagged parameters get no standard error (before: p of the order of 1e-140)
-  f <- suppressWarnings(mofia(mofia_model(d, items = it4, moderators = "x", threshold_mod = "y4")))
+  f <- suppressWarnings(mofia(mofia_model(d, items = it4, moderators = "x", threshold_moderation = "y4")))
   expect_true(all(is.na(summary(f)$coefficients[names(flags), "se"])))
 })
 
@@ -212,10 +212,10 @@ test_that("along a moderator, cases where adjacent categories meet keep the item
   d <- along_data(); it4 <- paste0("y", 1:4)
   x0 <- sort(unique(d$x[d$x > 0.2]))[1]                                  # the smallest value of the upper category
   d$x[d$x == max(d$x[d$y4 == 0])] <- x0                                   # one case of the lower category moves onto it
-  m <- suppressWarnings(mofia_model(d, items = it4, moderators = "x", threshold_mod = "y4"))
+  m <- suppressWarnings(mofia_model(d, items = it4, moderators = "x", threshold_moderation = "y4"))
   expect_identical(roles(m), c("tau[y4,1]" = "diverges", "beta[y4,x]" = "diverges"))
   expect_match(m$separation$evidence[1], sprintf("adjacent categories meet at x = %s", format(x0)))
   # categories that overlap along x: no separation (a large fitted shift stays a note)
   d2 <- along_data(); d2$y4[which(d2$x < 0)[1:3]] <- 1L
-  expect_null(suppressWarnings(mofia_model(d2, items = it4, moderators = "x", threshold_mod = "y4"))$separation)
+  expect_null(suppressWarnings(mofia_model(d2, items = it4, moderators = "x", threshold_moderation = "y4"))$separation)
 })

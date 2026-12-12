@@ -29,12 +29,12 @@ heywood_data <- function(seed = 8, N = 300, two = FALSE) {
   }
   d <- as.data.frame(Y); names(d) <- paste0("y", seq_len(ncol(Y))); d$Age <- 40 + 12 * age; d
 }
-heywood_model <- function(d, loadings, resvar_mod = character(0), continuous = setdiff(names(d), "Age"))
+heywood_model <- function(d, loadings, resvar_moderation = character(0), continuous = setdiff(names(d), "Age"))
   mofia_model(d, items = setdiff(names(d), "Age"), loadings = loadings, moderators = ~ Age, standardize = TRUE,
               continuous = continuous, identification = "variance", cov_param = "fisherz", sparse = 5,
-              loading_mod = character(0), threshold_mod = character(0), resvar_mod = resvar_mod,
-              mean_mod = stats::setNames(as.list(rep(TRUE, length(loadings))), names(loadings)),
-              var_mod = stats::setNames(as.list(rep(TRUE, length(loadings))), names(loadings)), cor_mod = length(loadings) == 2)
+              loading_moderation = character(0), threshold_moderation = character(0), resvar_moderation = resvar_moderation,
+              mean_moderation = stats::setNames(as.list(rep(TRUE, length(loadings))), names(loadings)),
+              var_moderation = stats::setNames(as.list(rep(TRUE, length(loadings))), names(loadings)), cor_moderation = length(loadings) == 2)
 
 test_that("the adaptive quadrature stays exact as a continuous residual variance approaches zero", {
   i6 <- paste0("y", 1:6); i8 <- paste0("y", 1:8)
@@ -50,7 +50,7 @@ test_that("the adaptive quadrature stays exact as a continuous residual variance
 
 test_that("the package's closed form agrees with an independent evaluation, with missing values", {
   d <- heywood_data(N = 80); d$y3[c(2, 5, 9)] <- NA; d$y1[c(5, 30)] <- NA
-  m <- heywood_model(d, list(F = paste0("y", 1:6)), resvar_mod = "y2")
+  m <- heywood_model(d, list(F = paste0("y", 1:6)), resvar_moderation = "y2")
   th <- get(".mofia_start", ns)(m); th["omega[y2,Age]"] <- 0.3; th["gamma[F,Age]"] <- 0.2
   expect_equal(get(".cont_loglik", ns)(th, m), mvn_loglik(th, m), tolerance = 1e-12)
   expect_equal(sum(get(".cont_loglik", ns)(th, m, per_person = TRUE)), mvn_loglik(th, m), tolerance = 1e-12)
@@ -147,7 +147,7 @@ test_that("an identified Heywood case reaches Mplus's -2LL with the exact log-li
     expect_gt(f$optimizer$exact_outer, 0L)
   }
   # residual variances moderated: an interior maximum, which Mplus also reaches (-2LL 4151.440; before E2: 3692.12)
-  m <- heywood_model(heywood_data(), list(F = i6), resvar_mod = i6)
+  m <- heywood_model(heywood_data(), list(F = i6), resvar_moderation = i6)
   f <- mofia(m)
   expect_identical(f$status, "ok")
   expect_true(f$converged)
@@ -162,13 +162,13 @@ test_that("JASP fixture F07c: Scalar and Strict report the exact log-likelihood,
   items <- c("y1", "y3", "y4", "y5", "y6", "y7", "y8", "y2")
   load <- list(Factor1 = c("y1", paste0("y", 3:8)), Factor2 = c("y2", paste0("y", 3:8)), Factor3 = c("y1", "y2"))
   all <- list(Factor1 = TRUE, Factor2 = TRUE, Factor3 = TRUE); free <- setdiff(items, c("y1", "y2"))
-  pre <- list(configural = list(loading_mod = free, threshold_mod = free, resvar_mod = items),
-              scalar = list(loading_mod = character(0), threshold_mod = character(0), resvar_mod = items),
-              strict = list(loading_mod = character(0), threshold_mod = character(0), resvar_mod = character(0)))
+  pre <- list(configural = list(loading_moderation = free, threshold_moderation = free, resvar_moderation = items),
+              scalar = list(loading_moderation = character(0), threshold_moderation = character(0), resvar_moderation = items),
+              strict = list(loading_moderation = character(0), threshold_moderation = character(0), resvar_moderation = character(0)))
   m2LL <- c()
   for (p in names(pre)) {
     m <- do.call(mofia_model, c(list(data = raw[, c(items, "Age")], items = items, loadings = load, moderators = ~ Age,
-                                     standardize = TRUE, continuous = items, mean_mod = all, var_mod = all, cor_mod = FALSE,
+                                     standardize = TRUE, continuous = items, mean_moderation = all, var_moderation = all, cor_moderation = FALSE,
                                      identification = "variance", cov_param = "fisherz", sparse = 5), pre[[p]]))
     f <- tryCatch(suppressWarnings(mofia(m)), mofia_estimation_error = function(e) e)
     if (inherits(f, "error")) {

@@ -82,7 +82,7 @@ test_that("a supported pair builds the residual factor; models without a pair ar
   expect_identical(m2$rescor$on, "f"); expect_identical(m2$rescor$anchors, c("y3", "y4"))
   expect_identical(m2$factors, c("f", "g", ".rc1"))
   # user moderation inputs refer to the substantive factors only (here a factors x moderators matrix)
-  m3 <- mofia_model(d, items = items, moderators = "x", mean_mod = matrix(TRUE, 1, 1, dimnames = list("eta", "x")),
+  m3 <- mofia_model(d, items = items, moderators = "x", mean_moderation = matrix(TRUE, 1, 1, dimnames = list("eta", "x")),
                     rescor = list(items = c("y1", "y2")))
   expect_true("gamma[eta,x]" %in% m3$par$name); expect_false("gamma[.rc1,x]" %in% m3$par$name)
   expect_output(print(m1), "residual correlation: y2 and y1 \\(declared sign -\\)")
@@ -174,7 +174,7 @@ test_that("the score for psi at 0 is the exact derivative (C++ and R engines, fi
 test_that("rebuilt models keep the pair; comparisons need the same pair", {
   skip_on_cran()
   s <- sim_rescor(N = 400, seed = 9)
-  m1 <- mofia_model(s$data, items = s$items, moderators = "x", threshold_mod = "y4",
+  m1 <- mofia_model(s$data, items = s$items, moderators = "x", threshold_moderation = "y4",
                     rescor = list(items = c("y1", "y2"), sign = 1))
   m0 <- mofia_drop(m1, "beta[y4,x]")
   expect_identical(m0$rescor[c("items", "sign", "factor")], m1$rescor[c("items", "sign", "factor")])
@@ -482,8 +482,8 @@ test_that("likelihood-ratio tests refuse an unverified point at the bound (delta
   a <- as.data.frame(sapply(c(1.3, -1.2, 1.3, 1.4), function(l) as.integer(z * l + stats::rlogis(n) > 0)))
   names(a) <- paste0("y", 1:4); a <- rbind(a, 1 - a); d <- rbind(cbind(a, x = 0), cbind(a, x = 1))
   mk <- function(free, zero, se) {
-    m <- mofia_model(d, items = names(a), moderators = "x", mean_mod = FALSE, var_mod = FALSE,
-                     threshold_mod = if (free) "y4", rescor = list(items = c("y1", "y2"), sign = 1))
+    m <- mofia_model(d, items = names(a), moderators = "x", mean_moderation = FALSE, var_moderation = FALSE,
+                     threshold_moderation = if (free) "y4", rescor = list(items = c("y1", "y2"), sign = 1))
     th <- stats::setNames(numeric(nrow(m$par)), m$par$name)
     if (!zero) th[m$par$block == "lambda0"] <- c(1.3, -1.2, 1.3, 1.4)
     suppressWarnings(mofia(m, start = th, nq = 11, accuracy = NULL, se = se))
@@ -499,7 +499,7 @@ test_that("likelihood-ratio tests refuse an unverified point at the bound (delta
 test_that("comparisons with the residual variance at its bound equal the no-pair comparison (review B3)", {
   skip_on_cran()
   s <- sim_rescor(N = 330, psi = 1.5, sign = -1, seed = 5)
-  mk <- function(thr, rc) mofia_model(s$data, items = s$items, moderators = "x", threshold_mod = thr,
+  mk <- function(thr, rc) mofia_model(s$data, items = s$items, moderators = "x", threshold_moderation = thr,
                                       rescor = if (rc) list(items = c("y1", "y2"), sign = 1))
   fit <- function(m) mofia(m, nq = 11, accuracy = NULL)
   p0 <- fit(mk(NULL, TRUE)); p1 <- fit(mk("y4", TRUE)); n0 <- fit(mk(NULL, FALSE)); n1 <- fit(mk("y4", FALSE))
@@ -512,7 +512,7 @@ test_that("comparisons with the residual variance at its bound equal the no-pair
   }
   expect_output(print(anova(p0, p1)), "at its bound 0 in")
   # reversing the pair gives the same model and is comparable
-  p1r <- fit(mofia_model(s$data, items = s$items, moderators = "x", threshold_mod = "y4",
+  p1r <- fit(mofia_model(s$data, items = s$items, moderators = "x", threshold_moderation = "y4",
                          rescor = list(items = c("y2", "y1"), sign = 1L)))
   expect_no_error(mofia_lrt(p0, p1r))
 })
@@ -527,7 +527,7 @@ test_that("SB2010 that cannot be computed leaves SB2001, with and without a pair
   d <- data.frame(y, x = x); it <- paste0("y", 1:5); names(d)[1:5] <- it
   for (pair in c(FALSE, TRUE)) {
     mk <- function(free) {
-      args <- list(data = d, items = it, moderators = "x", threshold_mod = if (free) it[1:2], mean_mod = FALSE, var_mod = FALSE)
+      args <- list(data = d, items = it, moderators = "x", threshold_moderation = if (free) it[1:2], mean_moderation = FALSE, var_moderation = FALSE)
       if (pair) args$rescor <- list(items = it[1:2], sign = 1)
       mofia(do.call(mofia_model, args), nq = 11, accuracy = NULL)
     }
@@ -570,7 +570,7 @@ test_that("standard errors near the bound, unassessed precision, rebuilds and li
   # two substantive factors with a linearly moderated covariance and a pair (allowed, as without the pair)
   s6 <- sim_rescor(N = 400, p = 7, seed = 13)
   ml <- mofia_model(s6$data, loadings = list(f = c("y1", "y2", "y3", "y4"), g = c("y5", "y6", "y7")), moderators = "x",
-                    cov_param = "linear", cor_mod = TRUE, rescor = list(items = c("y1", "y2")))
+                    cov_param = "linear", cor_moderation = TRUE, rescor = list(items = c("y1", "y2")))
   expect_true("cov1[f,g,x]" %in% ml$par$name)
   expect_true(is.finite(mofia(ml, compute_se = FALSE)$loglik))
 })

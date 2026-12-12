@@ -51,7 +51,7 @@ test_that("the paranormal-belief metric model reproduces its reference log-likel
   ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession", "Sorcery", "HauntedPlaces")
   d <- parabelief; d$Age <- as.numeric(scale(d$Age))
   m <- mofia_model(d, loadings = list(EHA = eha, UB = ub), moderators = c("Age", "Male"),
-                   threshold_mod = TRUE, mean_mod = FALSE, var_mod = TRUE, cor_mod = TRUE)
+                   threshold_moderation = TRUE, mean_moderation = FALSE, var_moderation = TRUE, cor_moderation = TRUE)
   fit <- suppressMessages(mofia(m, threads = 2))
   expect_lt(abs(fit$loglik + 8394.7028), 1e-3)
   expect_equal(fit$npar, 105)

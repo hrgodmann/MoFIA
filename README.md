@@ -47,7 +47,7 @@ model <- "UB =~ SpiritsGhosts + GnomesElves + Aliens + DevilPossession +
 
 scalar <- mofia(mofia_model(parabelief, model = model, moderators = ~ Age + Male))
 metric <- mofia(mofia_model(parabelief, model = model, moderators = ~ Age + Male,
-                            threshold_mod = TRUE, anchors = "SpiritsGhosts"))
+                            threshold_moderation = TRUE, anchors = "SpiritsGhosts"))
 
 anova(scalar, metric)                            # threshold DIF?
 mofia_score_test(scalar, by = "item")            # which items? (one fit)
@@ -69,6 +69,16 @@ scalar <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"
 
 The factor is then called `eta` instead of `UB`, so specify all models you
 compare in the same way.
+
+**Items are categorical by default.** In lavaan and Mplus, items are
+continuous unless declared ordered/categorical. MoFIA does the reverse: every
+item is categorical (binary or ordinal, one category per distinct value)
+unless it is listed in `continuous`. For continuous items, say so:
+`continuous = TRUE` for all items, or `continuous = c("y5", "y6")` for some. A
+non-integer item that is not declared continuous is an error, but an
+integer-valued scale (say, a sum score from 0 to 40) is otherwise fitted as an
+ordinal item with many thresholds. The header of `summary()` and `print()` shows how
+the items were treated (`6 item(s) (6 categorical)`).
 
 See `vignette("MoFIA")` for a walk-through of this example. `install_github()`
 skips the vignette by default; to get it, install with

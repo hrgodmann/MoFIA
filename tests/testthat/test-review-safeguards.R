@@ -65,7 +65,7 @@ test_that("score tests: an identified effect with indefinite observed curvature 
   it <- paste0("y", 1:5)
   y <- sapply(1:5, function(j) if (j == 1) (.1 + 2 * x) * g + stats::rnorm(n, 0, .2) else .4 * g + stats::rnorm(n))
   colnames(y) <- it; d <- data.frame(x, z, y)
-  f <- mofia(mofia_model(d, items = it, continuous = it, moderators = c("x", "z"), mean_mod = FALSE, var_mod = FALSE))
+  f <- mofia(mofia_model(d, items = it, continuous = it, moderators = c("x", "z"), mean_moderation = FALSE, var_moderation = FALSE))
   cs <- c("lambda1[y1,eta,x]", "lambda1[y1,eta,z]")
   expect_warning(s <- mofia_score_test(f, cs, by = "item"), "not positive definite")
   expect_identical(s$df, 2); expect_identical(s$not_tested, "")   # both tested: x is not left out
@@ -84,7 +84,7 @@ test_that("score tests: a candidate without information is left out by name, the
   expect_identical(s$df, 1); expect_identical(s$not_tested, "beta[y1,z]")
   expect_equal(s$statistic, p$statistic[p$test == "beta[y1,x]"])
   d$y1 <- y[, 1]                                           # every other item moderated: y1's effects are aliased
-  f2 <- mofia(mofia_model(d, items = it, continuous = it, moderators = c("z", "x"), threshold_mod = it[-1]))
+  f2 <- mofia(mofia_model(d, items = it, continuous = it, moderators = c("z", "x"), threshold_moderation = it[-1]))
   s2 <- mofia_score_test(f2, cs, by = "item")
   expect_identical(s2$df, 0); expect_true(is.na(s2$statistic))
   expect_setequal(strsplit(s2$not_tested, ", ")[[1]], cs)
@@ -109,8 +109,8 @@ test_that("a moderator far from 0 gets a warning and the centering remedy; cente
   set.seed(34); n <- 400; yc <- rep(0:6, length.out = n); eta <- stats::rnorm(n); it <- paste0("y", 1:4)
   d <- data.frame(year = yc); d[it] <- sapply(1:4, function(j) .8 * eta + stats::rnorm(n, sd = .6))
   d$y1 <- d$y1 + .1 * yc
-  make <- function(d) mofia_model(d, items = it, continuous = it, moderators = "year", threshold_mod = "y1",
-                                  var_mod = FALSE, mean_mod = FALSE)
+  make <- function(d) mofia_model(d, items = it, continuous = it, moderators = "year", threshold_moderation = "y1",
+                                  var_moderation = FALSE, mean_moderation = FALSE)
   centered <- mofia(make(d)); expect_identical(centered$status, "ok")
   d$year <- d$year + 45000                               # e.g. a date in days
   expect_warning(m <- make(d), "'year' are far from 0 relative to their spread")
@@ -129,8 +129,8 @@ test_that("an exact likelihood ridge (joint rescaling of two factors) gets no Wa
   Ys <- lapply(0:1, function(g) { Q <- qr.Q(qr(cbind(1, matrix(stats::rnorm(n * 6), n, 6))))[, -1] * sqrt(n); Q %*% chol(Sg(g)) })
   d <- as.data.frame(do.call(rbind, Ys)); names(d) <- it; d$z <- rep(0:1, each = n)
   m <- suppressWarnings(mofia_model(d, loadings = "A =~ y1 + y2 + y3\nB =~ y4 + y5 + y6", continuous = it,
-                                    moderators = "z", cov_param = "linear", loading_mod = TRUE, var_mod = TRUE,
-                                    mean_mod = FALSE))
+                                    moderators = "z", cov_param = "linear", loading_moderation = TRUE, var_moderation = TRUE,
+                                    mean_moderation = FALSE))
   th <- MoFIA:::.mofia_start(m); th[] <- 0; pt <- m$par
   th[pt$block == "lambda0"] <- L0; th[pt$block == "lambda1"] <- L1 - L0; th[pt$block == "omega0"] <- log(rv)
   th[pt$block == "delta"] <- delta; th[pt$block == "r0"] <- rcv
@@ -161,8 +161,8 @@ test_that("a moderator in calendar years does not make an identified model look 
   d <- data.frame(year = rep(2020:2023, each = n / 4)); eta <- stats::rnorm(n); it <- paste0("y", 1:4)
   d[it] <- sapply(1:4, function(j) (.4 + j / 5 + .01 * j * (d$year - 2020)) * eta + stats::rnorm(n))
   w <- character(0)
-  m <- withCallingHandlers(mofia_model(d, items = it, continuous = it, moderators = "year", loading_mod = TRUE,
-                                       var_mod = TRUE, mean_mod = FALSE),
+  m <- withCallingHandlers(mofia_model(d, items = it, continuous = it, moderators = "year", loading_moderation = TRUE,
+                                       var_moderation = TRUE, mean_moderation = FALSE),
                            warning = function(x) { w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") })
   expect_s3_class(m, "mofia_model")
   expect_true(any(grepl("functional form", w)))
@@ -174,16 +174,16 @@ test_that("separation comes from the data only; a large fitted shift is a note, 
   d$bin <- stats::rbinom(n, 1, stats::plogis(-1.5 + 1.1 * eta)); d$bin[z == 1] <- 0
   # an extreme group of a moderator of the item's loading but not its thresholds is not separation; it is a warning
   # when the model is built (the likelihood may have no finite maximum), and here the fit is finite
-  expect_warning(m <- mofia_model(d, items = c(it, "bin"), continuous = it, moderators = "z", loading_mod = "bin",
-                                  mean_mod = FALSE, var_mod = FALSE),
+  expect_warning(m <- mofia_model(d, items = c(it, "bin"), continuous = it, moderators = "z", loading_moderation = "bin",
+                                  mean_moderation = FALSE, var_moderation = FALSE),
                  "Item 'bin' has all 16 responses with z = 1 in its lowest category: the loading depends on that moderator")
   f <- mofia(m)
   expect_null(f$separation); expect_null(f$large_shift)
   mk <- function(x, y) {
     set.seed(12); n <- length(x); eta <- stats::rnorm(n); d <- data.frame(x = x, y = y)
     d[it] <- replicate(3, eta + stats::rnorm(n, sd = .7))
-    mofia_model(d, items = c(it, "y"), continuous = it, moderators = "x", threshold_mod = "y", mean_mod = FALSE,
-                var_mod = FALSE)
+    mofia_model(d, items = c(it, "y"), continuous = it, moderators = "x", threshold_moderation = "y", mean_moderation = FALSE,
+                var_moderation = FALSE)
   }
   # complete separation in a binary moderator (the item is a function of it): no case informs the item, so its
   # threshold, its threshold effect and its loading are all flagged, each row with both groups' evidence
@@ -211,14 +211,14 @@ test_that("the score screen does not depend on the origin of a moderator; a lone
   stat <- function(shift) {
     d$day <- d$day + shift
     f <- suppressWarnings(mofia(mofia_model(d, items = it, continuous = it, moderators = c("day", "z"),
-                                            mean_mod = FALSE, var_mod = FALSE)))
+                                            mean_moderation = FALSE, var_moderation = FALSE)))
     mofia_score_test(f, c("beta[y1,day]", "beta[y1,z]"), by = "item")
   }
   s0 <- stat(0); s3 <- stat(30000)
   expect_identical(s0$df, 2); expect_identical(s3$df, 2); expect_identical(s3$not_tested, "")
   expect_equal(s3$statistic, s0$statistic, tolerance = 1e-4)
   d$z <- rep(c(0, 1), length.out = n); d$y1[d$z == 1] <- NA
-  f <- mofia(mofia_model(d, items = it, continuous = it, moderators = c("day", "z"), mean_mod = FALSE, var_mod = FALSE))
+  f <- mofia(mofia_model(d, items = it, continuous = it, moderators = c("day", "z"), mean_moderation = FALSE, var_moderation = FALSE))
   s1 <- mofia_score_test(f, "beta[y1,z]", by = "item")
   expect_identical(s1$df, 0); expect_identical(s1$not_tested, "beta[y1,z]"); expect_true(is.na(s1$statistic))
 })
@@ -228,25 +228,25 @@ test_that("small guards: ambiguous names, small-unit moderators in LR tests, bin
                                        c = stats::rbinom(n, 1, .5), check.names = FALSE)
   d$y3 <- d$a + stats::rnorm(n); d$y4 <- d$a + stats::rnorm(n)
   expect_error(mofia_model(d, items = c("a", "a,b", "y3", "y4"), continuous = c("a", "a,b", "y3", "y4"),
-                           moderators = c("b,c", "c"), threshold_mod = list(a = "b,c", "a,b" = "c")), "ambiguous")
+                           moderators = c("b,c", "c"), threshold_moderation = list(a = "b,c", "a,b" = "c")), "ambiguous")
   set.seed(11); n <- 400; z <- stats::rbinom(n, 1, .5); g <- stats::rnorm(n); it <- paste0("y", 1:5)
   y <- sapply(it, function(j) g + stats::rnorm(n, sd = .7)); y[, 2] <- y[, 2] + 1.5 * z; colnames(y) <- it
   right <- data.frame(z = z * 1e-9, y); wrong <- right; wrong$z <- sample(right$z)
   fm <- function(dat, w) suppressWarnings(mofia(mofia_model(dat, items = it, continuous = it, moderators = "z",
-                                                            mean_mod = FALSE, var_mod = FALSE, threshold_mod = w)))
+                                                            mean_moderation = FALSE, var_moderation = FALSE, threshold_moderation = w)))
   expect_error(mofia_lrt(fm(wrong, "y1"), fm(right, it[1:2])), "moderator values differ")
   set.seed(11); n <- 180L; zz <- rep(c(0, 1), n / 2); eta <- stats::rnorm(n); it4 <- paste0("y", 1:4)
   d <- data.frame(x = 20240101 + zz); d[it4] <- sapply(1:4, function(j) (.4 + j / 5) * eta + stats::rnorm(n))
-  expect_error(suppressWarnings(mofia_model(d, items = it4, continuous = it4, moderators = "x", mean_mod = FALSE,
-                                            var_mod = TRUE, loading_mod = TRUE)), class = "mofia_identification_error")
+  expect_error(suppressWarnings(mofia_model(d, items = it4, continuous = it4, moderators = "x", mean_moderation = FALSE,
+                                            var_moderation = TRUE, loading_moderation = TRUE)), class = "mofia_identification_error")
 })
 
 test_that("Heywood screen uses the conditional variance, and the boundary note reaches later inference", {
   set.seed(64); n <- 360; x <- rep(-2:2, length.out = n); e <- stats::rnorm(n); it <- paste0("y", 1:4)
   d <- data.frame(x); d[it] <- sapply(1:4, function(j) (.5 + .1 * j) * e + stats::rnorm(n, sd = .6))
   d$y1 <- d$y1 + 1000 * d$x                             # a modeled mean shift inflates y1's observed variance only
-  f <- mofia(mofia_model(d, items = it, continuous = it, moderators = "x", mean_mod = FALSE, var_mod = FALSE,
-                         threshold_mod = "y1"))
+  f <- mofia(mofia_model(d, items = it, continuous = it, moderators = "x", mean_moderation = FALSE, var_moderation = FALSE,
+                         threshold_moderation = "y1"))
   expect_null(f$heywood)
   set.seed(424); n <- 180L; p <- 3L; it <- paste0("y", 1:p)
   Q <- qr.Q(qr(cbind(1, matrix(stats::rnorm(n * p), n, p))))[, -1] * sqrt(n)
@@ -295,7 +295,7 @@ test_that("a scale() defined where the formula was written is not taken for base
   eta <- .3 * d$x + stats::rnorm(n); d[y] <- replicate(4, eta + stats::rnorm(n))
   local({
     scale <- function(x) x / 10
-    f <- mofia(mofia_model(d, items = y, continuous = y, moderators = ~ scale(x), var_mod = FALSE))
+    f <- mofia(mofia_model(d, items = y, continuous = y, moderators = ~ scale(x), var_moderation = FALSE))
     expect_equal(predict(f, head(d, 2))[, 1], head(predict(f)[, 1], 2))
   })
 })
@@ -304,7 +304,7 @@ test_that("separation of a parameter whose item name has a comma refuses its Wal
   ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession", "Sorcery", "HauntedPlaces")
   set.seed(3); d <- parabelief; d[["sep, item"]] <- ifelse(d$Male == 0, stats::rbinom(nrow(d), 1, .4), 0)
   mk <- function(free) suppressWarnings(mofia(mofia_model(d, items = c(ub, "sep, item"), moderators = c("Age", "Male"),
-                                                          threshold_mod = if (free) "sep, item" else NULL)))
+                                                          threshold_moderation = if (free) "sep, item" else NULL)))
   f <- mk(TRUE); f0 <- mk(FALSE)
   expect_identical(f$separation$parameters, "beta[sep, item,Male]")
   expect_error(mofia_wald(f, "beta[sep, item,Male]"), "No Wald test: beta\\[sep, item,Male\\] has no estimate")
@@ -316,7 +316,7 @@ test_that("a failed last random start keeps its row, with no log-likelihood", {
   set.seed(88); n <- 150; it <- paste0("y", 1:6); a <- stats::rnorm(n); b <- .35 * a + stats::rnorm(n)
   d <- data.frame(x = sample(c(0, 10), n, TRUE)); d[it] <- sapply(1:6, function(j) (if (j <= 3) a else b) + stats::rnorm(n, sd = .5))
   m <- mofia_model(d, loadings = "A =~ y1 + y2 + y3\nB =~ y4 + y5 + y6", moderators = "x", continuous = it,
-                   cor_mod = TRUE, cov_param = "linear", mean_mod = FALSE, var_mod = FALSE)
+                   cor_moderation = TRUE, cov_param = "linear", mean_moderation = FALSE, var_moderation = FALSE)
   st <- MoFIA:::.mofia_start(m)
   ok <- function() MoFIA:::.structural(MoFIA:::.unpack(MoFIA:::.perturb_start(st, m), m), m)$ok
   for (seed in 1:200) { set.seed(seed); if (ok() && !ok()) break }
@@ -330,8 +330,8 @@ test_that("LR tests refuse models with different moderator values even beside a 
   set.seed(11); n <- 400; x <- stats::rnorm(n, 0, 1e9); z <- stats::rbinom(n, 1, .5); g <- stats::rnorm(n)
   it <- paste0("y", 1:5); y <- sapply(1:5, function(j) g + stats::rnorm(n, sd = .7)); y[, 2] <- y[, 2] + 1.5 * z
   colnames(y) <- it; d <- data.frame(x, z, y); wrong <- d; wrong$z <- sample(z)
-  fm <- function(dat, w) mofia(mofia_model(dat, items = it, continuous = it, moderators = c("x", "z"), mean_mod = FALSE,
-                                           var_mod = FALSE, threshold_mod = stats::setNames(rep(list("z"), length(w)), w)))
+  fm <- function(dat, w) mofia(mofia_model(dat, items = it, continuous = it, moderators = c("x", "z"), mean_moderation = FALSE,
+                                           var_moderation = FALSE, threshold_moderation = stats::setNames(rep(list("z"), length(w)), w)))
   sm <- fm(wrong, "y1"); lg <- fm(d, it[1:2])
   expect_error(mofia_lrt(sm, lg), "moderator values differ")
   expect_error(anova(sm, lg), "moderator values differ")
@@ -342,20 +342,20 @@ test_that("predictions with scale() arguments, logical moderators and non-finite
   y <- paste0("y", 1:4); d[y] <- replicate(4, eta + stats::rnorm(n))
   for (fo in list(~ base::scale(x, center = TRUE), ~ base::scale(x, center = FALSE), ~ base::scale(x, TRUE, FALSE),
                   ~ scale(x, TRUE, FALSE))) {
-    f <- mofia(mofia_model(d, items = y, continuous = y, var_mod = FALSE, moderators = fo))
+    f <- mofia(mofia_model(d, items = y, continuous = y, var_moderation = FALSE, moderators = fo))
     whole <- predict(f, d)[1:2, 1]
     expect_equal(predict(f, d[1:2, , drop = FALSE])[, 1], whole)
     expect_equal(unname(predict(f, d[1, , drop = FALSE])[, 1]), unname(whole[1]))
   }
-  f <- mofia(mofia_model(d, items = y, continuous = y, var_mod = FALSE, moderators = ~ I(1 / x)))
+  f <- mofia(mofia_model(d, items = y, continuous = y, var_moderation = FALSE, moderators = ~ I(1 / x)))
   expect_error(predict(f, data.frame(x = 0)), "'I\\(1/x\\)' are not finite")
   old <- options(contrasts = c("contr.sum", "contr.poly")); on.exit(options(old))
   set.seed(419); n <- 400; d <- data.frame(x = rep(c(0, 1), n / 2)); z <- .8 * d$x + stats::rnorm(n)
   d[y] <- replicate(4, z + stats::rnorm(n))
-  f <- mofia(mofia_model(d, items = y, continuous = y, moderators = ~ x, var_mod = FALSE))
+  f <- mofia(mofia_model(d, items = y, continuous = y, moderators = ~ x, var_moderation = FALSE))
   expect_equal(predict(f, data.frame(x = c(FALSE, TRUE))), predict(f, data.frame(x = c(0, 1))))
   d$x <- as.logical(d$x)
-  g <- mofia(mofia_model(d, items = y, continuous = y, moderators = ~ x, var_mod = FALSE))
+  g <- mofia(mofia_model(d, items = y, continuous = y, moderators = ~ x, var_moderation = FALSE))
   expect_equal(predict(g, data.frame(x = c(0, 1))), predict(g, data.frame(x = c(FALSE, TRUE))))
   grDevices::pdf(NULL); on.exit(grDevices::dev.off(), add = TRUE)
   p <- plot(g, type = "factors", moderator = "x")
@@ -372,7 +372,7 @@ test_that("mofia_invariance() keeps a fit when a later model cannot be built, an
   L <- "A =~ a1+a2+a3+shared\nB =~ b1+b2+b3+shared"
   w <- character(0)
   inv <- withCallingHandlers(mofia_invariance(d, anchors = "shared", loadings = L, moderators = "z", continuous = it,
-                                              var_mod = FALSE),
+                                              var_moderation = FALSE),
                              warning = function(x) { w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") })
   expect_true(inv$scalar$converged); expect_null(inv$metric)
   expect_named(inv$errors, c("metric", "configural"))
@@ -410,7 +410,7 @@ test_that("an item answered by one group only: the group effect is not tested, w
   cs <- c("beta[q1,group]", "beta[q1,x]")
   res <- lapply(list(group, 1 - group), function(g) {
     d$group <- g
-    f <- mofia(mofia_model(d, items = it, moderators = c("x", "group"), mean_mod = FALSE, var_mod = FALSE))
+    f <- mofia(mofia_model(d, items = it, moderators = c("x", "group"), mean_moderation = FALSE, var_moderation = FALSE))
     suppressWarnings(mofia_score_test(f, cs, by = "item"))
   })
   for (s in res) { expect_identical(s$df, 1); expect_identical(s$not_tested, "beta[q1,group]") }
@@ -426,7 +426,7 @@ test_that("a single factor with two indicators is refused without moderation and
                  "only 2 indicator\\(s\\); its loadings are identified only through the moderation")
   # residual-variance moderation also identifies them (variance lambda^2 + exp(a + b x) at several x)
   expect_warning(m <- mofia_model(d, items = c("y1", "y2"), continuous = c("y1", "y2"), moderators = "z",
-                                  mean_mod = FALSE, var_mod = FALSE, resvar_mod = "y1"),
+                                  mean_moderation = FALSE, var_moderation = FALSE, resvar_moderation = "y1"),
                  "or of its items' residual variances", class = "mofia_identification_warning")
   expect_identical(m$identification_issues$status, "identified_by_moderation")
 })
@@ -447,8 +447,8 @@ test_that("a residual variance at its boundary in one group is named, and its te
   d <- data.frame(z = z, y1 = .9 * eta + stats::rnorm(2 * ng, sd = ifelse(z == 1, .05, .6)),
                   y2 = .8 * eta + stats::rnorm(2 * ng, sd = .7), y3 = .7 * eta + stats::rnorm(2 * ng, sd = .7))
   it <- c("y1", "y2", "y3")
-  expect_warning(f <- mofia(mofia_model(d, items = it, continuous = it, moderators = "z", mean_mod = FALSE,
-                                        var_mod = FALSE, threshold_mod = TRUE, loading_mod = TRUE, resvar_mod = TRUE)),
+  expect_warning(f <- mofia(mofia_model(d, items = it, continuous = it, moderators = "z", mean_moderation = FALSE,
+                                        var_moderation = FALSE, threshold_moderation = TRUE, loading_moderation = TRUE, resvar_moderation = TRUE)),
                  "'y1' \\(z = 1\\) is 0 at the maximum.*omega\\[y1,z\\] has no standard error")
   expect_identical(f$heywood, "y1")
   expect_error(mofia_wald(f, "omega[y1,z]"), "omega\\[y1,z\\] is at the boundary")
@@ -458,8 +458,8 @@ test_that("a residual variance at its boundary in one group is named, and its te
   expect_no_warning(confint(f, "omega0[y1]"))
   expect_output(print(summary(f)), "'y1' \\(z = 1\\).*log var\\(\\.y1\\) ~ z \\(omega\\[y1,z\\]\\) has no standard error")
   # a model comparison names the same parameters
-  f0 <- suppressWarnings(mofia(mofia_model(d, items = it, continuous = it, moderators = "z", mean_mod = FALSE,
-                                           var_mod = FALSE, threshold_mod = TRUE, loading_mod = FALSE, resvar_mod = TRUE)))
+  f0 <- suppressWarnings(mofia(mofia_model(d, items = it, continuous = it, moderators = "z", mean_moderation = FALSE,
+                                           var_moderation = FALSE, threshold_moderation = TRUE, loading_moderation = FALSE, resvar_moderation = TRUE)))
   # both have the same verified boundary, and the tested parameters are not at it: the test as usual, without warning
   w <- character(0)
   lr <- withCallingHandlers(mofia_lrt(f0, f), warning = function(x) { w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") })
@@ -468,8 +468,8 @@ test_that("a residual variance at its boundary in one group is named, and its te
   expect_output(print(lr), "Both models have the residual variance of 'y1' \\(z = 1\\) at 0")
   # coded the other way round, the baseline is the boundary group's: noted as well
   d$z <- 1 - d$z
-  f <- suppressWarnings(mofia(mofia_model(d, items = it, continuous = it, moderators = "z", mean_mod = FALSE,
-                                          var_mod = FALSE, threshold_mod = TRUE, loading_mod = TRUE, resvar_mod = TRUE)))
+  f <- suppressWarnings(mofia(mofia_model(d, items = it, continuous = it, moderators = "z", mean_moderation = FALSE,
+                                          var_moderation = FALSE, threshold_moderation = TRUE, loading_moderation = TRUE, resvar_moderation = TRUE)))
   expect_setequal(MoFIA:::.heywood_pars(f), c("omega0[y1]", "omega[y1,z]"))
 })
 
@@ -483,7 +483,7 @@ test_that("factor-variance and correlation moderation tests do not depend on the
   st <- sapply(c(0, 20000), function(shift) {
     d$day <- day + shift
     f <- suppressWarnings(mofia(mofia_model(d, loadings = list(A = it[1:4], B = it[5:8]), moderators = "day",
-                                            mean_mod = FALSE, var_mod = FALSE, identification = "marker",
+                                            mean_moderation = FALSE, var_moderation = FALSE, identification = "marker",
                                             continuous = it)))
     s <- mofia_score_test(f, cs); s$statistic[match(cs, s$test)]
   })
@@ -496,8 +496,8 @@ test_that("tidy(), confint(), score and LR tests carry the notes the fit already
   Q <- qr.Q(qr(cbind(1, matrix(stats::rnorm(n * 3), n, 3))))[, -1] * sqrt(n)
   S <- matrix(c(1, .7, .7, .7, 1, .39, .7, .39, 1), 3, 3)
   d <- as.data.frame(Q %*% chol(S)); names(d) <- it; d$x <- rep(0:1, length.out = n)
-  m <- function(rm = FALSE) mofia_model(d, items = it, continuous = it, moderators = "x", mean_mod = FALSE,
-                                        var_mod = FALSE, resvar_mod = rm)
+  m <- function(rm = FALSE) mofia_model(d, items = it, continuous = it, moderators = "x", mean_moderation = FALSE,
+                                        var_moderation = FALSE, resvar_moderation = rm)
   f <- suppressWarnings(mofia(m()))
   expect_identical(f$heywood, "y1")
   if (requireNamespace("generics", quietly = TRUE))   # a suggested package

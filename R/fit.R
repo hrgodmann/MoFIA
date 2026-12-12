@@ -445,7 +445,7 @@ NULL
 #' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession",
 #'         "Sorcery", "HauntedPlaces")
 #' m <- mofia_model(parabelief, items = ub, moderators = c("Age", "Male"),
-#'                  threshold_mod = "DevilPossession")
+#'                  threshold_moderation = "DevilPossession")
 #' fit <- mofia(m)
 #' fit
 #' summary(fit)

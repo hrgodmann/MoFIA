@@ -52,14 +52,14 @@ Model1_conf <- mofia_model(ParaNormal,
                       loadings = list(EHB = EHB_items,
                       UB = UB_items),
                       moderators = c("Age","Male"),
-                      loading_mod = c(setdiff(EHB_items, anchor_items), 
+                      loading_moderation = c(setdiff(EHB_items, anchor_items), 
                                       setdiff(UB_items, anchor_items)),
-                      threshold_mod = c(setdiff(EHB_items, anchor_items), 
+                      threshold_moderation = c(setdiff(EHB_items, anchor_items), 
                                         setdiff(UB_items, anchor_items)),
                       # ordinal items do not have residual variances:
-                      # resvar_mod = c(setdiff(EHB_items, anchor_items), 
+                      # resvar_moderation = c(setdiff(EHB_items, anchor_items), 
                       #                setdiff(UB_items, anchor_items)) 
-                      mean_mod = TRUE, var_mod = TRUE, cor_mod = TRUE)
+                      mean_moderation = TRUE, var_moderation = TRUE, cor_moderation = TRUE)
 set.seed(42); fit_Model1_conf <- mofia(Model1_conf, starts = 10)
 
 
@@ -68,14 +68,14 @@ Model1_metric <- mofia_model(ParaNormal,
                            loadings = list(EHB = EHB_items,
                                            UB = UB_items),
                            moderators = c("Age","Male"),
-                           # loading_mod = c(setdiff(EHB_items, anchor_items), 
+                           # loading_moderation = c(setdiff(EHB_items, anchor_items), 
                                            # setdiff(UB_items, anchor_items)),
-                           threshold_mod = c(setdiff(EHB_items, anchor_items), 
+                           threshold_moderation = c(setdiff(EHB_items, anchor_items), 
                                              setdiff(UB_items, anchor_items)),
                            # ordinal items do not have residual variances:
-                           # resvar_mod = c(setdiff(EHB_items, anchor_items), 
+                           # resvar_moderation = c(setdiff(EHB_items, anchor_items), 
                            #                setdiff(UB_items, anchor_items)) 
-                           mean_mod = TRUE, var_mod = TRUE, cor_mod = TRUE)
+                           mean_moderation = TRUE, var_moderation = TRUE, cor_moderation = TRUE)
 set.seed(42); fit_Model1_metric <- mofia(Model1_metric, starts = 10)
 
 
@@ -84,14 +84,14 @@ Model1_scalar <- mofia_model(ParaNormal,
                              loadings = list(EHB = EHB_items,
                                              UB = UB_items),
                              moderators = c("Age","Male"),
-                             # loading_mod = c(setdiff(EHB_items, anchor_items), 
+                             # loading_moderation = c(setdiff(EHB_items, anchor_items), 
                              # setdiff(UB_items, anchor_items)),
-                             # threshold_mod = c(setdiff(EHB_items, anchor_items), 
+                             # threshold_moderation = c(setdiff(EHB_items, anchor_items), 
                                                # setdiff(UB_items, anchor_items)),
                              # ordinal items do not have residual variances:
-                             # resvar_mod = c(setdiff(EHB_items, anchor_items), 
+                             # resvar_moderation = c(setdiff(EHB_items, anchor_items), 
                              #                setdiff(UB_items, anchor_items)) 
-                             mean_mod = TRUE, var_mod = TRUE, cor_mod = TRUE)
+                             mean_moderation = TRUE, var_moderation = TRUE, cor_moderation = TRUE)
 set.seed(42); fit_Model1_scalar <- mofia(Model1_scalar, starts = 10)
 
 # ParaNormal (ordinal): matches Mplus MLR + ALGORITHM = INTEGRATION
@@ -136,42 +136,42 @@ Model2_conf <- mofia_model(HS39,
                            loadings = list(Visual = Vis_items,
                                            Speed = Spe_items),
                            moderators = c("school"),
-                           loading_mod = c(setdiff(Vis_items, anchor_items), 
+                           loading_moderation = c(setdiff(Vis_items, anchor_items), 
                                            setdiff(Spe_items, anchor_items)),
-                           threshold_mod = c(setdiff(Vis_items, anchor_items), 
+                           threshold_moderation = c(setdiff(Vis_items, anchor_items), 
                                              setdiff(Spe_items, anchor_items)),
-                           resvar_mod = unique(c(Vis_items, anchor_items,
+                           resvar_moderation = unique(c(Vis_items, anchor_items,
                                           Spe_items, anchor_items)),
                            continuous = unique(c(Vis_items, Spe_items)),
-                           mean_mod = TRUE, var_mod = TRUE, cor_mod = TRUE)
+                           mean_moderation = TRUE, var_moderation = TRUE, cor_moderation = TRUE)
 set.seed(42); fit_Model2_conf <- mofia(Model2_conf, starts = 10)
 
 Model2_metric <- mofia_model(HS39,
                              loadings = list(Visual = Vis_items,
                                              Speed = Spe_items),
                              moderators = c("school"),
-                             # loading_mod = c(setdiff(Vis_items, anchor_items), 
+                             # loading_moderation = c(setdiff(Vis_items, anchor_items), 
                                              # setdiff(Spe_items, anchor_items)),
-                             threshold_mod = c(setdiff(Vis_items, anchor_items), 
+                             threshold_moderation = c(setdiff(Vis_items, anchor_items), 
                                                setdiff(Spe_items, anchor_items)),
-                             resvar_mod = unique(c(Vis_items, anchor_items,
+                             resvar_moderation = unique(c(Vis_items, anchor_items,
                                             Spe_items, anchor_items)),
                              continuous = c(Vis_items, Spe_items),
-                             mean_mod = TRUE, var_mod = TRUE, cor_mod = TRUE)
+                             mean_moderation = TRUE, var_moderation = TRUE, cor_moderation = TRUE)
 set.seed(42); fit_Model2_metric <- mofia(Model2_metric, starts = 10)
 
 Model2_scalar <- mofia_model(HS39,
                              loadings = list(Visual = Vis_items,
                                              Speed = Spe_items),
                              moderators = c("school"),
-                             # loading_mod = c(setdiff(Vis_items, anchor_items), 
+                             # loading_moderation = c(setdiff(Vis_items, anchor_items), 
                                              # setdiff(Spe_items, anchor_items)),
-                             # threshold_mod = c(setdiff(Vis_items, anchor_items), 
+                             # threshold_moderation = c(setdiff(Vis_items, anchor_items), 
                                                # setdiff(Spe_items, anchor_items)),
-                             resvar_mod = unique(c(Vis_items, anchor_items,
+                             resvar_moderation = unique(c(Vis_items, anchor_items,
                                             Spe_items, anchor_items)),
                              continuous = c(Vis_items, Spe_items),
-                             mean_mod = TRUE, var_mod = TRUE, cor_mod = TRUE)
+                             mean_moderation = TRUE, var_moderation = TRUE, cor_moderation = TRUE)
 set.seed(42); fit_Model2_scalar <- mofia(Model2_scalar, starts = 10)
 
 # HS39 (continuous): matches Mplus MLR + INFORMATION = OBSERVED
@@ -192,17 +192,17 @@ Model3_conf <- mofia_model(HS39,
                                            Textual = Tex_items,
                                            Speed = Spe_items),
                            moderators = c("school"),
-                           loading_mod = c(setdiff(Vis_items, anchor_items), 
+                           loading_moderation = c(setdiff(Vis_items, anchor_items), 
                                            setdiff(Tex_items, anchor_items),
                                            setdiff(Spe_items, anchor_items)),
-                           threshold_mod = c(setdiff(Vis_items, anchor_items), 
+                           threshold_moderation = c(setdiff(Vis_items, anchor_items), 
                                              setdiff(Tex_items, anchor_items),
                                              setdiff(Spe_items, anchor_items)),
-                           resvar_mod = unique(c(Vis_items, anchor_items,
+                           resvar_moderation = unique(c(Vis_items, anchor_items,
                                           Tex_items, anchor_items,
                                           Spe_items, anchor_items)),
                            continuous = c(Vis_items, Tex_items, Spe_items),
-                           mean_mod = TRUE, var_mod = TRUE, cor_mod = FALSE)
+                           mean_moderation = TRUE, var_moderation = TRUE, cor_moderation = FALSE)
 set.seed(42); fit_Model3_conf <- mofia(Model3_conf, starts = 10)
 
 Model3_metric <- mofia_model(HS39,
@@ -210,17 +210,17 @@ Model3_metric <- mofia_model(HS39,
                                              Textual = Tex_items,
                                              Speed = Spe_items),
                              moderators = c("school"),
-                             # loading_mod = c(setdiff(Vis_items, anchor_items), 
+                             # loading_moderation = c(setdiff(Vis_items, anchor_items), 
                                              # setdiff(Tex_items, anchor_items),
                                              # setdiff(Spe_items, anchor_items)),
-                             threshold_mod = c(setdiff(Vis_items, anchor_items), 
+                             threshold_moderation = c(setdiff(Vis_items, anchor_items), 
                                                setdiff(Tex_items, anchor_items),
                                                setdiff(Spe_items, anchor_items)),
-                             resvar_mod = unique(c(Vis_items, anchor_items,
+                             resvar_moderation = unique(c(Vis_items, anchor_items,
                                             Tex_items, anchor_items,
                                             Spe_items, anchor_items)),
                              continuous = c(Vis_items, Tex_items, Spe_items),
-                             mean_mod = TRUE, var_mod = TRUE, cor_mod = FALSE)
+                             mean_moderation = TRUE, var_moderation = TRUE, cor_moderation = FALSE)
 set.seed(42); fit_Model3_metric <- mofia(Model3_metric, starts = 10)
 
 Model3_scalar <- mofia_model(HS39,
@@ -228,17 +228,17 @@ Model3_scalar <- mofia_model(HS39,
                                              Textual = Tex_items,
                                              Speed = Spe_items),
                              moderators = c("school"),
-                             # loading_mod = c(setdiff(Vis_items, anchor_items), 
+                             # loading_moderation = c(setdiff(Vis_items, anchor_items), 
                                              # setdiff(Tex_items, anchor_items),
                                              # setdiff(Spe_items, anchor_items)),
-                             # threshold_mod = c(setdiff(Vis_items, anchor_items), 
+                             # threshold_moderation = c(setdiff(Vis_items, anchor_items), 
                                                # setdiff(Tex_items, anchor_items),
                                                # setdiff(Spe_items, anchor_items)),
-                             resvar_mod = unique(c(Vis_items, anchor_items,
+                             resvar_moderation = unique(c(Vis_items, anchor_items,
                                             Tex_items, anchor_items,
                                             Spe_items, anchor_items)),
                              continuous = c(Vis_items, Tex_items, Spe_items),
-                             mean_mod = TRUE, var_mod = TRUE, cor_mod = FALSE)
+                             mean_moderation = TRUE, var_moderation = TRUE, cor_moderation = FALSE)
 set.seed(42); fit_Model3_scalar <- mofia(Model3_scalar, starts = 10)
 
 # HS39 (continuous): matches Mplus MLR + INFORMATION = OBSERVED
@@ -280,42 +280,42 @@ Model4_conf <- mofia_model(BFI2,
                            loadings = list(Anxiety = Anx_items,
                                            Depression = Dep_items),
                            moderators = c("Age","Gender"),
-                           loading_mod = c(setdiff(Anx_items, anchor_items), 
+                           loading_moderation = c(setdiff(Anx_items, anchor_items), 
                                            setdiff(Dep_items, anchor_items)),
-                           threshold_mod = c(setdiff(Anx_items, anchor_items), 
+                           threshold_moderation = c(setdiff(Anx_items, anchor_items), 
                                              setdiff(Dep_items, anchor_items)),
                            # ordinal items do not have residual variances:
-                           # resvar_mod = c(setdiff(Anx_items, anchor_items), 
+                           # resvar_moderation = c(setdiff(Anx_items, anchor_items), 
                            #                setdiff(Dep_items, anchor_items)) 
-                           mean_mod = TRUE, var_mod = TRUE, cor_mod = TRUE)
+                           mean_moderation = TRUE, var_moderation = TRUE, cor_moderation = TRUE)
 set.seed(42); fit_Model4_conf <- mofia(Model4_conf, starts = 10)
 
 Model4_metric <- mofia_model(BFI2,
                              loadings = list(Anxiety = Anx_items,
                                              Depression = Dep_items),
                              moderators = c("Age","Gender"),
-                             # loading_mod = c(setdiff(Anx_items, anchor_items), 
+                             # loading_moderation = c(setdiff(Anx_items, anchor_items), 
                                              # setdiff(Dep_items, anchor_items)),
-                             threshold_mod = c(setdiff(Anx_items, anchor_items), 
+                             threshold_moderation = c(setdiff(Anx_items, anchor_items), 
                                                setdiff(Dep_items, anchor_items)),
                              # ordinal items do not have residual variances:
-                             # resvar_mod = c(setdiff(Anx_items, anchor_items), 
+                             # resvar_moderation = c(setdiff(Anx_items, anchor_items), 
                              #                setdiff(Dep_items, anchor_items)) 
-                             mean_mod = TRUE, var_mod = TRUE, cor_mod = TRUE)
+                             mean_moderation = TRUE, var_moderation = TRUE, cor_moderation = TRUE)
 set.seed(42); fit_Model4_metric <- mofia(Model4_metric, starts = 10)
 
 Model4_scalar <- mofia_model(BFI2,
                              loadings = list(Anxiety = Anx_items,
                                              Depression = Dep_items),
                              moderators = c("Age","Gender"),
-                             # loading_mod = c(setdiff(Anx_items, anchor_items), 
+                             # loading_moderation = c(setdiff(Anx_items, anchor_items), 
                                              # setdiff(Dep_items, anchor_items)),
-                             # threshold_mod = c(setdiff(Anx_items, anchor_items), 
+                             # threshold_moderation = c(setdiff(Anx_items, anchor_items), 
                                                # setdiff(Dep_items, anchor_items)),
                              # ordinal items do not have residual variances:
-                             # resvar_mod = c(setdiff(Anx_items, anchor_items), 
+                             # resvar_moderation = c(setdiff(Anx_items, anchor_items), 
                              #                setdiff(Dep_items, anchor_items)) 
-                             mean_mod = TRUE, var_mod = TRUE, cor_mod = TRUE)
+                             mean_moderation = TRUE, var_moderation = TRUE, cor_moderation = TRUE)
 set.seed(42); fit_Model4_scalar <- mofia(Model4_scalar, starts = 10)
 
 # BFI-2 (ordinal): matches Mplus MLR + ALGORITHM = INTEGRATION

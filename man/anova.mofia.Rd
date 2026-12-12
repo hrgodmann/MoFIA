@@ -57,7 +57,7 @@ data(parabelief)
 ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
 scalar <- mofia(mofia_model(parabelief, items = ub, moderators = "Male"))
 dif <- mofia(mofia_model(parabelief, items = ub, moderators = "Male",
-                         threshold_mod = "DevilPossession"))
+                         threshold_moderation = "DevilPossession"))
 anova(scalar, dif)
 anova(scalar, dif, scaled = FALSE)
 }

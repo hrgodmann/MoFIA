@@ -13,8 +13,8 @@ two_factor <- function() {
 }
 lin_cov_model <- function(d)
   mofia_model(d[, 1:7], loadings = "F1 =~ a1 + a2 + a3\nF2 =~ b1 + b2 + b3", moderators = "z",
-              continuous = c("a1", "a2", "a3", "b1", "b2", "b3"), loading_mod = list(a1 = "z", a2 = "z", a3 = "z"),
-              var_mod = list(F1 = "z"), mean_mod = FALSE, cor_mod = TRUE, cov_param = "linear")
+              continuous = c("a1", "a2", "a3", "b1", "b2", "b3"), loading_moderation = list(a1 = "z", a2 = "z", a3 = "z"),
+              var_moderation = list(F1 = "z"), mean_moderation = FALSE, cor_moderation = TRUE, cov_param = "linear")
 
 test_that("unidentified models are refused: saturated designs, linear covariances, a shared cross-loaded anchor (6)", {
   skip_on_cran()                                     # about 9 s
@@ -23,26 +23,26 @@ test_that("unidentified models are refused: saturated designs, linear covariance
   eta <- stats::rnorm(n, 0.3 * (g == "b") - 0.2 * z, exp(0.2 * (g == "c")))
   d6 <- data.frame(g = g, z = z, sapply(1:5, function(j) 1 + 0.8 * eta + stats::rnorm(n, sd = .6)))
   names(d6)[3:7] <- it <- paste0("X", 1:5)
-  e <- expect_error(mofia_model(d6, items = it, moderators = ~ g * z, continuous = it, loading_mod = TRUE),
+  e <- expect_error(mofia_model(d6, items = it, moderators = ~ g * z, continuous = it, loading_moderation = TRUE),
                     class = "mofia_identification_error")
   expect_match(conditionMessage(e), "offset exactly by smaller loadings")
   # with a continuous moderator the same pattern is identified only through the functional form (a warning)
   d6$w <- stats::rnorm(n)
-  expect_warning(mofia_model(d6, items = it, moderators = "w", continuous = it, loading_mod = TRUE),
+  expect_warning(mofia_model(d6, items = it, moderators = "w", continuous = it, loading_moderation = TRUE),
                  class = "mofia_identification_warning")
   # (c) variance and loadings of F1 and a linear covariance, all moderated by the binary z (Fisher-z: refused before)
   d <- two_factor()
   expect_error(lin_cov_model(d), class = "mofia_identification_error")
   # (b) the only item without threshold moderation loads on both factors whose means are moderated
   its <- c("a1", "a2", "a3", "b1", "b2", "b3", "s"); lo <- "F1 =~ a1 + a2 + a3 + s\nF2 =~ b1 + b2 + b3 + s"
-  e <- expect_error(mofia_model(d, loadings = lo, moderators = "z", continuous = its, threshold_mod = setdiff(its, "s"),
-                                mean_mod = TRUE, var_mod = FALSE, loading_mod = FALSE),
+  e <- expect_error(mofia_model(d, loadings = lo, moderators = "z", continuous = its, threshold_moderation = setdiff(its, "s"),
+                                mean_moderation = TRUE, var_moderation = FALSE, loading_moderation = FALSE),
                     class = "mofia_identification_error")
   expect_match(conditionMessage(e), "joint shift of these means")
   # control: two anchors, one per factor, identify both means
   ok <- mofia(mofia_model(d, loadings = lo, moderators = "z", continuous = its,
-                          threshold_mod = c("a2", "a3", "b2", "b3", "s"), mean_mod = TRUE, var_mod = FALSE,
-                          loading_mod = FALSE))
+                          threshold_moderation = c("a2", "a3", "b2", "b3", "s"), mean_moderation = TRUE, var_moderation = FALSE,
+                          loading_moderation = FALSE))
   expect_identical(ok$status, "ok"); expect_true(ok$converged)
 })
 
@@ -69,8 +69,8 @@ test_that("a residual variance at its boundary 0 is named, not reported as a sad
   lam <- c(1, 0.8, 0.7, 0.9, 0.6, 0.75); th <- c(0, 0.5, 0.5, 0.5, 0.6, 0.5)
   d <- as.data.frame(sapply(1:6, function(j) 0.2 * j + lam[j] * eta + stats::rnorm(N, sd = sqrt(th[j]))))
   names(d) <- it <- paste0("y", 1:6); d$Age <- 40 + 12 * age
-  m <- mofia_model(d, items = it, moderators = ~ Age, standardize = TRUE, continuous = it, loading_mod = character(0),
-                   threshold_mod = character(0), resvar_mod = character(0))
+  m <- mofia_model(d, items = it, moderators = ~ Age, standardize = TRUE, continuous = it, loading_moderation = character(0),
+                   threshold_moderation = character(0), resvar_moderation = character(0))
   # decided by the likelihood at 0 (audit S5/S11): a verified boundary, converged (before: "singular")
   expect_warning(f <- mofia(m), "residual variance of 'y1' \\(all cases\\) is 0 at the maximum")
   expect_identical(f$status, "ok"); expect_identical(f$heywood, "y1"); expect_true(f$converged)
@@ -82,7 +82,7 @@ test_that("separation is reported in the fit, its print, and the tests that invo
   skip_on_cran()
   data(parabelief, package = "MoFIA")
   set.seed(3); d <- parabelief; d$Sep <- ifelse(d$Male == 0, stats::rbinom(nrow(d), 1, .4), 0)   # no man endorses Sep
-  expect_warning(f <- mofia(mofia_model(d, items = c(ub, "Sep"), moderators = c("Age", "Male"), threshold_mod = "Sep")),
+  expect_warning(f <- mofia(mofia_model(d, items = c(ub, "Sep"), moderators = c("Age", "Male"), threshold_moderation = "Sep")),
                  "Separation: item 'Sep' \\(all \\d+ responses with Male = 1 in the lowest category\\)")
   expect_identical(f$separation$parameters, "beta[Sep,Male]"); expect_identical(f$separation$source, "data")
   expect_identical(f$separation$role, "diverges")
@@ -98,13 +98,13 @@ test_that("separation is reported in the fit, its print, and the tests that invo
   d$Sep2 <- as.integer(d$Age > stats::median(d$Age))
   w <- character(0)
   g <- withCallingHandlers(mofia(mofia_model(d, items = c(ub, "Sep2"), moderators = c("Age", "Male"),
-                                             threshold_mod = "Sep2")),
+                                             threshold_moderation = "Sep2")),
                            warning = function(x) { w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") })
   expect_null(g$separation); expect_identical(g$large_shift$parameters, "beta[Sep2,Age]")
   expect_true(any(grepl("Large threshold shift: 'Sep2'", w)))
   expect_output(print(g), "Large threshold shift")
   # none in an ordinary model
-  h <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"), threshold_mod = ub[-1]))
+  h <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"), threshold_moderation = ub[-1]))
   expect_null(h$separation)
 })
 
@@ -112,7 +112,7 @@ test_that("predict() keeps the training transformation and checks the new data (
   set.seed(1); n <- 400; x <- stats::rnorm(n, 40, 10); eta <- stats::rnorm(n, 0.03 * (x - 40))
   d <- data.frame(x = x, sapply(1:4, function(j) 1 + 0.8 * eta + stats::rnorm(n, sd = .6)))
   names(d)[2:5] <- it <- paste0("y", 1:4)
-  f <- mofia(mofia_model(d, items = it, moderators = ~ base::scale(x), continuous = it, loading_mod = "y2"))
+  f <- mofia(mofia_model(d, items = it, moderators = ~ base::scale(x), continuous = it, loading_moderation = "y2"))
   full <- predict(f, newdata = d)
   expect_equal(predict(f, newdata = d[1:2, ]), full[1:2, ], ignore_attr = TRUE)     # before: re-scaled by the 2 rows
   expect_equal(predict(f, newdata = d[1, ]), full[1, , drop = FALSE], ignore_attr = TRUE)  # before: an error
@@ -127,9 +127,9 @@ test_that("predict() keeps the training transformation and checks the new data (
 
 test_that("anova() refuses models not nested by parameter names unless told otherwise (2)", {
   data(parabelief, package = "MoFIA")
-  fA <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"), threshold_mod = "Aliens"))
+  fA <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"), threshold_moderation = "Aliens"))
   fB <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"),
-                          threshold_mod = c("Sorcery", "DevilPossession")))
+                          threshold_moderation = c("Sorcery", "DevilPossession")))
   expect_error(anova(fA, fB), "not nested")
   expect_warning(a <- anova(fA, fB, check_nested = FALSE), "not nested")
   expect_true(is.finite(a$Chisq[2]))
@@ -139,10 +139,10 @@ test_that("an SB2010 scaling far from the 2001 one is reported; a comparison nea
   skip_on_cran()
   data(parabelief, package = "MoFIA")
   scalar <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male")))
-  config <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"), threshold_mod = ub[-1],
-                              loading_mod = ub[-1]))
+  config <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"), threshold_moderation = ub[-1],
+                              loading_moderation = ub[-1]))
   expect_warning(t <- mofia_lrt(scalar, config, sb2010 = TRUE), "differs strongly")
   expect_gt(t$c1[2] / t$c1[1], 1.5)
-  dif <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"), threshold_mod = "Aliens"))
+  dif <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"), threshold_moderation = "Aliens"))
   expect_no_warning(mofia_lrt(scalar, dif, sb2010 = TRUE))
 })

@@ -7,9 +7,9 @@ test_that("mofia_invariance() fits the same models as the manual sequence and co
   inv <- mofia_invariance(parabelief, anchors = "SpiritsGhosts", items = ub, moderators = c("Age", "Male"))
   others <- setdiff(ub, "SpiritsGhosts")
   scalar <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male")))
-  metric <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"), threshold_mod = others))
-  configural <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"), threshold_mod = others,
-                                  loading_mod = others))
+  metric <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"), threshold_moderation = others))
+  configural <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"), threshold_moderation = others,
+                                  loading_moderation = others))
   expect_s3_class(inv, "mofia_invariance")
   expect_identical(coef(inv$scalar), coef(scalar))
   expect_identical(coef(inv$metric), coef(metric))
@@ -45,8 +45,8 @@ test_that("mofia_invariance() refuses unusable anchors and arguments", {
                "No anchor loads on factor\\(s\\) EHB")
   expect_error(mofia_invariance(parabelief, anchors = "Nope", items = ub, moderators = "Male"), "not among the items: Nope")
   expect_error(mofia_invariance(parabelief, anchors = ub, items = ub, moderators = "Male"), "All items are anchors")
-  expect_error(mofia_invariance(parabelief, anchors = "Aliens", items = ub, moderators = "Male", threshold_mod = "Sorcery"),
-               "'threshold_mod' is set by mofia_invariance")
+  expect_error(mofia_invariance(parabelief, anchors = "Aliens", items = ub, moderators = "Male", threshold_moderation = "Sorcery"),
+               "'threshold_moderation' is set by mofia_invariance")
   expect_error(mofia_invariance(parabelief, anchors = "Aliens", items = ub, moderators = "Male", fit_args = list(2)),
                "named list")
   expect_error(mofia_invariance(parabelief, anchors = 1, items = ub, moderators = "Male"), "character vector")

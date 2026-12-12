@@ -84,9 +84,9 @@ lr_one <- function(type, N, seed) {
     f0 <- suppressWarnings(mofia(model_for(d, type))); if (!isTRUE(f0$converged)) stop("not converged")
     eff <- list()
     for (j in c("y1", "y3", "y5")) {
-      eff[[sprintf("beta[%s,x]", j)]] <- list(threshold_mod = setNames(list("x"), j))
-      eff[[sprintf("lambda1[%s,eta,x]", j)]] <- list(loading_mod = setNames(list("x"), j))
-      if (type == "cont") eff[[sprintf("omega[%s,x]", j)]] <- list(resvar_mod = setNames(list("x"), j))
+      eff[[sprintf("beta[%s,x]", j)]] <- list(threshold_moderation = setNames(list("x"), j))
+      eff[[sprintf("lambda1[%s,eta,x]", j)]] <- list(loading_moderation = setNames(list("x"), j))
+      if (type == "cont") eff[[sprintf("omega[%s,x]", j)]] <- list(resvar_moderation = setNames(list("x"), j))
     }
     st <- suppressWarnings(mofia_score_test(f0, candidates = names(eff)))
     p_ml <- setNames(pchisq(st$statistic_ML, st$df, lower.tail = FALSE), st$test); p_mlr <- setNames(st$p, st$test)

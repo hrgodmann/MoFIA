@@ -88,7 +88,7 @@
 #' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
 #' scalar <- mofia(mofia_model(parabelief, items = ub, moderators = "Male"))
 #' dif <- mofia(mofia_model(parabelief, items = ub, moderators = "Male",
-#'                          threshold_mod = "DevilPossession"))
+#'                          threshold_moderation = "DevilPossession"))
 #' mofia_lrt(scalar, dif)
 #' mofia_lrt(scalar, dif, sb2010 = TRUE)
 #' @export
@@ -363,8 +363,10 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
 #' by `items`, `factors`, `moderators` and `type`.
 #'
 #' @param fit A fitted `mofia` object.
-#' @param params Character vector of parameter names, or (with `regex = TRUE`)
-#'   a regular expression selecting parameters, e.g. `"^beta\\[DevilPossession,"`.
+#' @param params Character vector of parameter names, as in `coef()` (e.g.
+#'   `"beta[Aliens,Male]"`) or as labelled in [summary.mofia()] (e.g.
+#'   `"Aliens ~ Male"`, `"UB =~ Aliens x Age"`); or (with `regex = TRUE`) a
+#'   regular expression matching the names, e.g. `"^beta\\[DevilPossession,"`.
 #' @param se Covariance type: `"MLR"` (default), `"ML"` or `"MLF"`.
 #' @param information `"default"` (exact), `"reduced"` or `"exact"`; see [mofia()].
 #' @param regex Treat `params` as a regular expression? It matches anywhere in
@@ -377,8 +379,9 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
 #'   (`lambda1`), `"resvar"` (residual variances, `omega`), `"mean"` (factor
 #'   means, `gamma`), `"var"` (factor variances, `delta`) and `"cor"` (factor
 #'   correlations); default: all of them. `items` and `moderators` are names of
-#'   items and moderators (columns of the moderator design, as in `$moderators`
-#'   of the model). `factors` selects the effects on these factors and on the
+#'   items and moderators: columns of the moderator design (`$moderators` of the
+#'   model) or terms of the moderator formula, such as a factor `AgeGroup` for
+#'   all its dummy columns. `factors` selects the effects on these factors and on the
 #'   items that load on them. For example, `items = "Aliens", type =
 #'   "threshold"` tests Aliens' threshold DIF, and `moderators = "Age", type =
 #'   "threshold"` all threshold DIF by Age.
@@ -402,7 +405,7 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
 #' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession",
 #'         "Sorcery", "HauntedPlaces")
 #' fit <- mofia(mofia_model(parabelief, items = ub, moderators = c("Age", "Male"),
-#'                          threshold_mod = "DevilPossession"))
+#'                          threshold_moderation = "DevilPossession"))
 #' mofia_wald(fit, "^beta\\[DevilPossession,", regex = TRUE)
 #' mofia_wald(fit, items = "DevilPossession", type = "threshold")   # the same
 #' @export
@@ -419,6 +422,7 @@ mofia_wald <- function(fit, params = NULL, se = c("MLR", "ML", "MLF"), informati
   if (!by_role && is.null(params))
     stop("Give the parameters to test: 'params', or 'items', 'factors', 'moderators' or 'type'.", call. = FALSE)
   if (by_role) { params <- .wald_select(fit$model, nms, items, factors, moderators, type); regex <- FALSE }
+  if (!regex) params <- .resolve_params(fit$model, params, known = nms)   # labels as in summary() are accepted too
   if (!regex && anyDuplicated(params))
     stop("Parameter(s) given more than once: ", paste(unique(params[duplicated(params)]), collapse = ", "),
          call. = FALSE)
@@ -478,6 +482,7 @@ mofia_wald <- function(fit, params = NULL, se = c("MLR", "ML", "MLF"), informati
   chk(type, "type", names(types), "Types")
   chk(items, "items", model$items, "The model's items")
   chk(factors, "factors", model$factors, "The model's factors")
+  moderators <- .term_columns(moderators, model$moderators, model$design$term_columns)   # a factor stands for its dummies
   chk(moderators, "moderators", model$moderators, "The model's moderators")
   pt <- model$par
   keep <- pt$block %in% types[type %||% names(types)] & pt$name %in% nms
@@ -500,6 +505,29 @@ mofia_wald <- function(fit, params = NULL, se = c("MLR", "ML", "MLF"), informati
                        collapse = "; ")), call. = FALSE)
   }
   pt$name[keep]
+}
+
+# parameters given by name (as in coef()) or by their label in summary() (lavaan style, e.g. "Aliens ~ Male",
+# "UB =~ Aliens x Age"; spaces around ~, =~, ~~ and | do not matter): the names. Names in `known` (default: the
+# parameter table's) are kept; labels are matched to the parameter table; anything else is returned as given, for
+# the caller to report. A label of several parameters is an error.
+.resolve_params <- function(model, x, known = model$par$name) {
+  x <- as.character(x); todo <- which(!x %in% known)
+  if (!length(todo)) return(x)
+  norm <- function(s) gsub(" ?(=~|~~|~|\\|) ?", "\\1", gsub("[[:space:]]+", " ", trimws(s)))
+  lab <- norm(.inline_labels(model, model$par$name))
+  # summary() also prints a baseline variance under the item's or factor's own name (".y1", "UB", in its Variances
+  # block), the same as an intercept's label: such a label is matched to both, and so is ambiguous for ".y1"
+  alt <- rep(NA_character_, nrow(model$par)); v <- model$par$block %in% c("omega0", "delta0")
+  if (any(v)) alt[v] <- norm(.par_labels(model$par[v, , drop = FALSE], model)$row)
+  for (k in todo) {
+    key <- norm(x[k]); hit <- which(lab == key | (!is.na(alt) & alt == key))
+    if (length(hit) > 1)
+      stop(sprintf("'%s' is the label of several parameters (%s); give one of these names instead.", x[k],
+                   paste(model$par$name[hit], collapse = ", ")), call. = FALSE)
+    if (length(hit) == 1) x[k] <- model$par$name[hit]
+  }
+  x
 }
 
 # labels of parameters as in summary() (lavaan style), for the parameters on the scale of coef(): the baseline
