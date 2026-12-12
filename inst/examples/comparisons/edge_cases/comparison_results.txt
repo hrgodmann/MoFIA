@@ -1,0 +1,47 @@
+Results of compare_edge_cases.R (18 models: see README.md in this folder)
+
+MoFIA:  edge_cases_mofia.rds, from simulate_and_fit.R (branch edge-case-comparison). Refitted on 2026-12-12 with
+        MoFIA 0.1.1.9000, commit ea4fdbd (branch usability-labels-anchors), in R 4.5.3 (2026-03-11),
+        aarch64-apple-darwin20: data, Mplus inputs and maps identical; log-likelihoods within 3e-8, estimates
+        within 2e-5, standard errors within 3e-6, scaled statistics within 5e-6.
+Mplus:  VERSION 8 (Mac), outputs in MPLUS/ (run on 2026-12-12); ESTIMATOR = MLR, INFORMATION = OBSERVED,
+        ALGORITHM = INTEGRATION, INTEGRATION = 15, LINK = LOGIT.
+Standard errors: MLR in both programs; MoFIA with the reduced information (every model has ordinal items;
+        column information_MoFIA). In E3 configural the reduced information is not positive definite, so MoFIA
+        has no standard errors and no scaled metric-vs-configural test with it (NA); see README.md.
+Likelihood-ratio tests: Satorra-Bentler (2001) scaled difference tests in both programs.
+Mplus prints 3 decimals, so differences of about 0.0005 in estimates and SE ratios of about 0.99 to 1.01 are
+        rounding.
+
+ case      model N_MoFIA N_Mplus npar_MoFIA npar_Mplus logLik_MoFIA logLik_Mplus max_abs_estimate_difference se_ratio_min se_ratio_max information_MoFIA reflected
+   E1     scalar     300     300         16         16    -1066.822    -1066.823                      0.0012        0.995        1.002           reduced          
+   E1     metric     300     300         26         26    -1050.711    -1050.711                      0.0013        0.995        1.001           reduced          
+   E1 configural     300     300         36         36    -1042.636    -1042.632                      0.0155        0.967        1.018           reduced          
+   E2     scalar     250     250         34         34    -1670.085    -1670.086                      0.0026        0.996        1.002           reduced          
+   E2     metric     250     250         44         44    -1661.441    -1661.443                      0.0017        0.997        1.002           reduced          
+   E2 configural     250     250         54         54    -1657.126    -1657.128                      0.0061        0.981        1.002           reduced          
+   E3     scalar     800     800         61         61    -8912.742    -8912.744                      0.0011        0.994        1.004           reduced          
+   E3     metric     800     800         77         77    -8899.925    -8899.928                      0.0019        0.996        1.007           reduced          
+   E3 configural     800     800         93         93    -8888.076    -8888.078                      0.0036           NA           NA           reduced          
+   E4     scalar    1000    1000         63         63   -15213.592   -15213.595                      0.0008        0.990        1.008           reduced          
+   E4     metric    1000    1000         81         81   -15191.408   -15191.411                      0.0007        0.991        1.006           reduced          
+   E4 configural    1000    1000         99         99   -15175.274   -15175.277                      0.0010        0.990        1.007           reduced          
+   E5     scalar     600     600         40         40    -5115.714    -5115.716                      0.0014        0.995        1.004           reduced          
+   E5     metric     600     600         65         65    -5089.371    -5089.373                      0.0024        0.996        1.002           reduced          
+   E5 configural     600     600         90         90    -5073.490    -5073.492                      0.0035        0.975        1.016           reduced          
+   E6     scalar     500     500         47         47    -4914.931    -4914.932                      0.0011        0.991        1.008           reduced          
+   E6     metric     500     500         59         59    -4894.559    -4894.560                      0.0021        0.989        1.010           reduced          
+   E6 configural     500     500         71         71    -4891.420    -4891.421                      0.0017        0.990        1.007           reduced          
+ case                 test df chisq_MoFIA chisq_Mplus
+   E1 metric vs configural 10      15.946      15.979
+   E1     scalar vs metric 10      32.515      32.530
+   E2 metric vs configural 10       7.836       7.861
+   E2     scalar vs metric 10      18.543      18.542
+   E3 metric vs configural 16          NA       3.092
+   E3     scalar vs metric 16      24.808      24.812
+   E4 metric vs configural 18      28.661      28.697
+   E4     scalar vs metric 18      44.173      44.178
+   E5 metric vs configural 25      26.772      26.759
+   E5     scalar vs metric 25      51.513      51.512
+   E6 metric vs configural 12       5.030       5.034
+   E6     scalar vs metric 12      40.929      40.942

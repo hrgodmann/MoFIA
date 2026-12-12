@@ -1,0 +1,357 @@
+Mplus VERSION 8 (Mac)
+MUTHEN & MUTHEN
+12/12/2026  12:40 PM
+
+INPUT INSTRUCTIONS
+
+  TITLE:    E6 scalar (edge_cases/simulate_and_fit.R)
+  DATA:     FILE = "../data/E6.dat";
+  VARIABLE: NAMES = Y1 Y2 Y3 Y4 Y5 Y6 Y7 Y8 M1 M2;
+  USEVARIABLES = Y1 Y2 Y3 Y4 Y5 Y6 Y7 Y8 M1 M2;
+  CATEGORICAL = Y5 Y6 Y7 Y8;
+            MISSING = ALL (-99);
+  CONSTRAINT = M1 M2;
+  ANALYSIS: TYPE = GENERAL;
+            ESTIMATOR = MLR;
+            INFORMATION = OBSERVED;
+            LINK = LOGIT;
+            ALGORITHM = INTEGRATION;
+            INTEGRATION = 15;
+            LOGCRITERION = 0.00001;
+  MODEL:
+    [F1@0];
+    F1* (fv1);
+    [F2@0];
+    F2* (fv2);
+    F1 BY Y1*;
+    F1 BY Y2*;
+    F1 BY Y3*;
+    F1 BY Y4*;
+    F2 BY Y5*;
+    F2 BY Y6*;
+    F2 BY Y7*;
+    F2 BY Y8*;
+    F1 ON M1 M2;
+    F2 ON M1 M2;
+    F1 WITH F2* (cv12);
+    Y1* (rv1);
+    Y2* (rv2);
+    Y3* (rv3);
+    Y4* (rv4);
+  MODEL CONSTRAINT:
+  NEW(d1_1*0 d1_2*0 d2_1*0 d2_2*0 z12_0*0.3 z12_1*0 z12_2*0 w1_0*-0.5 w1_1*0
+        w1_2*0 w2_0*-0.5 w2_1*0 w2_2*0 w3_0*-0.5 w3_1*0 w3_2*0 w4_0*-0.5 w4_1*0
+        w4_2*0);
+  fv1 = EXP(d1_1*M1 + d1_2*M2);
+  fv2 = EXP(d2_1*M1 + d2_2*M2);
+  cv12 = (EXP(2*(z12_0 + z12_1*M1 + z12_2*M2)) - 1) / (EXP(2*(z12_0 + z12_1*M1 +
+        z12_2*M2)) + 1) * EXP((d1_1*M1 + d1_2*M2 + d2_1*M1 + d2_2*M2)/2);
+  rv1 = EXP(w1_0 + w1_1*M1 + w1_2*M2);
+  rv2 = EXP(w2_0 + w2_1*M1 + w2_2*M2);
+  rv3 = EXP(w3_0 + w3_1*M1 + w3_2*M2);
+  rv4 = EXP(w4_0 + w4_1*M1 + w4_2*M2);
+
+
+
+INPUT READING TERMINATED NORMALLY
+
+
+
+E6 scalar (edge_cases/simulate_and_fit.R)
+
+SUMMARY OF ANALYSIS
+
+Number of groups                                                 1
+Number of observations                                         500
+
+Number of dependent variables                                    8
+Number of independent variables                                  2
+Number of continuous latent variables                            2
+
+Observed dependent variables
+
+  Continuous
+   Y1          Y2          Y3          Y4
+
+  Binary and ordered categorical (ordinal)
+   Y5          Y6          Y7          Y8
+
+Observed independent variables
+   M1          M2
+
+Continuous latent variables
+   F1          F2
+
+
+Estimator                                                      MLR
+Information matrix                                        OBSERVED
+Optimization Specifications for the Quasi-Newton Algorithm for
+Continuous Outcomes
+  Maximum number of iterations                                 100
+  Convergence criterion                                  0.100D-05
+Optimization Specifications for the EM Algorithm
+  Maximum number of iterations                                 500
+  Convergence criteria
+    Loglikelihood change                                 0.100D-04
+    Relative loglikelihood change                        0.100D-05
+    Derivative                                           0.100D-02
+Optimization Specifications for the M step of the EM Algorithm for
+Categorical Latent variables
+  Number of M step iterations                                    1
+  M step convergence criterion                           0.100D-02
+  Basis for M step termination                           ITERATION
+Optimization Specifications for the M step of the EM Algorithm for
+Censored, Binary or Ordered Categorical (Ordinal), Unordered
+Categorical (Nominal) and Count Outcomes
+  Number of M step iterations                                    1
+  M step convergence criterion                           0.100D-02
+  Basis for M step termination                           ITERATION
+  Maximum value for logit thresholds                            15
+  Minimum value for logit thresholds                           -15
+  Minimum expected cell size for chi-square              0.100D-01
+Maximum number of iterations for H1                           2000
+Convergence criterion for H1                             0.100D-03
+Optimization algorithm                                         EMA
+Integration Specifications
+  Type                                                    STANDARD
+  Number of integration points                                  15
+  Dimensions of numerical integration                            1
+  Adaptive quadrature                                           ON
+Link                                                         LOGIT
+Cholesky                                                       OFF
+
+Input data file(s)
+  ../data/E6.dat
+Input data format  FREE
+
+
+SUMMARY OF DATA
+
+     Number of missing data patterns             1
+     Number of y missing data patterns           1
+     Number of u missing data patterns           1
+
+
+COVARIANCE COVERAGE OF DATA
+
+Minimum covariance coverage value   0.100
+
+
+     PROPORTION OF DATA PRESENT FOR Y
+
+
+           Covariance Coverage
+              Y1            Y2            Y3            Y4            M1
+              ________      ________      ________      ________      ________
+ Y1             1.000
+ Y2             1.000         1.000
+ Y3             1.000         1.000         1.000
+ Y4             1.000         1.000         1.000         1.000
+ M1             1.000         1.000         1.000         1.000         1.000
+ M2             1.000         1.000         1.000         1.000         1.000
+
+
+           Covariance Coverage
+              M2
+              ________
+ M2             1.000
+
+
+UNIVARIATE PROPORTIONS AND COUNTS FOR CATEGORICAL VARIABLES
+
+    Y5
+      Category 1    0.324          162.000
+      Category 2    0.248          124.000
+      Category 3    0.238          119.000
+      Category 4    0.190           95.000
+    Y6
+      Category 1    0.276          138.000
+      Category 2    0.214          107.000
+      Category 3    0.244          122.000
+      Category 4    0.266          133.000
+    Y7
+      Category 1    0.308          154.000
+      Category 2    0.268          134.000
+      Category 3    0.200          100.000
+      Category 4    0.224          112.000
+    Y8
+      Category 1    0.282          141.000
+      Category 2    0.274          137.000
+      Category 3    0.252          126.000
+      Category 4    0.192           96.000
+
+
+
+UNIVARIATE SAMPLE STATISTICS
+
+
+     UNIVARIATE HIGHER-ORDER MOMENT DESCRIPTIVE STATISTICS
+
+         Variable/         Mean/     Skewness/   Minimum/ % with                Percentiles
+        Sample Size      Variance    Kurtosis    Maximum  Min/Max      20%/60%    40%/80%    Median
+
+     Y1                   -0.074      -0.008      -2.625    0.20%      -0.892     -0.285     -0.020
+             500.000       0.823      -0.021       2.744    0.20%       0.159      0.677
+     Y2                    0.077      -0.061      -4.176    0.20%      -0.779     -0.175      0.058
+             500.000       1.104       0.077       2.919    0.20%       0.334      0.955
+     Y3                   -0.130      -0.052      -2.749    0.20%      -0.987     -0.391     -0.155
+             500.000       0.953      -0.302       2.521    0.20%       0.124      0.774
+     Y4                   -0.125       0.135      -2.771    0.20%      -0.863     -0.389     -0.139
+             500.000       0.783       0.016       2.714    0.20%       0.095      0.658
+     M1                   -0.046       0.001      -3.040    0.20%      -0.885     -0.311     -0.072
+             500.000       0.970      -0.222       2.608    0.20%       0.166      0.828
+     M2                    0.478       0.088       0.000   52.20%       0.000      0.000      0.000
+             500.000       0.250      -1.992       1.000   47.80%       1.000      1.000
+
+
+THE MODEL ESTIMATION TERMINATED NORMALLY
+
+
+
+MODEL FIT INFORMATION
+
+Number of Free Parameters                       47
+
+Loglikelihood
+
+          H0 Value                       -4914.932
+          H0 Scaling Correction Factor      0.9578
+            for MLR
+
+Information Criteria
+
+          Akaike (AIC)                    9923.864
+          Bayesian (BIC)                 10121.950
+          Sample-Size Adjusted BIC        9972.769
+            (n* = (n + 2) / 24)
+
+
+
+MODEL RESULTS
+
+                                                    Two-Tailed
+                    Estimate       S.E.  Est./S.E.    P-Value
+
+ F1       BY
+    Y1                 0.638      0.042     15.317      0.000
+    Y2                 0.772      0.049     15.760      0.000
+    Y3                 0.684      0.047     14.620      0.000
+    Y4                 0.594      0.042     14.116      0.000
+
+ F2       BY
+    Y5                 1.273      0.151      8.425      0.000
+    Y6                 1.518      0.201      7.563      0.000
+    Y7                 1.502      0.191      7.862      0.000
+    Y8                 1.042      0.130      8.042      0.000
+
+ F1         ON
+    M1                -0.139      0.048     -2.893      0.004
+    M2                -0.263      0.105     -2.511      0.012
+
+ F2         ON
+    M1                -0.263      0.065     -4.042      0.000
+    M2                -0.481      0.125     -3.832      0.000
+
+ F1       WITH
+    F2               999.000      0.000    999.000    999.000
+
+ Intercepts
+    Y1                 0.011      0.050      0.228      0.820
+    Y2                 0.175      0.058      3.033      0.002
+    Y3                -0.047      0.054     -0.859      0.390
+    Y4                -0.055      0.049     -1.118      0.264
+    F1                 0.000      0.000    999.000    999.000
+    F2                 0.000      0.000    999.000    999.000
+
+ Thresholds
+    Y5$1              -1.334      0.159     -8.384      0.000
+    Y5$2               0.097      0.138      0.704      0.481
+    Y5$3               1.729      0.164     10.522      0.000
+    Y6$1              -1.800      0.194     -9.296      0.000
+    Y6$2              -0.399      0.155     -2.580      0.010
+    Y6$3               1.227      0.172      7.128      0.000
+    Y7$1              -1.585      0.195     -8.121      0.000
+    Y7$2               0.093      0.152      0.610      0.542
+    Y7$3               1.529      0.166      9.221      0.000
+    Y8$1              -1.431      0.149     -9.629      0.000
+    Y8$2               0.083      0.126      0.657      0.511
+    Y8$3               1.620      0.151     10.720      0.000
+
+ Residual Variances
+    Y1               999.000      0.000    999.000    999.000
+    Y2               999.000      0.000    999.000    999.000
+    Y3               999.000      0.000    999.000    999.000
+    Y4               999.000      0.000    999.000    999.000
+    F1               999.000      0.000    999.000    999.000
+    F2               999.000      0.000    999.000    999.000
+
+New/Additional Parameters
+    D1_1              -0.036      0.103     -0.352      0.725
+    D1_2               0.082      0.158      0.519      0.603
+    D2_1              -0.091      0.105     -0.866      0.387
+    D2_2               0.468      0.196      2.384      0.017
+    Z12_0              0.373      0.084      4.434      0.000
+    Z12_1             -0.015      0.071     -0.215      0.830
+    Z12_2              0.112      0.131      0.854      0.393
+    W1_0              -1.076      0.102    -10.565      0.000
+    W1_1               0.035      0.077      0.452      0.651
+    W1_2               0.233      0.152      1.534      0.125
+    W2_0              -1.111      0.132     -8.400      0.000
+    W2_1               0.040      0.075      0.532      0.595
+    W2_2               0.601      0.162      3.709      0.000
+    W3_0              -0.786      0.102     -7.730      0.000
+    W3_1              -0.006      0.074     -0.076      0.939
+    W3_2              -0.035      0.156     -0.223      0.823
+    W4_0              -0.886      0.096     -9.183      0.000
+    W4_1               0.003      0.078      0.033      0.974
+    W4_2              -0.058      0.146     -0.398      0.691
+
+
+BRANT WALD TEST FOR PROPORTIONAL ODDS
+
+                                   Degrees of
+                      Chi-Square     Freedom   P-Value
+
+  Y5
+    Overall test           6.823         4      0.146
+    M1                     3.440         2      0.179
+    M2                     3.387         2      0.184
+
+  Y6
+    Overall test           4.326         4      0.364
+    M1                     0.986         2      0.611
+    M2                     3.280         2      0.194
+
+  Y7
+    Overall test           1.478         4      0.831
+    M1                     0.504         2      0.777
+    M2                     1.005         2      0.605
+
+  Y8
+    Overall test           0.706         4      0.951
+    M1                     0.039         2      0.981
+    M2                     0.663         2      0.718
+
+
+QUALITY OF NUMERICAL RESULTS
+
+     Condition Number for the Information Matrix              0.161E-03
+       (ratio of smallest to largest eigenvalue)
+
+
+     Beginning Time:  12:40:25
+        Ending Time:  12:40:45
+       Elapsed Time:  00:00:20
+
+
+
+MUTHEN & MUTHEN
+3463 Stoner Ave.
+Los Angeles, CA  90066
+
+Tel: (310) 391-9971
+Fax: (310) 391-8971
+Web: www.StatModel.com
+Support: Support@StatModel.com
+
+Copyright (c) 1998-2017 Muthen & Muthen
