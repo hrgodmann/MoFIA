@@ -14,6 +14,21 @@
   not determine it). Which coefficients are flagged follows from the item's
   design on the cases outside the separated group, so interactions with the
   separating moderator and fixed marker loadings are handled.
+* Separated groups are found among the distinct values of every subset of an
+  item's two-valued threshold moderators, and count when the item's threshold
+  design can move that group alone. So a level of a factor with three or more
+  levels is recognized, the reference level included (before, only a group of a
+  single two-valued column was examined, and separation in the reference level
+  of a factor ended as "singular" with a note about a large threshold shift).
+  This is a sufficient condition: a direction that moves several groups
+  together (e.g. one cell of two moderators to its highest category and
+  another to its lowest) is not detected.
+* Known limitation until the fit of the limiting model is added: when the
+  separated group is the reference group, or a two-group moderator is not coded
+  0 and 1, the item's thresholds diverge as well, the information matrix is
+  singular and the fit has no standard errors at all. The message says so; a
+  coding with the separated group as 1 and the other as 0 (another reference
+  level for a factor) gives standard errors for the other parameters.
 * No standard error, test or interval is reported for flagged parameters;
   `mofia_wald()` refuses a test that includes one. Likelihood-ratio tests
   (`mofia_lrt()`, `anova()`) and score tests of a fit with separation are not

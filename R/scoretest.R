@@ -219,9 +219,8 @@ mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item")
   groups <- if (by == "parameter") as.list(candidates) else split(candidates, .candidate_group(candidates, full))
   # separation judged in the model with each group added: a candidate that would diverge or not be informed, or that
   # would leave a fitted parameter without an estimate, is not tested (its row stays, with the reason)
-  extreme <- .extreme_groups(model$Y, model$X, model$cont)
   sep_reason <- function(a) {
-    fl <- .candidate_separation(model, ext, a, extreme); if (is.null(fl)) return(list(drop = character(0), why = ""))
+    fl <- .candidate_separation(model, ext, a); if (is.null(fl)) return(list(drop = character(0), why = ""))
     nuis <- setdiff(fl$parameters, a)
     if (length(nuis))
       return(list(drop = a, why = sprintf("adding it leaves %s without an estimate (separation)", paste(nuis, collapse = ", "))))
@@ -420,16 +419,19 @@ rbind.mofia_score_test <- function(..., deparse.level = 1)
 # judged on the extended pattern: a loading effect absent from the restricted model can lose its information only
 # once added (when the item's thresholds depend on the moderator of an extreme group), and adding a threshold effect
 # can make it diverge (and, with some codings, the item's thresholds too). NULL if nothing is flagged.
-.candidate_separation <- function(model, ext, a, extreme) {
-  if (is.null(extreme)) return(NULL)
-  tm <- model$threshold_mod; lm <- model$loading_mod; pt <- ext$par
+.candidate_separation <- function(model, ext, a) {
+  tm <- model$threshold_mod; lm <- model$loading_mod; pt <- ext$par; touched <- integer(0)
   for (n in a) {
     k <- match(n, pt$name)
     if (pt$block[k] == "beta") tm[pt$item[k], pt$mod[k]] <- TRUE
     else if (pt$block[k] == "lambda1") lm[pt$item[k], pt$factor[k], pt$mod[k]] <- TRUE
+    else next
+    touched <- c(touched, pt$item[k])
   }
-  .separation_flags(extreme, model$Y, model$X, tm, lm, model$loadings, .fixed_loadings(model), pt, model$items,
-                    model$moderators)
+  # only the items the candidates change: the restricted fit has no separation (score tests refuse it otherwise)
+  if (!length(touched)) return(NULL)
+  .separation_flags(model$Y, model$X, tm, lm, model$loadings, .fixed_loadings(model), pt, model$items,
+                    model$moderators, only = unique(touched))
 }
 
 # group label: parameter type and item/factor (all moderators together)

@@ -1288,9 +1288,10 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
             else if (length(hw)) paste0("More starting values cannot help; the data may support no residual variance ",
                                         "for that item, or the model may be misspecified.")
             else if (any(sep_tau))
-              paste0("Coding the moderator so that the separated group is 1 and the other group 0 gives an equivalent ",
-                     "model (if every parameter whose baseline moves with that coding is free) in which only the ",
-                     "moderation effects diverge, with standard errors for the other parameters; or remove that ",
+              paste0("Another reference group gives them: coding the moderator so that the separated group is 1 and ",
+                     "the other group 0 (for a factor, another reference level) gives an equivalent model (if every ",
+                     "parameter whose baseline moves with that coding is free) in which only the moderation effects ",
+                     "diverge, with standard errors for the other parameters; or remove that ",
                      "moderation, or combine groups or categories.")
             else paste0("More starting values usually cannot help (a very shallow saddle point can look like this); ",
                         "check the anchor items and the moderation.",

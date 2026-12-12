@@ -107,7 +107,7 @@ test_that("a fit singular because of separation names it and the recoding (S9)",
   f <- withCallingHandlers(mofia(mofia_model(d, items = it, moderators = "z", threshold_mod = "y4")),
                            warning = function(x) { w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") })
   if (identical(f$status, "singular"))                 # how the information check ends here depends on the arithmetic
-    expect_true(any(grepl("singular because of separation.*Coding the moderator so that the separated group is 1", w)))
+    expect_true(any(grepl("singular because of separation.*Another reference group gives them: coding the moderator", w)))
   expect_identical(roles(f$model), c("tau[y4,1]" = "diverges", "beta[y4,z]" = "diverges"))
 })
 
@@ -123,4 +123,63 @@ test_that("a group of one case and extreme estimates are named (S4)", {
   wide <- fit; wide$coefficients["delta[eta,z]"] <- 12               # factor variance ratio e^12 across the cases
   wide$coefficients[grepl("^lambda0", names(wide$coefficients))] <- .03
   expect_identical(ext(wide)$parameters, "delta[eta,z]"); expect_identical(ext(wide)$kind, "variance_ratio")
+})
+
+# ---- groups defined by several moderator columns (audit S14; review of 12 December 2026) ----
+# Separated groups are sought among the distinct values of every subset of the item's two-valued threshold
+# moderators, and count only if the item's threshold design can move that group alone. A sufficient condition.
+
+three_groups <- function(seed = 84, n = 600) {
+  set.seed(seed); lev <- c("a", "b", "c")[1 + (seq_len(n) %% 3)]
+  eta <- stats::rnorm(n, c(a = 0, b = 0.3, c = 0.6)[lev])
+  cut <- function(a, tau) findInterval(a + stats::rlogis(n), tau)
+  d <- data.frame(grp = factor(lev), y1 = cut(1.2 * eta, c(-1, 0, 1)), y2 = cut(eta, c(-0.5, 0.7)),
+                  y3 = cut(1.4 * eta, c(-1, 0.2, 1.1)), y4 = cut(0.9 * eta, c(-0.3, 0.8)))
+  d$y4[d$grp == "c"] <- 0L
+  d
+}
+
+test_that("separation in the reference level of a factor with three levels is recognized (S14)", {
+  d <- three_groups(); it4 <- paste0("y", 1:4)
+  m1 <- suppressWarnings(mofia_model(d, items = it4, moderators = ~ grp, threshold_mod = "y4"))
+  expect_identical(roles(m1), c("beta[y4,grpc]" = "diverges"))
+  d$grp <- factor(as.character(d$grp), levels = c("c", "a", "b"))       # the separated level as the reference
+  m2 <- suppressWarnings(mofia_model(d, items = it4, moderators = ~ grp, threshold_mod = "y4"))
+  expect_identical(roles(m2), c("tau[y4,1]" = "diverges", "tau[y4,2]" = "diverges", "beta[y4,grpa]" = "diverges",
+                                "beta[y4,grpb]" = "diverges"))
+  expect_match(m2$separation$evidence[1], "grpa = 0, grpb = 0")
+})
+
+test_that("a reference level across another binary moderator is separated; that moderator keeps its information", {
+  set.seed(96); n <- 900; lev <- c("a", "b", "c")[1 + (seq_len(n) %% 3)]; z <- rep(0:1, each = 3, length.out = n)
+  eta <- stats::rnorm(n, c(a = 0, b = 0.3, c = 0.6)[lev] + 0.1 * z)
+  cut <- function(a, tau) findInterval(a + stats::rlogis(n), tau)
+  d <- data.frame(grp = factor(lev), z = z, y1 = cut(1.2 * eta, c(-1, 0, 1)), y2 = cut(eta, c(-0.5, 0.7)),
+                  y3 = cut(1.4 * eta, c(-1, 0.2, 1.1)), y4 = cut(0.9 * eta, c(-0.3, 0.8)))
+  d$y4[d$grp == "a"] <- 0L                                                # the reference level, for both values of z
+  m <- suppressWarnings(mofia_model(d, items = paste0("y", 1:4), moderators = ~ grp + z, threshold_mod = "y4"))
+  expect_identical(roles(m), c("tau[y4,1]" = "diverges", "tau[y4,2]" = "diverges", "beta[y4,grpb]" = "diverges",
+                               "beta[y4,grpc]" = "diverges"))
+})
+
+two_binary <- function(seed = 95, n = 800) {
+  set.seed(seed); z1 <- rep(0:1, length.out = n); z2 <- rep(0:1, each = 2, length.out = n)
+  eta <- stats::rnorm(n, 0.2 * z1 + 0.1 * z2); cut <- function(a, tau) findInterval(a + stats::rlogis(n), tau)
+  data.frame(z1 = z1, z2 = z2, y1 = cut(1.2 * eta, c(-1, 0, 1)), y2 = cut(eta, c(-0.5, 0.7)),
+             y3 = cut(1.4 * eta, c(-1, 0.2, 1.1)), y4 = cut(0.9 * eta, c(-0.3, 0.8)))
+}
+
+test_that("one cell of two binary moderators without their interaction is not separation (it cannot be moved alone)", {
+  d <- two_binary(); d$y4[d$z1 == 0 & d$z2 == 0] <- 0L
+  m <- mofia_model(d, items = paste0("y", 1:4), moderators = c("z1", "z2"), threshold_mod = list(y4 = c("z1", "z2")))
+  expect_null(m$separation)
+})
+
+test_that("opposite extremes in two cells that only move together are not found yet (known gap of the sufficient rule)", {
+  known_issue("S14-D", paste("a direction that moves several groups together (here z1 - z2: one cell to its highest,",
+                             "another to its lowest category) is not detected"))
+  d <- two_binary(); d$y4[d$z1 == 1 & d$z2 == 0] <- 2L; d$y4[d$z1 == 0 & d$z2 == 1] <- 0L
+  m <- suppressWarnings(mofia_model(d, items = paste0("y", 1:4), moderators = c("z1", "z2"),
+                                    threshold_mod = list(y4 = c("z1", "z2"))))
+  expect_false(is.null(m$separation))
 })

@@ -130,10 +130,15 @@ same data frame is attached as \verb{$issues} to the warning (class
 patterns (\code{status} \code{"not_identified"}), to the error (class
 \code{"mofia_identification_error"}), so that callers can handle them
 without parsing messages.}
-\item{\code{separation}}{Groups of a binary moderator in which a categorical
-item whose thresholds depend on that moderator has all its observed
-responses in its lowest or in its highest category (separation), and
-the coefficients this takes from the model; a data frame with one row
+\item{\code{separation}}{Groups of cases in which a categorical item has all
+its observed responses in its lowest or in its highest category, while
+the item's thresholds can move that group alone (separation), and the
+coefficients this takes from the model. Groups are sought among the
+distinct values of the item's two-valued threshold moderators and of
+their combinations: a group of a binary moderator, or a level of a
+factor, the reference level included. This is a sufficient condition: a
+direction that moves several groups together (e.g. one group to its
+highest and another to its lowest category) is not detected. A data frame with one row
 per parameter (\code{item}, \code{moderator}, \code{evidence}, \code{parameters}, \code{source},
 \code{role}), \code{NULL} if there are none. \code{\link[=mofia]{mofia()}} reports it with a
 warning. The likelihood then has no finite maximum: the group's
@@ -150,9 +155,11 @@ other moderators are covered; a combination of flagged coefficients can
 still be estimable (such as the other group's loading). No standard
 error, test or interval is given for flagged parameters. When the
 thresholds are flagged, the information matrix is singular and the fit
-has no standard errors at all; coding the moderator so that the
-separated group is 1 and the other 0 gives an equivalent model in which
-only the moderation effects are flagged. An extreme group of a
+has no standard errors at all (a limitation until the fit of the
+limiting model is added); coding the moderator so that the separated
+group is 1 and the other 0, or choosing another reference level for a
+factor, gives an equivalent model in which only the moderation effects
+are flagged. An extreme group of a
 moderator that moderates the item's loading but not its thresholds is
 not separation; \code{mofia_model()} warns about it.}
 }
