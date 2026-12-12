@@ -33,35 +33,61 @@ factors only, because MoFIA does not allow them with three.
   logit link, 15 integration points).
 * `MPLUS/<case>_<model>_map.csv`: for each MoFIA parameter, the section and row
   of the Mplus output where Mplus prints it.
+* `MPLUS/<case>_<model>.out`: the Mplus outputs (Mplus 8, Mac).
 * `edge_cases_mofia.rds`: the MoFIA results the comparison needs (estimates,
   MLR standard errors, log-likelihoods, scaled likelihood-ratio tests).
 * `compare_edge_cases.R` reads the Mplus outputs and `edge_cases_mofia.rds`
   and prints the same tables as `../compare_MoFIA_Mplus.R`. It needs no MoFIA.
+* `comparison_results.txt` is the output of `compare_edge_cases.R`, with the
+  MoFIA, R and Mplus versions that produced it.
 
 ## Running the comparison
 
-The Mplus outputs are not included yet. With Mplus:
+Mplus is not needed, because its outputs are included. In R, from this folder:
+`edge_dir <- "."; source("compare_edge_cases.R")`.
 
-1. Run every `MPLUS/*.inp` from the `MPLUS/` folder (the inputs read
-   `../data/`), so that the `.out` files end up next to the inputs.
-2. In R, from this folder: `edge_dir <- "."; source("compare_edge_cases.R")`.
+To rerun Mplus, run every `MPLUS/*.inp` from the `MPLUS/` folder (the inputs
+read `../data/`), so that the `.out` files end up next to the inputs. Models
+without an output file are skipped, so the comparison can be run case by case.
 
-Models without an output file are skipped, so the comparison can be run case by
-case.
+## Results
 
-The script was tested with synthetic Mplus outputs built from MoFIA's own
-estimates, which checks the parsing and the maps; the inputs themselves have not
-yet been run in Mplus.
+In `comparison_results.txt`: all 18 models have the same number of parameters
+in both programs, and their log-likelihoods differ by at most 0.004. The
+largest difference between the estimates of a model is 0.0007 to 0.0061, except
+in E1 configural (binary items, N = 300): 0.0155, for the Male effect on the
+loading of y3, whose standard error is 1.23 (0.013 standard errors). With
+MoFIA's reduced information, the ratios of the standard errors (Mplus/MoFIA)
+are 0.967 to 1.018 and the scaled likelihood-ratio statistics differ by at most
+0.036. The exception is E3 configural, where the reduced information is not
+positive definite (below).
 
 ## What to look out for
 
-* **E3 configural:** MoFIA's reduced information (the one that reproduces
-  Mplus's standard errors for ordinal items) is not positive definite, so no
-  standard errors and no scaled metric-vs-configural test are stored for it.
-  The exact information is positive definite. Whether Mplus reports standard
-  errors here, or warns about them, is part of what the case shows.
+* **E3 configural:** both programs reach the same maximum (log-likelihoods
+  −8888.076 and −8888.078), but the reduced information, which Mplus computes,
+  is not positive definite there. The model has one weakly informed direction:
+  the Age effect on the variance of F1 against the Age effects on the loadings
+  of the moderated F1 items (y2–y5), which only the anchor y1 separates. The
+  reduced information leaves out the curvature of the variance and correlation
+  transformations (exp and Fisher z); in that direction this term is larger
+  than the information that remains, so the reduced matrix has a negative
+  eigenvalue. The missing responses are not the cause: the same model fitted to
+  the complete data (before the responses were removed) has one as well. MoFIA
+  therefore stores no standard errors and no scaled metric-vs-configural test
+  with the reduced information. Its default, the exact information, is
+  positive definite (the solution is a maximum) and gives 19.28 for that test
+  (16 df, p = .25). Mplus warns that the estimation "has reached a saddle point
+  or a point where the observed and the expected information matrices do not
+  match", makes "an adjustment to the estimation of the information matrix"
+  (condition number −0.006), and reports standard errors a median 1.88 times
+  MoFIA's exact ones (0.64 to 15.45) and a scaling correction factor of 2.15
+  (MoFIA, exact information: 1.04). Its scaled metric-vs-configural statistic
+  is therefore 3.09 (p = .9998).
 * **E4** is the slowest case in both programs (15³ = 3,375 quadrature points
-  per person).
+  per person). On an Apple M5, MoFIA fits its three models in about 8 minutes;
+  Mplus 8 (an Intel build, run through Rosetta) took 9, 11 and 32 minutes for
+  the scalar, metric and configural model.
 * **Quadrature rules differ.** As in the main comparison, the inputs use
   Mplus's default integration (`INTEGRATION = 15`, type STANDARD: an adaptive
   rectangular rule), while MoFIA uses adaptive Gauss–Hermite quadrature. Both

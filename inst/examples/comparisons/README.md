@@ -64,8 +64,12 @@ the model is correctly specified (see `?mofia_details`).
 `edge_cases/` adds six simulated data sets that are harder for the estimation:
 binary items, sparse categories with small N, missing responses, three
 factors, a moderator formula with an interaction and a factor, and mixed
-continuous and ordinal items. It contains the data, the Mplus inputs and the
-MoFIA results; the Mplus outputs are not included yet. See
+continuous and ordinal items. It contains the data, the Mplus inputs and
+outputs, and the MoFIA results. The two programs agree closely in 17 of the 18
+models (standard-error ratios 0.967 to 1.018, scaled statistics within 0.036).
+In E3 configural the reduced information is not positive definite: MoFIA then
+gives no standard errors with it, while Mplus warns, adjusts the information
+matrix and reports standard errors a median 1.88 times MoFIA's exact ones. See
 `edge_cases/README.md`.
 
 ## Rerunning the comparison
