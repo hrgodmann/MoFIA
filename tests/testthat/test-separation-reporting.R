@@ -183,3 +183,39 @@ test_that("opposite extremes in two cells that only move together are not found 
                                     threshold_mod = list(y4 = c("z1", "z2"))))
   expect_false(is.null(m$separation))
 })
+
+# ---- separation along a moderator with more than two values (audit S13; review of 12 December 2026) ----
+
+along_data <- function(seed = 51, n = 600) {
+  set.seed(seed); x <- round(stats::rnorm(n), 3); eta <- stats::rnorm(n, 0.3 * x, exp(0.1 * x))
+  cut <- function(a, tau) findInterval(a + stats::rlogis(n), tau)
+  data.frame(x = x, y1 = cut(1.2 * eta, c(-1, 0, 1)), y2 = cut(eta, c(-0.5, 0.7)), y3 = cut(1.4 * eta, c(-1, 0.2, 1.1)),
+             y4 = as.integer(x > 0.2))                                    # y4 is a step function of x
+}
+
+test_that("an item in order along its only moderator is separated, in every unit and origin of the moderator (S13)", {
+  d <- along_data(); it4 <- paste0("y", 1:4)
+  flags <- c("tau[y4,1]" = "diverges", "beta[y4,x]" = "diverges", "lambda0[y4,eta]" = "not_informed")
+  for (tr in list(function(x) x, function(x) 100 * x, function(x) x / 100, function(x) x + 10, function(x) x - 0.5,
+                  function(x) -x)) {
+    dd <- d; dd$x <- tr(d$x)
+    m <- suppressWarnings(mofia_model(dd, items = it4, moderators = "x", threshold_mod = "y4"))
+    expect_identical(roles(m), flags)
+  }
+  expect_match(m$separation$evidence[1], "ordered by x without overlap \\(higher categories at lower values\\)")
+  # in a fit, the flagged parameters get no standard error (before: p of the order of 1e-140)
+  f <- suppressWarnings(mofia(mofia_model(d, items = it4, moderators = "x", threshold_mod = "y4")))
+  expect_true(all(is.na(summary(f)$coefficients[names(flags), "se"])))
+})
+
+test_that("along a moderator, cases where adjacent categories meet keep the item's loading informed", {
+  d <- along_data(); it4 <- paste0("y", 1:4)
+  x0 <- sort(unique(d$x[d$x > 0.2]))[1]                                  # the smallest value of the upper category
+  d$x[d$x == max(d$x[d$y4 == 0])] <- x0                                   # one case of the lower category moves onto it
+  m <- suppressWarnings(mofia_model(d, items = it4, moderators = "x", threshold_mod = "y4"))
+  expect_identical(roles(m), c("tau[y4,1]" = "diverges", "beta[y4,x]" = "diverges"))
+  expect_match(m$separation$evidence[1], sprintf("adjacent categories meet at x = %s", format(x0)))
+  # categories that overlap along x: no separation (a large fitted shift stays a note)
+  d2 <- along_data(); d2$y4[which(d2$x < 0)[1:3]] <- 1L
+  expect_null(suppressWarnings(mofia_model(d2, items = it4, moderators = "x", threshold_mod = "y4"))$separation)
+})

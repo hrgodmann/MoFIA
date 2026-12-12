@@ -221,9 +221,16 @@
 #'       coefficients this takes from the model. Groups are sought among the
 #'       distinct values of the item's two-valued threshold moderators and of
 #'       their combinations: a group of a binary moderator, or a level of a
-#'       factor, the reference level included. This is a sufficient condition: a
+#'       factor, the reference level included. When a single moderator with more
+#'       than two values moderates the item's thresholds, separation along it is
+#'       also found: the item's categories in order along the moderator without
+#'       overlap (values where adjacent categories meet are allowed); then the
+#'       item's thresholds and the effect diverge, and its loadings are judged
+#'       on the cases at the meeting values. These are sufficient conditions: a
 #'       direction that moves several groups together (e.g. one group to its
-#'       highest and another to its lowest category) is not detected. A data frame with one row
+#'       highest and another to its lowest category), or separation along a
+#'       moderator when further moderators also moderate the item's thresholds,
+#'       is not detected. A data frame with one row
 #'       per parameter (`item`, `moderator`, `evidence`, `parameters`, `source`,
 #'       `role`), `NULL` if there are none. [mofia()] reports it with a
 #'       warning. The likelihood then has no finite maximum: the group's
@@ -991,6 +998,28 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
        columns = sort(unique(unlist(lapply(groups, `[[`, "cols")))))
 }
 
+# Separation along a single moderator with more than two values (x; the only moderator of the item's thresholds): the
+# item's categories are in order along x without overlap, increasing or decreasing (every category's largest x is at
+# most the next category's smallest; values shared by adjacent categories, ties, are allowed). The item's threshold
+# location then diverges with its slope, and only the cases at the shared values keep a response probability between
+# 0 and 1, so they are the rows that stay informative. NULL if not separated (also with x two-valued, which
+# .separated_groups covers); otherwise the uninformative rows, the evidence, and along = TRUE. A sufficient condition
+# like that of .separated_groups; an item whose thresholds depend on further moderators is not examined.
+.separated_along <- function(y, x, o, name) {
+  xx <- x[o]; if (length(unique(xx)) <= 2) return(NULL)
+  yy <- y[o]; K <- max(yy) + 1; f <- factor(yy, levels = 0:(K - 1))
+  lo <- tapply(xx, f, min); hi <- tapply(xx, f, max)
+  if (anyNA(lo) || K < 2) return(NULL)
+  inc <- all(hi[-K] <= lo[-1]); dec <- all(lo[-K] >= hi[-1])
+  if (!inc && !dec) return(NULL)
+  ties <- unname(if (inc) hi[-K][hi[-K] == lo[-1]] else lo[-K][lo[-K] == hi[-1]])
+  list(rows = o & !(x %in% ties), columns = 1L, along = TRUE,
+       evidence = sprintf("the %d responses are ordered by %s without overlap (%s)%s", sum(o), name,
+                          if (inc) "higher categories at higher values" else "higher categories at lower values",
+                          if (length(ties)) sprintf("; adjacent categories meet at %s = %s", name,
+                                                    paste(format(ties), collapse = ", ")) else ""))
+}
+
 # Directions in the coefficients of a design that the rows of A_inf leave undetermined but the rows of A_all
 # determine: the null space of A_inf, without the part that is also in the null space of A_all (aliases that do not
 # come from the dropped rows). Columns are compared after scaling them to unit length on A_all, so the result does not
@@ -1037,21 +1066,29 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
     qt <- which(tm[j, ]); o <- !is.na(Y[, j])
     At <- cbind(1, X[, qt, drop = FALSE])                           # threshold design: all thresholds, then effects
     s <- .separated_groups(Y[, j], X[, qt, drop = FALSE], At, o)
+    # separation along a single moderator with more than two values (S13): the item's categories in order along it
+    if (is.null(s) && length(qt) == 1) s <- .separated_along(Y[, j], X[, qt], o, moderators[qt])
     if (is.null(s)) next
     inf <- o & !s$rows
     ev <- paste(s$evidence, collapse = "; ")
     smod <- paste(unique(moderators[qt[s$columns]]), collapse = ", ")
     flag <- function(names, role, mod) data.frame(item = items[j], moderator = mod, evidence = ev, parameters = names,
                                                   source = "data", role = role, stringsAsFactors = FALSE)
-    # thresholds: one column for all thresholds together (they shift together), one per threshold moderation effect
-    Lt <- .lost_directions(At[o, , drop = FALSE], At[inf, , drop = FALSE])
     tau <- pt$name[pt$block == "tau" & pt$item %in% j]
     beta <- vapply(qt, function(q) pt$name[pt$block == "beta" & pt$item %in% j & pt$mod %in% q], "")
-    on <- rowSums(abs(Lt)) > 0
-    if (ncol(Lt)) {
-      rownames(Lt) <- c("tau", beta); lost[[items[j]]]$thresholds <- Lt
-      if (on[1]) out <- rbind(out, flag(tau, "diverges", smod))
-      for (k in which(on[-1])) out <- rbind(out, flag(beta[k], "diverges", moderators[qt[k]]))
+    if (isTRUE(s$along)) {
+      # along a moderator the location diverges with the slope (the thresholds over the slope tend to the points where
+      # the categories meet), so the thresholds and the effect are all flagged
+      out <- rbind(out, flag(tau, "diverges", smod), flag(beta, "diverges", smod))
+    } else {
+      # thresholds: one column for all thresholds together (they shift together), one per threshold moderation effect
+      Lt <- .lost_directions(At[o, , drop = FALSE], At[inf, , drop = FALSE])
+      on <- rowSums(abs(Lt)) > 0
+      if (ncol(Lt)) {
+        rownames(Lt) <- c("tau", beta); lost[[items[j]]]$thresholds <- Lt
+        if (on[1]) out <- rbind(out, flag(tau, "diverges", smod))
+        for (k in which(on[-1])) out <- rbind(out, flag(beta[k], "diverges", moderators[qt[k]]))
+      }
     }
     # loadings on each factor: the baseline loading (unless fixed) and the loading moderation effects
     for (d in which(loadings[j, ])) {

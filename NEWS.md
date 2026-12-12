@@ -23,6 +23,16 @@
   This is a sufficient condition: a direction that moves several groups
   together (e.g. one cell of two moderators to its highest category and
   another to its lowest) is not detected.
+* Separation along a moderator with more than two values is found when it is
+  the only moderator of the item's thresholds: the item's categories in order
+  along it without overlap (values where adjacent categories meet count). The
+  thresholds and the effect are flagged as diverging, and the item's loadings
+  are judged on the cases at the meeting values (all of them not informed when
+  there are none). Before, such an item got only the note on a large threshold
+  shift, and whether the fit had standard errors, and p-values of the order of
+  1e-140 for the diverging estimates, depended on the moderator's units and
+  origin. With further moderators of the item's thresholds this is not
+  detected (the note on a large threshold shift remains).
 * Known limitation until the fit of the limiting model is added: when the
   separated group is the reference group, or a two-group moderator is not coded
   0 and 1, the item's thresholds diverge as well, the information matrix is

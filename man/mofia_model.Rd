@@ -136,9 +136,16 @@ the item's thresholds can move that group alone (separation), and the
 coefficients this takes from the model. Groups are sought among the
 distinct values of the item's two-valued threshold moderators and of
 their combinations: a group of a binary moderator, or a level of a
-factor, the reference level included. This is a sufficient condition: a
+factor, the reference level included. When a single moderator with more
+than two values moderates the item's thresholds, separation along it is
+also found: the item's categories in order along the moderator without
+overlap (values where adjacent categories meet are allowed); then the
+item's thresholds and the effect diverge, and its loadings are judged
+on the cases at the meeting values. These are sufficient conditions: a
 direction that moves several groups together (e.g. one group to its
-highest and another to its lowest category) is not detected. A data frame with one row
+highest and another to its lowest category), or separation along a
+moderator when further moderators also moderate the item's thresholds,
+is not detected. A data frame with one row
 per parameter (\code{item}, \code{moderator}, \code{evidence}, \code{parameters}, \code{source},
 \code{role}), \code{NULL} if there are none. \code{\link[=mofia]{mofia()}} reports it with a
 warning. The likelihood then has no finite maximum: the group's
