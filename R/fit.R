@@ -35,14 +35,26 @@
 #' they differ by more than `1e-6`, which only rounding at residual variances
 #' of about `1e-18` or below can cause, estimation fails (see *Convergence*).
 #' With categorical items, after fitting, the log-likelihood at
-#' the estimates is recomputed with a finer rule; if it changes by more than
-#' `accuracy`, the model is refitted with the finer rule (up to three times, with
-#' a warning if the check still fails). Where the next finer rule would exceed
-#' the cap for the number of dimensions, no further refit is made; after a
-#' refit, the last rule is still checked against it by one evaluation, and a
-#' warning is given only if that check fails. Very discriminating categorical
-#' items can need many more nodes than the default. The nodes used and the check
-#' are stored in `$nq` and `$quadrature`. With a residual correlation, the
+#' the estimates is recomputed with a finer rule (each rule adapted at the
+#' estimates). The check passes when the cases' log-likelihoods change by at most
+#' `accuracy` summed over the cases in absolute value, so that changes of
+#' opposite sign cannot cancel, and when the total on a rule halfway between the
+#' two also agrees with the fitted rule's within `accuracy` (an error that the
+#' two rules share). Otherwise the model is refitted with the finer rule. The
+#' rules follow a schedule up to a cap for the number of dimensions (the
+#' default 31 nodes for one dimension up to 241; the default 15 for two
+#' dimensions, e.g. one factor and a residual factor, through 23, 35 and 53 up
+#' to 91; 25 for three, 13 for four dimensions); the fit on the cap, or on a
+#' rule chosen at or above it, is checked against the next rule by one
+#' evaluation. If that check fails, the fit is not a verified maximum: it is
+#' reported as not converged with a warning, `$quadrature_failed` is `TRUE`,
+#' and tests that need a verified maximum refuse it; a larger `nq` or `accuracy`
+#' resolves this. Very discriminating categorical items can need many more nodes
+#' than the default. The nodes used and the checks are stored in `$nq`,
+#' `$quadrature` (the log-likelihood at the estimates on the last two rules
+#' compared, and on earlier fitted rules) and `$quadrature_checks` (one row per
+#' check: the rules, the change in total, the sum of the absolute per-case
+#' changes, the halfway rule and its change, and whether the check passed). With a residual correlation, the
 #' variance of the residual factor is, during the optimization, either free or
 #' held at its bound 0. While it is free, an optimization run cannot take it
 #' below a quarter of the value at which the quadrature was adapted (the next
@@ -246,9 +258,13 @@ NULL
 #'     were already tried when the remaining gain was small. Use several starts,
 #'     more optimizer iterations (`control`), or start from the estimates of a
 #'     simpler model (`start = coef(simpler_fit)`).}
-#'   \item{Quadrature warning}{The log-likelihood still changes with a finer
-#'     quadrature rule after three refits, so it may be inaccurate. Very
-#'     discriminating categorical items can need many nodes: increase `nq`.}
+#'   \item{Quadrature check failed at its limit}{The quadrature check still
+#'     fails on the largest rule that is fitted for this number of dimensions
+#'     (or on a rule chosen at or above it), so the log-likelihood and the
+#'     estimates may miss the requested accuracy. The fit is then not converged
+#'     (`$quadrature_failed`), and tests that need a verified maximum refuse it.
+#'     Very discriminating categorical items can need many nodes: increase `nq`
+#'     (the warning names a rule), or `accuracy`.}
 #'   \item{Separation warning}{A group of a binary moderator answers a
 #'     categorical item in one category only, while the item's thresholds depend
 #'     on that moderator: the moderation effect (and with some codings the
@@ -343,11 +359,13 @@ NULL
 #' @section Quadrature:
 #' The factors are integrated out with an adaptive rule centred at each
 #' person's posterior. With only continuous items it is exact. With categorical
-#' items, the log-likelihood at the estimates is recomputed with a finer rule;
-#' if it changes by more than `accuracy`, the model is refitted with the finer
-#' rule, up to three times. A warning says when this did not settle; then
-#' increase `nq`. The nodes used and the check are stored in `$nq` and
-#' `$quadrature`.
+#' items, the log-likelihood at the estimates is recomputed with finer rules; if
+#' it changes by more than `accuracy` (summed over the cases in absolute value),
+#' the model is refitted with the finer rule, up to a cap for the number of
+#' dimensions. If the check still fails there, the fit is reported as not
+#' converged with a warning; then increase `nq` or `accuracy`. The nodes used and
+#' the checks are stored in `$nq`, `$quadrature` and `$quadrature_checks`; see
+#' [mofia_details].
 #'
 #' @param model A `mofia_model` from [mofia_model()].
 #' @param link `"logit"` (default) or `"probit"` for categorical items (probit
@@ -392,7 +410,9 @@ NULL
 #'   (smallest and largest eigenvalue of the information matrix, in the parameters' units),
 #'   `information_eigen_scaled` (the same for the information matrix scaled to
 #'   unit diagonal, which `status` is based on), `threads`, `quadrature` (log-likelihood at the
-#'   estimates for the node counts compared), `newton_decrement`, `vcov` (a list
+#'   estimates for the node counts compared), `quadrature_checks` (one row per
+#'   quadrature check), `quadrature_failed` (`TRUE` when the check failed at its
+#'   limit; absent otherwise), `newton_decrement`, `vcov` (a list
 #'   of covariance matrices), `scaling` (robust scaling correction factors),
 #'   `optimizer` (the optimizer's final state; see
 #'   [mofia_details]),
@@ -517,14 +537,17 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   incomplete <- run$incomplete; trials <- run$psi_trials      # residual correlation only (see .mofia_optimize)
   conflict <- run$bound_check; bound_fine <- NULL             # boundary checks of a solution at psi = 0 (below)
 
-  # quadrature accuracy: recompute the log-likelihood at the estimates with a finer rule;
-  # if it changes by more than 'accuracy', refit with the finer rule (up to 3 times).
+  # quadrature accuracy: at the estimates, compare the fitted rule with a finer one (.quad_check: the per-case
+  # log-likelihoods may change by at most 'accuracy' summed in absolute value, and a rule halfway between must agree
+  # too); if the check fails, refit with the finer rule, up to the cap for the number of dimensions (.nq_finer).
+  # Beyond the cap there is no refit: the fit on the cap (or on a rule the user chose at or above it) is checked
+  # against the next rule by evaluation only, and if that check fails the fit is not a verified maximum (below).
   # Models with only continuous items use exact adaptation and need no check.
   # With psi at its bound 0, the finer rule must also leave no ascent into psi > 0 (a coarse rule can get the sign of
   # the score at 0 wrong while its log-likelihood agrees), and no psi > 0 visited on the fitted rule may be higher with
   # the other parameters held ($bound_check of .mofia_optimize); otherwise the model is refitted with the finer rule
   # too, and if that is not possible the bound is reported as not verified.
-  quad <- NULL
+  quad <- NULL; checks <- NULL; quad_failed <- NULL
   check_bound <- function(nodes_f, adapt_f, llf) {
     ok <- .bound_finer(theta, model, link, nodes_f, adapt_f)
     if (!ok) trials <<- rbind(trials, data.frame(nq = nodes_f$nq, outer = NA_integer_, action = "psi = 0: ascent with the finer rule",
@@ -534,40 +557,21 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   }
   if (!is.null(accuracy) && !cont_only) {
     quad <- data.frame(nq = integer(0), logLik = numeric(0))
-    for (ref in 0:3) {
+    repeat {                         # ends: nq rises with every refit, and there is no refit beyond the cap
       adapt <- .mofia_adapt(theta, model, link, nodes, adapt)
-      ll0 <- as.numeric(.mofia_ll(theta, model, link, nodes, adapt = adapt))
-      nqf <- .nq_next(nq, model$D)
-      if (nqf > .nq_cap(model$D)) {
-        # beyond the cap no further refit; after a refit, the current rule is still checked against the next one
-        # by a single evaluation, and only a change larger than 'accuracy' is reported
-        if (ref > 0) {
-          nodes_f <- .mofia_nodes(nqf, model$D); adapt_f <- .mofia_adapt(theta, model, link, nodes_f, adapt)
-          llf <- as.numeric(.mofia_ll(theta, model, link, nodes_f, adapt = adapt_f))
-          quad <- rbind(quad[quad$nq != nq, ], data.frame(nq = c(nq, nqf), logLik = c(ll0, llf)))
-          if (!(is.finite(llf) && is.finite(ll0) && abs(llf - ll0) <= accuracy))
-            warning(sprintf(paste0("The quadrature check reached its limit (%d nodes per factor; %s); the ",
-                                   "log-likelihood may still be inaccurate."), nq,
-                            if (is.finite(llf) && is.finite(ll0))
-                              sprintf("the log-likelihood changes by %.3g with %d nodes", llf - ll0, nqf)
-                            else sprintf("the log-likelihood is not finite with %d nodes", nqf)), call. = FALSE)
-          check_bound(nodes_f, adapt_f, llf)
-        }
-        break
-      }
+      nqf <- .nq_finer(nq, model$D); last <- nqf > .nq_cap(model$D)      # last: a check only, no refit
       nodes_f <- .mofia_nodes(nqf, model$D); adapt_f <- .mofia_adapt(theta, model, link, nodes_f, adapt)
-      llf <- as.numeric(.mofia_ll(theta, model, link, nodes_f, adapt = adapt_f))
-      quad <- rbind(quad[quad$nq != nq, ], data.frame(nq = c(nq, nqf), logLik = c(ll0, llf)))
-      ok <- is.finite(llf) && is.finite(ll0) && abs(llf - ll0) <= accuracy
-      bf <- check_bound(nodes_f, adapt_f, llf)
-      if (ok && bf && is.null(conflict)) break
-      if (ref == 3) {
-        if (!ok)
-          warning(sprintf(paste0("The log-likelihood still changes by %.3g between %d and %d quadrature nodes per factor; ",
-                                 "results may be inaccurate (increase nq)."), llf - ll0, nq, nqf), call. = FALSE)
+      chk <- .quad_check(theta, model, link, nodes, adapt, nodes_f, adapt_f, accuracy)
+      quad <- rbind(quad[quad$nq != nq, ], data.frame(nq = c(nq, nqf), logLik = c(chk$ll0, chk$llf)))
+      checks <- rbind(checks, chk$row)
+      bf <- check_bound(nodes_f, adapt_f, chk$llf)
+      if (chk$ok && bf && is.null(conflict)) break
+      if (last) {
+        if (!chk$ok) quad_failed <- chk$row
         break
       }
-      if (verbose) message(if (!ok) sprintf("quadrature check: log-likelihood changes by %.3g with %d nodes; refitting with %d", llf - ll0, nqf, nqf)
+      if (verbose) message(if (!chk$ok) sprintf("quadrature check: log-likelihood changes by %.3g (%.3g summed over the cases in absolute value) with %d nodes; refitting with %d",
+                                                chk$llf - chk$ll0, chk$row$abs_change, nqf, nqf)
                            else sprintf("quadrature check: psi = 0 is not verified with %d nodes; refitting with %d", nq, nqf))
       nq <- nqf; nodes <- nodes_f
       run <- .mofia_optimize(model, link, nodes, theta, ctrl, verbose, tol, probe = conflict$psi)
@@ -575,7 +579,7 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
       n_exact <- n_exact + run$exact_outer; incomplete <- run$incomplete; trials <- rbind(trials, run$psi_trials)
       conflict <- run$bound_check
     }
-    rownames(quad) <- NULL
+    rownames(quad) <- NULL; rownames(checks) <- NULL
   }
   if (!is.null(conflict))
     incomplete <- c(incomplete, sprintf(paste0("psi = %.3g, visited, is higher than psi = 0 by %.2g with the other parameters ",
@@ -613,7 +617,8 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
               iterations = opt$iterations, outer_iterations = outer), if (!is.null(mono)) list(monotone = mono),
               if (n_exact > 0) list(exact_outer = n_exact), if (!is.null(trials)) list(psi_trials = trials),
               if (!is.null(incomplete)) list(incomplete = incomplete)),
-              link = link, nq = nq, quadrature = quad, adapt = adapt, time = unname(proc.time()[[3]] - t0), threads = thr,
+              link = link, nq = nq, quadrature = quad, quadrature_checks = checks, adapt = adapt,
+              time = unname(proc.time()[[3]] - t0), threads = thr,
               starts = if (starts > 1) data.frame(start = seq_len(starts), logLik = lls, dropped = failed) else NULL,
               model = model, call = call)
   class(fit) <- "mofia"
@@ -663,6 +668,11 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
                            "verified maximum. Try other starting values (starts > 1) or more quadrature nodes."),
                     paste(incomplete, collapse = "; ")), call. = FALSE)
   }
+  quad_only <- FALSE                   # the failed quadrature check is the fit's only defect
+  if (!is.null(quad_failed)) {         # the quadrature check failed where no finer rule may be fitted
+    quad_only <- isTRUE(fit$converged); fit$converged <- FALSE; fit$quadrature_failed <- TRUE
+    warning(.quad_failed_message(quad_failed, accuracy), call. = FALSE)
+  }
   if (!is.null(model$rescor)) fit$rescor <- .rescor_result(fit)
   sep <- model$separation                              # established by the data (see mofia_model())
   if (!is.null(sep)) {
@@ -706,7 +716,8 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
                       sprintf("'%s' spans %.1f %s units over the cases that answered it (%s)", b$item[1], b$span[1],
                               fit$link, paste(b$parameters, collapse = ", ")), ""), collapse = "; ")), call. = FALSE)
   }
-  if (is.null(incomplete) && !isTRUE(fit$converged) && identical(fit$status %||% "ok", "ok"))
+  # (not for a fit whose only defect is a failed quadrature check: other starts or iterations cannot help there)
+  if (is.null(incomplete) && !quad_only && !isTRUE(fit$converged) && identical(fit$status %||% "ok", "ok"))
     warning("The model may not have converged (max |gradient| = ", signif(fit$max_abs_grad, 3),
             if (is.finite(fit$newton_decrement)) paste0(", Newton decrement = ", signif(fit$newton_decrement, 3)), ").",
             if (!is.null(fit$extreme_estimates) || !is.null(fit$separation))
@@ -715,6 +726,45 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
                         "1000, eval.max = 2000)) may help."),
             call. = FALSE)
   fit
+}
+
+# The quadrature accuracy check of a fit (theta on 'nodes'): the log-likelihood at theta with the finer rule
+# 'nodes_f' (each rule adapted at theta). The rule passes when the per-case log-likelihoods change by at most 'accuracy'
+# summed over the cases in absolute value (so that changes of opposite sign cannot cancel, as they did in the
+# quadrature reviews of 12 Dec 2026) and, for a rule that passes that, the total on the rule halfway between the two
+# agrees with the fitted rule's within 'accuracy' too (an error that the two rules share). The halfway rule is
+# evaluated only for a rule that would pass. Returns the two totals, the decision and one row of $quadrature_checks.
+.quad_check <- function(theta, model, link, nodes, adapt, nodes_f, adapt_f, accuracy) {
+  l0 <- .mofia_ll(theta, model, link, nodes, per_person = TRUE, adapt = adapt)
+  lf <- .mofia_ll(theta, model, link, nodes_f, per_person = TRUE, adapt = adapt_f)
+  ll0 <- sum(l0); llf <- sum(lf)                # -Inf when the likelihood cannot be evaluated
+  S <- if (length(l0) == model$N && length(lf) == model$N) sum(abs(lf - l0)) else NA_real_
+  ok <- is.finite(ll0) && is.finite(llf) && is.finite(S) && S <= accuracy
+  nqm <- NA_integer_; dm <- NA_real_
+  if (ok) {
+    nqm <- as.integer(floor((nodes$nq + nodes_f$nq) / 2))
+    if (nqm > nodes$nq && nqm < nodes_f$nq) {
+      nodes_m <- .mofia_nodes(nqm, model$D); adapt_m <- .mofia_adapt(theta, model, link, nodes_m, adapt)
+      dm <- as.numeric(.mofia_ll(theta, model, link, nodes_m, adapt = adapt_m)) - ll0
+      ok <- is.finite(dm) && abs(dm) <= accuracy
+    } else nqm <- NA_integer_
+  }
+  list(ll0 = ll0, llf = llf, ok = ok,
+       row = data.frame(nq = as.integer(nodes$nq), nq_finer = as.integer(nodes_f$nq), change = llf - ll0, abs_change = S,
+                        nq_mid = nqm, change_mid = dm, passed = ok))
+}
+
+# the warning of a quadrature check that failed where no finer rule may be fitted (a row of $quadrature_checks)
+.quad_failed_message <- function(r, accuracy) {
+  what <- if (!is.finite(r$change)) sprintf("the log-likelihood is not finite with %d or %d nodes per factor", r$nq, r$nq_finer)
+          else sprintf(paste0("at the estimates, %d instead of %d nodes per factor change the log-likelihood by %.3g in ",
+                              "total and by %.3g summed over the cases in absolute value%s"),
+                       r$nq_finer, r$nq, r$change, r$abs_change,
+                       if (is.finite(r$change_mid)) sprintf(", and %d nodes change it by %.3g", r$nq_mid, r$change_mid) else "")
+  sprintf(paste0("The quadrature check failed at its limit: %s (accuracy = %g). The estimates are therefore not a ",
+                 "verified maximum, and tests and comparisons that need one are not available. A larger nq (e.g. ",
+                 "nq = %d) or a larger accuracy resolves this; very discriminating items can need many nodes."),
+          what, accuracy, r$nq_finer)
 }
 
 # A large fitted threshold shift: a categorical item whose moderated threshold shift spans more than 15 logit units
