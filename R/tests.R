@@ -539,6 +539,5 @@ print.mofia_wald <- function(x, digits = 3, ...) {
   cat("  ", line, "\n", sep = "")
   cat(sprintf("\nstatistic = %s, df = %d, p_value = %s\n", formatC(x$statistic, digits = digits, format = "f"), x$df,
               format.pval(x$p_value, digits = 2, eps = 1e-4)))
-  if (named) cat("Parameter names: as.data.frame(x).\n")
   invisible(x)
 }

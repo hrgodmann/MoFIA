@@ -114,7 +114,7 @@ test_that("the Wald print and tidy() show the labels of summary(), the names sta
   expect_match(out[1], "^Wald test that these 4 parameters are 0:$")
   expect_true(any(grepl("UB =~ Aliens x Age, UB =~ Aliens x Male, Aliens ~ Age, Aliens ~ Male", out, fixed = TRUE)))
   expect_false(any(grepl("beta[", out, fixed = TRUE)))
-  expect_true(any(grepl("Parameter names: as.data.frame(x).", out, fixed = TRUE)))
+  expect_false(any(grepl("as.data.frame", out, fixed = TRUE)))
   expect_identical(w$parameters, "lambda1[Aliens,UB,Age], lambda1[Aliens,UB,Male], beta[Aliens,Age], beta[Aliens,Male]")
   # without the labels (e.g. a rebuilt data frame), the names are printed
   w2 <- structure(as.data.frame(w), class = c("mofia_wald", "data.frame")); attr(w2, "labels") <- NULL
