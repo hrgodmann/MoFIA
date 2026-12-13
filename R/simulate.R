@@ -2,6 +2,9 @@
 #'
 #' Draws item responses from a model at given parameter values, e.g. for power
 #' analyses or to check a model's estimation.
+#' For items with moderated threshold spacing the cutpoints depend on each
+#' row of the design. Simulation stops if a row gives non-finite or unordered
+#' cutpoints. Check the range of the moderators when using linear spacing.
 #'
 #' @param object A `mofia_model` or a fitted `mofia` object (whose estimates and
 #'   link are then the defaults).
@@ -56,6 +59,7 @@ mofia_simulate <- function(object, theta = NULL, newdata = NULL, X = NULL, link 
     modout <- model$moddata %||% as.data.frame(X, check.names = FALSE)
   }
   if (anyNA(X) || any(!is.finite(X))) stop("Moderator values must be finite.")
+  cutpoints <- .varying_cutpoints(theta, model, X)
   if (!is.null(seed)) {                     # as stats::simulate(): the previous random-number state is restored
     if (!exists(".Random.seed", envir = globalenv(), inherits = FALSE)) stats::runif(1)
     old_seed <- get(".Random.seed", envir = globalenv(), inherits = FALSE)
@@ -79,7 +83,10 @@ mofia_simulate <- function(object, theta = NULL, newdata = NULL, X = NULL, link 
     if (isTRUE(sp$cont[j])) {
       Y[, j] <- a + pr$nu0[j] + stats::rnorm(N, 0, sqrt(exp(pr$Om0[j] + drop(X %*% pr$Om[j, ]))))
     } else {
-      k <- findInterval(a + rerr(N), pr$tau[[j]], left.open = TRUE)
+      response <- a + rerr(N)
+      # Strict inequalities put observations on a cutpoint in the lower category.
+      k <- if (is.null(cutpoints[[j]])) findInterval(response, pr$tau[[j]], left.open = TRUE)
+           else rowSums(response > cutpoints[[j]])
       Y[, j] <- model$levels[[j]][k + 1]
     }
   }

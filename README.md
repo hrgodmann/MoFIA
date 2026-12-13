@@ -89,10 +89,9 @@ skips the vignette by default; to get it, install with
 * Binary, ordinal (logit or probit link), continuous and mixed items.
 * Moderation of loadings, thresholds/intercepts, residual variances, factor
   means, factor variances and factor correlations (Fisher-z or linear
-  covariance). Threshold moderation is one shift per item and moderator,
-  shared by all thresholds of the item (uniform DIF; combined with loading
-  moderation it gives nonuniform DIF); category-specific threshold moderation
-  is not part of the model.
+  covariance). By default a moderator shifts all thresholds of an item
+  together. It can also change the distance between successive ordinal
+  thresholds, on a linear or log scale.
 * One or more factors (the cost of the quadrature grows exponentially with the
   number of factors; accuracy has been checked for up to three); variance or
   marker-item identification; missing item responses (full information,
@@ -118,6 +117,30 @@ skips the vignette by default; to get it, install with
   likelihood-ratio tests check that the models are comparable; random starts,
   warnings for sparse categories and a helper to collapse them.
 * Simulation of data from any model.
+
+## Ordinal threshold spacing
+
+For an item with four response categories, three thresholds separate the
+categories. The existing `threshold_moderation` argument moves all three
+together. To let the two distances between them change as well, use
+`threshold_spacing = "linear"` (additive changes) or `"loglinear"`
+(multiplicative changes). The default is `"constant"`.
+
+```r
+flex <- mofia(mofia_model(parabelief, items = ub, moderators = "Age",
+                          threshold_moderation = "SpiritsGhosts",
+                          threshold_spacing = "loglinear"))
+flex$spacing_range
+mofia_wald(flex, items = "SpiritsGhosts", type = "spacing")
+```
+
+With either extension, `spacing_moderation` selects which gaps vary by item
+and moderator. In `mofia_model()` it follows the location effects by default.
+A positive `beta` lowers the average threshold. A positive `gap` slope widens
+the corresponding interval. Linear gaps can cross zero when extrapolating.
+Log-linear gaps stay positive mathematically and imply a different response
+curve for a continuous moderator. Empty categories within groups can prevent
+estimation. See `?mofia_model` and `?mofia_invariance` for the anchor rules.
 
 ## Installation details
 

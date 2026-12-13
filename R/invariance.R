@@ -7,14 +7,39 @@
 #' \itemize{
 #'   \item **scalar**: no loading or threshold/intercept depends on the
 #'     moderators;
-#'   \item **metric**: the thresholds/intercepts of all items except the
-#'     anchors depend on all moderators;
+#'   \item **metric**: the common threshold shift or intercept of each
+#'     non-anchor item depends on every moderator. Optionally the gaps
+#'     between consecutive ordinal thresholds also depend on moderators.
 #'   \item **configural**: in addition, the loadings of all items except the
 #'     anchors depend on all moderators.
 #' }
 #' Everything else (factor means, variances and correlations, residual
 #' variances of continuous items, identification) is specified once, through
 #' `...`, and is the same in all three models.
+#'
+#' For ordinal items with the default `threshold_spacing = "constant"`, the
+#' metric and configural models moderate one common shift of all thresholds
+#' per item and moderator. This is not the multigroup ordinal metric model of
+#' Mplus or lavaan, which frees every threshold in each group: the number of
+#' parameters and the log-likelihoods differ. With a 0/1 group moderator and
+#' one anchor per factor, `threshold_spacing = "linear"` or `"loglinear"` (the
+#' two are equivalent for a 0/1 moderator) and the default `spacing_moderation`
+#' fit that model: the anchor's invariant average threshold takes the place of
+#' the fixed factor mean. A second anchor adds a restriction that the Mplus
+#' sequence does not make (its average threshold, and in the configural model
+#' its loading, invariant too). With several factors, the Mplus multigroup
+#' models also let the factor correlations differ between the groups; set
+#' `cor_moderation` to match. Whether the spacing is constant is itself a
+#' hypothesis: compare a constant-spacing fit with a spacing fit
+#' ([mofia_lrt()]), or screen with [mofia_score_test()] and
+#' `include_spacing = TRUE`. With
+#' constant spacing, a change in the spacing of an item's thresholds can show
+#' up as loading DIF in the configural model. Freeing an anchor's gaps keeps
+#' its average threshold invariant by construction (the gap effects are
+#' centered), so the anchor still fixes the location; this alone does not
+#' establish that the whole model is identified. `print()` and `summary()`
+#' name the items with moderated spacing but invariant loading and average
+#' threshold.
 #'
 #' The anchors define the scale on which the moderated factor means and
 #' variances are compared, and all DIF effects are relative to them (see
@@ -23,8 +48,8 @@
 #' [mofia_score_test()]) is post-selection inference.
 #'
 #' @param data A data frame with the items and moderators.
-#' @param anchors Names of the anchor items: their loadings and
-#'   thresholds/intercepts are not moderated in any of the models. Each factor
+#' @param anchors Names of the anchor items. Their loadings and average
+#'   thresholds or intercepts are invariant in all three models. Each factor
 #'   needs at least one anchor, and at least one item must not be an anchor.
 #' @param ... Arguments of [mofia_model()] other than `loading_moderation` and
 #'   `threshold_moderation`, which this function sets: `items`, `model` or `loadings`,
@@ -35,6 +60,17 @@
 #' @param fit_args A list of further arguments for [mofia()], used for all three
 #'   models (e.g. `list(link = "probit", starts = 5, threads = 4)`).
 #' @param scaled,information Passed to [anova.mofia()].
+#' @param threshold_spacing `"constant"` (default) keeps threshold spacings
+#'   invariant throughout. With `"linear"` or `"loglinear"` (see
+#'   [mofia_model()]), the metric and configural models allow spacing DIF.
+#'   The scalar model always fixes the spacing slopes to zero.
+#' @param spacing_moderation Optional restriction on the spacing slopes of
+#'   the metric and configural models, specified as in [mofia_model()].
+#'   With a nonconstant spacing form the default here includes **all**
+#'   ordinal items with at least three categories, including anchors.
+#'   This lets an anchor define the origin by its average threshold while
+#'   allowing its threshold spacings to change. To hold every threshold of
+#'   an anchor invariant, specify only the eligible non-anchor items.
 #' @return An object of class `mofia_invariance`: a list with the fits
 #'   `scalar`, `metric` and `configural` (`NULL` if a model could not be
 #'   fitted; the reason is in `errors`), `anova` (the comparison of the
@@ -56,9 +92,21 @@
 #' }
 #' @export
 mofia_invariance <- function(data, anchors, ..., fit_args = list(), scaled = TRUE,
-                             information = c("default", "reduced", "exact")) {
+                             information = c("default", "reduced", "exact"),
+                             threshold_spacing = c("constant", "linear", "loglinear"),
+                             spacing_moderation = NULL) {
   information <- match.arg(information)
+  threshold_spacing <- match.arg(threshold_spacing)
   dots <- list(...)
+  # Names after ... need to be spelled out. A partial match in ... would
+  # otherwise pass the spacing mask to the scalar model as well.
+  short <- Filter(function(n) nzchar(n) && any(startsWith(c("threshold_spacing", "spacing_moderation"), n)),
+                  names(dots))
+  if (length(short)) stop("Spell out 'threshold_spacing' and 'spacing_moderation' in mofia_invariance().",
+                          call. = FALSE)
+  if (threshold_spacing == "constant" && !is.null(spacing_moderation) && !identical(spacing_moderation, FALSE))
+    stop("Set 'threshold_spacing' to 'linear' or 'loglinear' to specify 'spacing_moderation'.", call. = FALSE)
+  dots$threshold_spacing <- threshold_spacing
   # also their abbreviations, which mofia_model() would match: loading_mod (old name), loading_moder, ...
   set <- Filter(function(n) any(startsWith(c("loading_moderation", "threshold_moderation"), n) &
                                   nchar(n) >= c(nchar("loading_mod"), nchar("threshold_mod"))), names(dots))
@@ -76,7 +124,8 @@ mofia_invariance <- function(data, anchors, ..., fit_args = list(), scaled = TRU
   bad <- setdiff(anchors, m0$items)
   if (length(bad)) stop(sprintf("Anchor(s) not among the items: %s.", paste(bad, collapse = ", ")), call. = FALSE)
   free <- setdiff(m0$items, anchors)
-  if (!length(free)) stop("All items are anchors: the three models would be the same.", call. = FALSE)
+  if (!length(free)) stop("All items are anchors: no item's loading or average threshold could depend on the moderators.",
+                          call. = FALSE)
   if (!m0$Q) stop("mofia_invariance() needs at least one moderator; without one the three models are the same.",
                   call. = FALSE)
   substantive <- seq_along(m0$factors) != (m0$rescor$factor %||% 0L)   # not the residual factor of a residual pair
@@ -95,8 +144,9 @@ mofia_invariance <- function(data, anchors, ..., fit_args = list(), scaled = TRU
   }
   quiet <- function(expr) withCallingHandlers(expr, warning = function(w)   # data warnings already given
     if (conditionMessage(w) %in% seen) invokeRestart("muffleWarning"))
-  specs <- list(scalar = list(), metric = list(threshold_moderation = TRUE, anchors = anchors),
-                configural = list(threshold_moderation = TRUE, loading_moderation = TRUE, anchors = anchors))
+  metric <- list(threshold_moderation = TRUE, anchors = anchors)
+  if (threshold_spacing != "constant") metric$spacing_moderation <- spacing_moderation %||% any(m0$K >= 3L)
+  specs <- list(scalar = list(), metric = metric, configural = c(metric, list(loading_moderation = TRUE)))
 
   # each model is built and fitted on its own: a model that cannot be built or fitted is reported in 'errors', and
   # the others are kept
@@ -140,6 +190,15 @@ mofia_invariance <- function(data, anchors, ..., fit_args = list(), scaled = TRU
 #' @export
 print.mofia_invariance <- function(x, ...) {
   cat(sprintf("Invariance sequence with anchor(s): %s\n\n", paste(x$anchors, collapse = ", ")))
+  alt <- (x$metric %||% x$configural)$model
+  if (any(alt$par$block == "gap")) {
+    cat(sprintf("Threshold spacings in the metric and configural models use %s moderation.\n",
+                alt$threshold_spacing))
+    varying <- intersect(x$anchors, alt$items[rowSums(alt$spacing_mod) > 0])
+    if (length(varying)) cat("Anchors with invariant mean threshold and varying spacings: ",
+                             paste(varying, collapse = ", "), "\n", sep = "")
+    cat("\n")
+  }
   for (k in c("scalar", "metric", "configural")) {
     f <- x[[k]]
     cat(sprintf("  %-10s %s\n", k, if (is.null(f)) sprintf("not fitted: %s", x$errors[[k]] %||% "")

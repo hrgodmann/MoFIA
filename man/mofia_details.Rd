@@ -21,11 +21,19 @@ robust to misspecification.
 \code{information = "reduced"} is available for comparison with software that
 differentiates through the person-level parameters only: it omits the term
 with the second derivatives of the nonlinear parameter transformations
-(log-linear factor and residual variances, Fisher-z correlations). That term
+(log-linear factor and residual variances, Fisher-z correlations and
+log-linear threshold gaps). For log-linear gaps this includes both the
+slope-by-slope and baseline-threshold-by-slope terms. Affine threshold
+gaps have zero transformation curvature. The term omitted
 has expectation zero when the model is correctly specified, so reduced ML
 standard errors are consistent then. Under misspecification it does not
 vanish, and reduced MLR standard errors and scaling factors are not robust;
-use them only as a correct-specification check.
+use them only as a correct-specification check. In comparisons with Mplus
+(MLR), its standard errors for models with log-linear gaps were reproduced
+by keeping the gap term and omitting only the factor-variance term, so
+neither \code{"reduced"} nor \code{"exact"} reproduces them exactly (\code{"reduced"}
+differed by up to about 0.01); with linear gaps \code{"reduced"} agrees with
+Mplus.
 }
 
 \section{Quadrature}{
@@ -95,6 +103,18 @@ variance stopped at a lower bound of the optimizer, if the maximum appears
 to lie between 0 and \code{1e-10} (0 is returned unless its log-likelihood is
 lower than at \code{1e-10} by more than \code{1e-6}), if the score at 0 shows ascent
 that no step can follow, or if the bound is not verified (above).
+}
+
+\section{Threshold spacing}{
+
+With moderated spacing the baseline thresholds at the moderator origin
+and the thresholds at every fitted profile must be strictly increasing.
+This includes profiles with a missing response to the item. An invalid
+trial has log-likelihood minus infinity. A solution too close to the
+boundary for central differences fails when computing standard errors.
+Inspect the fitted spacing ranges and the observed category counts.
+An empty category, a nearly collapsed gap or a very large change in a
+threshold may indicate that no regular interior maximum exists.
 }
 
 \section{Convergence}{

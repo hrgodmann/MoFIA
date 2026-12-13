@@ -56,6 +56,9 @@ Category probabilities and expected item scores implied by a fitted model
 for given moderator values, averaged over the factors' moderated
 distribution (not conditional on a person's responses), or factor scores
 (EAP or WLE) for the fitted data.
+With moderated threshold spacing, predictions use the cutpoints at each
+requested moderator profile. Prediction stops if a profile gives unordered
+or non-finite cutpoints, which can occur when extrapolating linear spacings.
 }
 \examples{
 data(parabelief)
@@ -64,4 +67,9 @@ fit <- mofia(mofia_model(parabelief, items = ub, moderators = "Male",
                          threshold_moderation = "DevilPossession"))
 predict(fit, newdata = data.frame(Male = c(0, 1)))
 predict(fit, newdata = data.frame(Male = c(0, 1)), type = "prob")$DevilPossession
+# Let both the location and the spacings of one item's thresholds vary.
+fit_gap <- mofia(mofia_model(parabelief, items = ub, moderators = "Male",
+                             threshold_moderation = "SpiritsGhosts",
+                             threshold_spacing = "loglinear"))
+predict(fit_gap, data.frame(Male = 0:1), type = "prob")$SpiritsGhosts
 }

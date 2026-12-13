@@ -1,9 +1,19 @@
 # Factor scores and model-implied predictions ---------------------------------------
 
+# Only items with moderated spacing need a matrix of cutpoints (cases x cutpoints).
+# Keep the common shift in the linear predictor, just as in the fitting engine.
+.varying_cutpoints <- function(theta, model, X = model$X) {
+  out <- vector("list", model$P)
+  if (nrow(X) && !is.null(model$spacing_mod))
+    for (j in which(rowSums(model$spacing_mod) > 0)) out[[j]] <- .item_cutpoints(theta, model, j, X)
+  out
+}
+
 #' Factor scores
 #'
 #' Factor scores for the fitted cases: expected a posteriori (EAP) scores, the
 #' default, or Warm's weighted likelihood estimates (WLE).
+#' Both use the person's own threshold spacings when these depend on moderators.
 #'
 #' **EAP** scores are the posterior mean of each person's factor values given
 #' their responses and moderator values, with the posterior standard deviation
@@ -147,7 +157,9 @@ mofia_scores <- function(object, method = c("EAP", "WLE")) {
   ei <- .engine_inputs(object$coefficients, model)
   if (is.null(ei))
     stop("The parameters are not valid at these estimates; factor scores are not available.", call. = FALSE)
-  link <- object$link; Y <- model$Y; tau <- ei$pr$tau
+  link <- object$link; Y <- model$Y
+  tau <- Map(`%||%`, .varying_cutpoints(object$coefficients, model), ei$pr$tau)
+  bounds <- lapply(tau, function(t) if (is.matrix(t)) cbind(-Inf, t, Inf) else c(-Inf, t, Inf))
   kap <- if (link == "logit") function(x) -tanh(x / 2) else function(x) -x          # f'(x) = f(x) kap(x)
   est <- se <- matrix(NA_real_, N, D); several <- integer(0); none <- matrix(FALSE, N, D)
   for (d in seq_len(D)) {
@@ -167,12 +179,15 @@ mofia_scores <- function(object, method = c("EAP", "WLE")) {
           s <- s + ds; I <- I + dI; ll <- ll + dl
           next
         }
-        te <- c(-Inf, tau[[j]], Inf)
-        for (c in seq_len(length(te) - 1)) {
-          u <- te[c + 1] - a; v <- te[c] - a
+        # A row index can occur more than once in a root search. Select its cutpoints
+        # every time the corresponding response and loading are selected.
+        te <- bounds[[j]]; K <- model$K[j]
+        for (c in seq_len(K)) {
+          u <- (if (is.matrix(te)) te[rows, c + 1] else te[c + 1]) - a
+          v <- (if (is.matrix(te)) te[rows, c] else te[c]) - a
           cp <- .cat_logp(u, v, link); p <- exp(cp$logp); g <- cp$rlo - cp$rhi
           # P'' / (lambda^2 P); an infinite threshold contributes 0
-          h2 <- (if (is.finite(te[c + 1])) cp$rhi * kap(u) else 0) - (if (is.finite(te[c])) cp$rlo * kap(v) else 0)
+          h2 <- (if (c < K) cp$rhi * kap(u) else 0) - (if (c > 1) cp$rlo * kap(v) else 0)
           dI <- l^2 * p * g^2; dJ <- l^3 * p * g * h2; dI[!o] <- 0; dJ[!o] <- 0
           I <- I + dI; J <- J + dJ
           at <- o & y == c - 1; at[is.na(at)] <- FALSE
@@ -219,7 +234,9 @@ mofia_scores <- function(object, method = c("EAP", "WLE")) {
   for (k in seq_len(ncol(lam))) {
     l <- lam[, k]; ok <- obs[, k] & is.finite(l) & abs(l) > 1e-12
     sl <- if (cont[k]) abs(l) / sqrt(RV[, k]) else abs(l)
-    lk <- if (cont[k]) cbind((Y[, k] - nu[, k]) / l) else outer(-nu[, k], tau[[k]], "+") / l
+    lk <- if (cont[k]) cbind((Y[, k] - nu[, k]) / l)
+          else if (is.matrix(tau[[k]])) (tau[[k]] - nu[, k]) / l
+          else outer(-nu[, k], tau[[k]], "+") / l
     lo[ok] <- pmin(lo[ok], apply(lk[ok, , drop = FALSE], 1, min))
     hi[ok] <- pmax(hi[ok], apply(lk[ok, , drop = FALSE], 1, max))
     smin[ok] <- pmin(smin[ok], sl[ok]); smax[ok] <- pmax(smax[ok], sl[ok])
@@ -371,6 +388,7 @@ mofia_scores <- function(object, method = c("EAP", "WLE")) {
 
 # marginal category probabilities of a categorical item: P(y >= k) = E F(a - tau_k)
 .marginal_probs <- function(m, s, tau, link) {
+  if (is.matrix(tau)) tau <- lapply(seq_len(ncol(tau)), function(k) tau[, k])
   cum <- lapply(tau, function(t)
     if (link == "probit") stats::pnorm((m - t) / sqrt(1 + s^2)) else .logit_normal(m - t, s))
   cum <- c(list(rep(1, length(m))), cum, list(rep(0, length(m))))
@@ -406,6 +424,9 @@ mofia_scores <- function(object, method = c("EAP", "WLE")) {
 #' for given moderator values, averaged over the factors' moderated
 #' distribution (not conditional on a person's responses), or factor scores
 #' (EAP or WLE) for the fitted data.
+#' With moderated threshold spacing, predictions use the cutpoints at each
+#' requested moderator profile. Prediction stops if a profile gives unordered
+#' or non-finite cutpoints, which can occur when extrapolating linear spacings.
 #'
 #' @param object A fitted `mofia` object.
 #' @param newdata Optional data frame with the moderator variables (on their
@@ -440,6 +461,11 @@ mofia_scores <- function(object, method = c("EAP", "WLE")) {
 #'                          threshold_moderation = "DevilPossession"))
 #' predict(fit, newdata = data.frame(Male = c(0, 1)))
 #' predict(fit, newdata = data.frame(Male = c(0, 1)), type = "prob")$DevilPossession
+#' # Let both the location and the spacings of one item's thresholds vary.
+#' fit_gap <- mofia(mofia_model(parabelief, items = ub, moderators = "Male",
+#'                              threshold_moderation = "SpiritsGhosts",
+#'                              threshold_spacing = "loglinear"))
+#' predict(fit_gap, data.frame(Male = 0:1), type = "prob")$SpiritsGhosts
 #' @export
 predict.mofia <- function(object, newdata = NULL, type = c("expected", "prob", "scores"), nq = NULL,
                           method = c("EAP", "WLE"), ...) {
@@ -467,11 +493,13 @@ predict.mofia <- function(object, newdata = NULL, type = c("expected", "prob", "
     }
     X <- .design_X(model, newdata); ids <- list(index = seq_len(nrow(newdata)), names = rownames(newdata))
   }
+  cutpoints <- .varying_cutpoints(object$coefficients, model, X)
   ml <- .marginal_lp(object$coefficients, model, X); pr <- ml$pr
   probs <- list(); expd <- matrix(NA_real_, nrow(X), model$P, dimnames = list(ids$names, model$items))
   for (j in seq_len(model$P)) {
     if (model$cont[j]) { expd[, j] <- ml$m[, j]; next }
-    pk <- vapply(.marginal_probs(ml$m[, j], ml$s[, j], pr$tau[[j]], object$link), identity, numeric(nrow(X)))
+    tau <- cutpoints[[j]] %||% pr$tau[[j]]
+    pk <- vapply(.marginal_probs(ml$m[, j], ml$s[, j], tau, object$link), identity, numeric(nrow(X)))
     pk <- matrix(pk, nrow(X), dimnames = list(ids$names, model$levels[[j]]))
     attr(pk, "row_index") <- ids$index
     probs[[model$items[j]]] <- pk

@@ -105,7 +105,12 @@ with a warning; inference is kept, with a note. With a Heywood case (see
 for all cases, and \code{verified}), \code{boundary} (a verified boundary fit: the
 variances at 0, the free coordinates and their covariance matrices) and
 \code{se_conditional} (parameters held at their values, see there). And
-\code{large_shift}, if a moderated threshold shift spans more than 15 logit or
+\code{spacing_range} for items with moderated spacing, with the minimum and
+maximum fitted gap ending at threshold \code{k} for each \code{item}. A minimum
+below \code{1e-5} on the link scale is flagged in \code{extreme_estimates} as
+\code{"narrow_gap"} for inspection. This is a numerical warning, not a
+statistical test. And \code{large_shift}, if a moderated threshold spans
+more than 15 logit or
 9 probit units over the cases that answered the item (\code{item}, \code{span},
 \code{parameters}; one row per parameter): its response probabilities are then
 practically 0 or 1 at some moderator values. That can be separation along

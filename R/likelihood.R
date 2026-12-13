@@ -59,6 +59,8 @@
   N <- spec$N; P <- spec$P; D <- spec$D; M <- nrow(nodes$T)
   for (j in seq_len(P)) if (is.unsorted(pr$tau[[j]], strictly = TRUE)) return(-Inf)
   st <- .structural(pr, spec); if (!st$ok) return(-Inf)
+  gaps <- .gap_design(theta, spec)
+  if (is.null(gaps)) return(-Inf)
 
   Tm <- lapply(seq_len(D), function(d) matrix(nodes$T[, d], N, M, byrow = TRUE))
   LW <- matrix(nodes$logw, N, M, byrow = TRUE)
@@ -97,9 +99,14 @@
       if (scores) keep[[j]] <- list(cont = TRUE, lam = lam, r = r, th = th, obs = obs)
       next
     }
-    te <- c(-Inf, pr$tau[[j]], Inf)
     y <- Y[, j]; obs <- !is.na(y); yy <- ifelse(obs, y, 0L)
-    lo <- te[yy + 1]; hi <- te[yy + 2]
+    if (length(gaps) && !is.null(gaps[[j]])) {
+      te <- cbind(-Inf, gaps[[j]]$cut, Inf)
+      lo <- te[cbind(seq_len(N), yy + 1)]; hi <- te[cbind(seq_len(N), yy + 2)]
+    } else {
+      te <- c(-Inf, pr$tau[[j]], Inf)
+      lo <- te[yy + 1]; hi <- te[yy + 2]
+    }
     cp <- .cat_logp(hi - a, lo - a, link)
     lp <- cp$logp; lp[!obs, ] <- 0
     logLq <- logLq + lp
@@ -201,7 +208,6 @@
     for (c in which(pt$block == "psi")) S[, c] <- .psi_score(ds[, rc], st$s[, rc], QZ)
     }
   }
-  attr(out, "scores") <- S
   # derivatives w.r.t. the person-specific factor (residual) variances and the
   # factor covariance, each holding the others fixed (the model's person-level parameters):
   # W[, d] = d l_i / d log vf_d,i ;  W[, "cov"] = d l_i / d cov12_i
@@ -214,6 +220,11 @@
                                          cov = dr / (s1 * s2))
          else cbind(logvf1 = ds1r * s1 / 2, logvf2 = ds2r * s2 / 2, cov = 0 * dr)
   }
+  if (length(gaps)) {
+    chain <- .gap_chain(S, W, gaps, X)
+    S <- chain$S; W <- chain$W
+  }
+  attr(out, "scores") <- S
   attr(out, "phi_scores") <- W
   attr(out, "resvar_scores") <- PH
   out
@@ -397,8 +408,17 @@
   Yi <- spec$Y; Yi[, cont] <- 0; storage.mode(Yi) <- "integer"
   tau_off <- c(0L, cumsum(spec$K - 1L))
   ad <- !is.null(adapt); if (ad) adapt <- .adapt_compat(adapt, D)
+  flat <- unlist(pr$tau, use.names = FALSE)
+  gaps <- .gap_design(theta, spec)
+  if (is.null(gaps)) return(-Inf)
+  if (length(gaps)) {
+    cut <- matrix(flat, length(flat), N)
+    for (j in which(lengths(gaps) > 0L))
+      cut[tau_off[j] + seq_along(pr$tau[[j]]), ] <- t(gaps[[j]]$cut)
+    flat <- as.vector(cut)
+  }
   res <- mofia_core_cpp(
-    Yi, NU, LAM, as.integer(as.vector(spec$loadings)), unlist(pr$tau, use.names = FALSE), as.integer(tau_off),
+    Yi, NU, LAM, as.integer(as.vector(spec$loadings)), flat, as.integer(tau_off),
     st$mu, CL, nodes$T, nodes$logw, ad, if (ad) adapt$m else matrix(0, 0, D), if (ad) adapt$Lc else matrix(0, 0, Tn),
     if (link == "logit") 0L else 1L, scores, return_post, .mofia_threads(),
     YC, RV, as.integer(cont),
@@ -461,6 +481,10 @@
   for (c in which(pt$block == "delta")) { d <- pt$factor[c]; S[, c] <- X[, pt$mod[c]] * ds[, d] * st$s[, d] / 2 }
   for (c in which(pt$block == "delta0")) { d <- pt$factor[c]; S[, c] <- ds[, d] * st$s[, d] / 2 }
   for (c in which(pt$block == "psi")) S[, c] <- .psi_score(ds[, pt$factor[c]], st$s[, pt$factor[c]], res$QZ)
+  if (length(gaps)) {
+    chain <- .gap_chain(S, W, gaps, X)
+    S <- chain$S; W <- chain$W
+  }
   attr(out, "scores") <- S
   attr(out, "phi_scores") <- W
   attr(out, "resvar_scores") <- res$PH
@@ -525,6 +549,8 @@
 .constraint_curvature <- function(theta, spec, W) {
   pt <- spec$par; X <- spec$X; N <- spec$N; np <- nrow(pt)
   C <- matrix(0, np, np, dimnames = list(pt$name, pt$name))
+  if (!is.null(weights <- attr(W, "gap_weights")))
+    C <- .gap_curvature(C, theta, spec, weights)
   xcol <- function(c) if (pt$block[c] == "delta0") rep(1, N) else X[, pt$mod[c]]
   for (d in seq_len(spec$D)) {            # vf_d = exp(delta0_d + x' delta_d)
     idx <- which(pt$block %in% c("delta", "delta0") & pt$factor == d)

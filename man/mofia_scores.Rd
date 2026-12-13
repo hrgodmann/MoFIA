@@ -36,6 +36,7 @@ factors x factors, the first dimension named like the rows).
 \description{
 Factor scores for the fitted cases: expected a posteriori (EAP) scores, the
 default, or Warm's weighted likelihood estimates (WLE).
+Both use the person's own threshold spacings when these depend on moderators.
 }
 \details{
 \strong{EAP} scores are the posterior mean of each person's factor values given

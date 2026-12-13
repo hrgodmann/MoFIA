@@ -18,11 +18,19 @@
 #' `information = "reduced"` is available for comparison with software that
 #' differentiates through the person-level parameters only: it omits the term
 #' with the second derivatives of the nonlinear parameter transformations
-#' (log-linear factor and residual variances, Fisher-z correlations). That term
+#' (log-linear factor and residual variances, Fisher-z correlations and
+#' log-linear threshold gaps). For log-linear gaps this includes both the
+#' slope-by-slope and baseline-threshold-by-slope terms. Affine threshold
+#' gaps have zero transformation curvature. The term omitted
 #' has expectation zero when the model is correctly specified, so reduced ML
 #' standard errors are consistent then. Under misspecification it does not
 #' vanish, and reduced MLR standard errors and scaling factors are not robust;
-#' use them only as a correct-specification check.
+#' use them only as a correct-specification check. In comparisons with Mplus
+#' (MLR), its standard errors for models with log-linear gaps were reproduced
+#' by keeping the gap term and omitting only the factor-variance term, so
+#' neither `"reduced"` nor `"exact"` reproduces them exactly (`"reduced"`
+#' differed by up to about 0.01); with linear gaps `"reduced"` agrees with
+#' Mplus.
 #'
 #' @section Quadrature:
 #' The factors are integrated out per person with adaptive Gauss-Hermite
@@ -90,6 +98,16 @@
 #' to lie between 0 and `1e-10` (0 is returned unless its log-likelihood is
 #' lower than at `1e-10` by more than `1e-6`), if the score at 0 shows ascent
 #' that no step can follow, or if the bound is not verified (above).
+#'
+#' @section Threshold spacing:
+#' With moderated spacing the baseline thresholds at the moderator origin
+#' and the thresholds at every fitted profile must be strictly increasing.
+#' This includes profiles with a missing response to the item. An invalid
+#' trial has log-likelihood minus infinity. A solution too close to the
+#' boundary for central differences fails when computing standard errors.
+#' Inspect the fitted spacing ranges and the observed category counts.
+#' An empty category, a nearly collapsed gap or a very large change in a
+#' threshold may indicate that no regular interior maximum exists.
 #'
 #' @section Convergence:
 #' A fit counts as converged when the information matrix at the solution is
@@ -442,7 +460,12 @@ NULL
 #'   for all cases, and `verified`), `boundary` (a verified boundary fit: the
 #'   variances at 0, the free coordinates and their covariance matrices) and
 #'   `se_conditional` (parameters held at their values, see there). And
-#'   `large_shift`, if a moderated threshold shift spans more than 15 logit or
+#'   `spacing_range` for items with moderated spacing, with the minimum and
+#'   maximum fitted gap ending at threshold `k` for each `item`. A minimum
+#'   below `1e-5` on the link scale is flagged in `extreme_estimates` as
+#'   `"narrow_gap"` for inspection. This is a numerical warning, not a
+#'   statistical test. And `large_shift`, if a moderated threshold spans
+#'   more than 15 logit or
 #'   9 probit units over the cases that answered the item (`item`, `span`,
 #'   `parameters`; one row per parameter): its response probabilities are then
 #'   practically 0 or 1 at some moderator values. That can be separation along
@@ -706,6 +729,8 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
                       paste0(ee$description[match(p[1], ee$parameters)], " (", paste(p, collapse = ", "), ")"), ""),
                       collapse = "; ")), call. = FALSE)
   }
+  if (any(model$par$block == "gap"))
+    fit$spacing_range <- .spacing_range(fit$coefficients, model)
   big <- .large_shift(fit)
   if (!is.null(big)) {
     fit$large_shift <- big
@@ -776,7 +801,17 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   m <- fit$model; pr <- .unpack(fit$coefficients, m); lim <- if (fit$link == "logit") 15 else 9; out <- NULL
   known <- m$separation$parameters %||% character(0)
   for (j in which(!m$cont)) {
-    tq <- which(m$threshold_mod[j, ]); o <- !is.na(m$Y[, j]); if (!length(tq) || sum(o) < 2) next
+    tq <- which(m$threshold_mod[j, ]); o <- !is.na(m$Y[, j]); if (sum(o) < 2) next
+    if (any(m$par$block == "gap" & m$par$item %in% j)) {
+      X <- m$X[o, , drop = FALSE]
+      Tj <- .item_cutpoints(fit$coefficients, m, j, X) - drop(X %*% pr$B[j, ])
+      r <- max(apply(Tj, 2, function(x) diff(range(x))))
+      par <- setdiff(m$par$name[m$par$block %in% c("beta", "gap") & m$par$item %in% j], known)
+      if (r > lim && length(par))
+        out <- rbind(out, data.frame(item = m$items[j], span = r, parameters = par, stringsAsFactors = FALSE))
+      next
+    }
+    if (!length(tq)) next
     Xo <- m$X[o, tq, drop = FALSE]
     r <- diff(range(drop(Xo %*% pr$B[j, tq]))); if (r <= lim) next
     own <- abs(pr$B[j, tq]) * apply(Xo, 2, function(x) diff(range(x)))
@@ -809,6 +844,15 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   lim <- if (identical(fit$link, "probit")) 9 else 15
   for (j in which(!m$cont)) {
     o <- !is.na(m$Y[, j]); if (!any(o)) next
+    if (any(pt$block == "gap" & pt$item %in% j)) {
+      cut <- .item_cutpoints(fit$coefficients, m, j)
+      b <- cut[, -1L, drop = FALSE] - cut[, -ncol(cut), drop = FALSE]
+      for (k in which(apply(b, 2, min) < 1e-5) + 1L)
+        add("narrow_gap", sprintf("item '%s' has a fitted gap before threshold %d as small as %.2g %s units",
+                                 m$items[j], k, min(b[, k - 1L]), fit$link),
+            pt$name[pt$item %in% j & ((pt$block == "gap" & pt$k %in% k) |
+                                    (pt$block == "tau" & pt$k %in% c(k - 1L, k)))])
+    }
     for (d in setdiff(which(m$loadings[j, ]), rcf)) {
       slope <- max(abs(pr$L0[j, d] + drop(X %*% pr$L1[j, d, ]))[o] * st$s[o, d])
       if (is.finite(slope) && slope > lim)
@@ -1127,6 +1171,7 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   th[b == "lambda0"] <- th[b == "lambda0"] * stats::runif(sum(b == "lambda0"), 0.5, 1.5)
   mod <- b %in% c("lambda1", "beta", "gamma", "delta", "omega", "r1")
   th[mod] <- stats::rnorm(sum(mod), 0, 0.1)
+  th[b == "gap"] <- 0    # feasible after perturbing the baseline thresholds
   th[b == "delta0"] <- stats::rnorm(sum(b == "delta0"), 0, 0.2)
   if (!is.null(model$rescor)) { k <- b == "psi"; th[k] <- max(theta[k], 1e-3) * exp(stats::rnorm(sum(k), 0, 0.5)) }
   th[b == "r0"] <- stats::rnorm(sum(b == "r0"), 0.3, 0.2)
@@ -1196,6 +1241,9 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   if (length(uo))
     stop("The start thresholds of each item must be strictly increasing; they are not for: ",
          paste(uo, collapse = ", "), call. = FALSE)
+  if (is.null(.gap_design(theta, model)))
+    stop("Start thresholds must be finite and strictly increasing at every fitted moderator value. ",
+         "Check the spacing slopes.", call. = FALSE)
   if (!.structural(pr, model)$ok)
     stop("The start values give no valid factor covariance matrix (a correlation of 1 or more in absolute value, or ",
          "not positive definite for some cases).", call. = FALSE)
@@ -1515,15 +1563,16 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
 # where the likelihood can be evaluated (a variance at the limit of double precision after
 # a diverged optimization, or a singular factor correlation matrix), not at a regular
 # maximum. No fit is returned (as when the log-likelihood is not finite at the solution).
-.se_failed <- function(fit, why) {
+.se_failed <- function(fit, why, advice = NULL) {
   op <- fit$optimizer
   .estimation_error(paste0(
     "Estimation failed: ", why, ", so the information matrix cannot be computed",
     if (!is.null(op$message)) sprintf(" (the optimizer stopped with '%s' after %d outer iteration(s); max |gradient| %.3g)",
                                       op$message, as.integer(op$outer_iterations), fit$max_abs_grad),
-    ". The estimates are at the edge of the region where the likelihood can be evaluated (e.g. a variance at the limit ",
-    "of double precision, or a singular factor correlation matrix). The model may not be identified (check the anchor ",
-    "items), or other starting values may help (starts > 1)."))
+    advice %||% paste0(
+      ". The estimates are at the edge of the region where the likelihood can be evaluated (e.g. a variance at the limit ",
+      "of double precision, or a singular factor correlation matrix). The model may not be identified (check the anchor ",
+      "items), or other starting values may help (starts > 1).")))
 }
 
 .mofia_se <- function(fit, check = TRUE, polish = FALSE) {
@@ -1554,9 +1603,20 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
     if (is.null(gp) || is.null(gm)) { bad <- c(bad, k); next }
     H[, k] <- (gp - gm) / (2 * h[k])
   }
-  if (length(bad))
+  if (length(bad)) {
+    if (any(model$par$block == "gap") && any(model$par$block[bad] %in% c("gap", "tau")))
+      .se_failed(fit, sprintf("the likelihood is not finite within a finite-difference step of %s",
+                              paste(names(theta)[bad], collapse = ", ")),
+                 advice = paste0(". A threshold gap is (nearly) zero at some fitted profile: check for response ",
+                                 "categories that are empty in a group",
+                 if (identical(model$threshold_spacing, "linear"))
+                   paste0(". With linear spacing a gap can also reach zero at the edge of the moderator range ",
+                          "(threshold_spacing = \"loglinear\" keeps every gap positive), or at moderator value 0 ",
+                          "when 0 lies outside the data (center the moderators or use standardize = TRUE)"),
+                 "."))
     .se_failed(fit, sprintf("the log-likelihood is not finite within a finite-difference step of the estimates of %s",
                             paste(sprintf("%s (%.6g)", names(theta)[bad], theta[bad]), collapse = ", ")))
+  }
   H_raw <- H                                          # before symmetrizing: its asymmetry measures the differences' error
   H <- (H + t(H)) / 2
   dn_all <- list(names(theta), names(theta))
