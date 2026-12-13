@@ -142,10 +142,12 @@ test_that("empty categories are diagnosed by spacing group and freedom of locati
   expect_identical(m$spacing_issues$reason, "sparse")
 })
 
-test_that("linear spacing warns when 0 lies outside the data of a spacing moderator", {
-  d <- .spacing_profiles()                             # z from 0.1 to 14.4
-  make <- function(form, ...) mofia_model(d, items = c("a", "b", "c"), moderators = "z", threshold_moderation = "a",
-                                          threshold_spacing = form, sparse = 0, ...)
+test_that("linear spacing warns when 0 lies clearly outside the data of a spacing moderator", {
+  d <- .spacing_profiles()
+  d$z <- d$z + 5                                       # z from 5.1 to 19.4: 0 lies outside by a third of the range
+  d$z2 <- (d$z - mean(d$z))^2                          # a squared centred moderator: minimum just above 0, no warning
+  make <- function(form, mods = "z", ...) mofia_model(d, items = c("a", "b", "c"), moderators = mods,
+                                                      threshold_moderation = "a", threshold_spacing = form, sparse = 0, ...)
   warned <- function(expr) {
     w <- character()
     withCallingHandlers(expr, warning = function(x) { w <<- c(w, conditionMessage(x)); invokeRestart("muffleWarning") })
@@ -154,4 +156,5 @@ test_that("linear spacing warns when 0 lies outside the data of a spacing modera
   expect_true(warned(make("linear")))
   expect_false(warned(make("loglinear")))
   expect_false(warned(make("linear", standardize = TRUE)))
+  expect_false(warned(make("linear", mods = "z2")))
 })

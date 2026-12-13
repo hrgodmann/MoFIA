@@ -631,13 +631,15 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
   # around the threshold average, so only tm participates in the location checks.
   sm <- .spacing_mask(threshold_spacing, spacing_moderation, tm, K, items, moderators)
   spacing_issues <- .check_spacing_support(Y, X, tm, sm, items, moderators, sparse)
-  # linear gaps: the thresholds must also be ordered at the origin (all moderators 0). If 0 lies outside the data of a
-  # spacing moderator, that restricts the gaps beyond the data, and a fit can fail at a gap that is positive wherever
-  # there are data (e.g. age 20 to 80). Not repeated when a model is rebuilt internally.
+  # linear gaps: the thresholds must also be ordered at the origin (all moderators 0). If 0 lies clearly outside the data
+  # of a spacing moderator, that restricts the gaps beyond the data, and a fit can fail at a gap that is positive
+  # wherever there are data (e.g. age 20 to 80). "Clearly": by more than 5% of the moderator's range, so that a squared
+  # centred moderator (minimum just above 0) does not warn. Not repeated when a model is rebuilt internally.
   if (threshold_spacing == "linear" && any(sm) && !isFALSE(.mofia_state$check_identification)) {
     used <- which(colSums(sm) > 0)
     lo <- apply(X[, used, drop = FALSE], 2, min); hi <- apply(X[, used, drop = FALSE], 2, max)
-    off <- lo > 0 | hi < 0
+    tol <- 0.05 * (hi - lo)
+    off <- lo > tol | hi < -tol
     if (any(off))
       warning(sprintf(paste0("With linear spacing the thresholds must also be ordered at moderator value 0, which lies ",
                              "outside the data of %s. This restricts the gaps beyond the data, and the fit can fail at ",
