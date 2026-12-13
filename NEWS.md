@@ -1,5 +1,32 @@
 # MoFIA (development version)
 
+## Ordinal threshold spacing
+
+* The new `threshold_spacing` argument of `mofia_model()` and
+  `mofia_invariance()` lets ordinal thresholds change their spacing linearly
+  or log-linearly. The default `"constant"` keeps the common shift.
+  `spacing_moderation` selects item and moderator pairs. A selected item with
+  K categories has K - 2 additional slopes for each selected moderator.
+* The likelihood, reduced information, simulation, predictions, factor
+  scores and plots use the profile-specific cutpoints. Rank and empty-cell
+  checks catch some designs without an interior maximum. Fitted ranges
+  appear in `$spacing_range`.
+* A model is refused before fitting when an internal category is empty in
+  one level of a two-valued spacing moderator: there is no interior maximum.
+  With linear spacing, `mofia_model()` warns when 0 lies outside the data of a
+  spacing moderator (the thresholds must also be ordered there); center it or
+  use `standardize = TRUE`.
+* `mofia_wald(type = "spacing")` tests the gap effects. Use
+  `mofia_score_test(include_spacing = TRUE)` to add gap effects to the
+  automatic screen. The default set of candidates is unchanged.
+* In `mofia_invariance()` with nonconstant spacing, an anchor keeps its
+  loading and average threshold invariant while its gaps may vary. With a 0/1
+  group moderator and one anchor per factor this reproduces the multigroup
+  ordinal metric and configural models of Mplus (log-likelihoods within 0.001
+  in the comparison); each further anchor adds a restriction. With
+  constant spacing the sequence tests the common-shift restriction, which
+  Mplus and lavaan do not impose; the documentation now says so.
+
 ## Quadrature check
 
 * The quadrature check could accept a fit that was not at the maximum. With

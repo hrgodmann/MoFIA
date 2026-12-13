@@ -10,14 +10,16 @@ mofia_invariance(
   ...,
   fit_args = list(),
   scaled = TRUE,
-  information = c("default", "reduced", "exact")
+  information = c("default", "reduced", "exact"),
+  threshold_spacing = c("constant", "linear", "loglinear"),
+  spacing_moderation = NULL
 )
 }
 \arguments{
 \item{data}{A data frame with the items and moderators.}
 
-\item{anchors}{Names of the anchor items: their loadings and
-thresholds/intercepts are not moderated in any of the models. Each factor
+\item{anchors}{Names of the anchor items. Their loadings and average
+thresholds or intercepts are invariant in all three models. Each factor
 needs at least one anchor, and at least one item must not be an anchor.}
 
 \item{...}{Arguments of \code{\link[=mofia_model]{mofia_model()}} other than \code{loading_moderation} and
@@ -31,6 +33,19 @@ factor's first anchor is its marker.}
 models (e.g. \code{list(link = "probit", starts = 5, threads = 4)}).}
 
 \item{scaled, information}{Passed to \code{\link[=anova.mofia]{anova.mofia()}}.}
+
+\item{threshold_spacing}{\code{"constant"} (default) keeps threshold spacings
+invariant throughout. With \code{"linear"} or \code{"loglinear"} (see
+\code{\link[=mofia_model]{mofia_model()}}), the metric and configural models allow spacing DIF.
+The scalar model always fixes the spacing slopes to zero.}
+
+\item{spacing_moderation}{Optional restriction on the spacing slopes of
+the metric and configural models, specified as in \code{\link[=mofia_model]{mofia_model()}}.
+With a nonconstant spacing form the default here includes \strong{all}
+ordinal items with at least three categories, including anchors.
+This lets an anchor define the origin by its average threshold while
+allowing its threshold spacings to change. To hold every threshold of
+an anchor invariant, specify only the eligible non-anchor items.}
 }
 \value{
 An object of class \code{mofia_invariance}: a list with the fits
@@ -47,8 +62,9 @@ the models with \code{\link[=anova.mofia]{anova.mofia()}}:
 \itemize{
 \item \strong{scalar}: no loading or threshold/intercept depends on the
 moderators;
-\item \strong{metric}: the thresholds/intercepts of all items except the
-anchors depend on all moderators;
+\item \strong{metric}: the common threshold shift or intercept of each
+non-anchor item depends on every moderator. Optionally the gaps
+between consecutive ordinal thresholds also depend on moderators.
 \item \strong{configural}: in addition, the loadings of all items except the
 anchors depend on all moderators.
 }
@@ -57,6 +73,30 @@ variances of continuous items, identification) is specified once, through
 \code{...}, and is the same in all three models.
 }
 \details{
+For ordinal items with the default \code{threshold_spacing = "constant"}, the
+metric and configural models moderate one common shift of all thresholds
+per item and moderator. This is not the multigroup ordinal metric model of
+Mplus or lavaan, which frees every threshold in each group: the number of
+parameters and the log-likelihoods differ. With a 0/1 group moderator and
+one anchor per factor, \code{threshold_spacing = "linear"} or \code{"loglinear"} (the
+two are equivalent for a 0/1 moderator) and the default \code{spacing_moderation}
+fit that model: the anchor's invariant average threshold takes the place of
+the fixed factor mean. A second anchor adds a restriction that the Mplus
+sequence does not make (its average threshold, and in the configural model
+its loading, invariant too). With several factors, the Mplus multigroup
+models also let the factor correlations differ between the groups; set
+\code{cor_moderation} to match. Whether the spacing is constant is itself a
+hypothesis: compare a constant-spacing fit with a spacing fit
+(\code{\link[=mofia_lrt]{mofia_lrt()}}), or screen with \code{\link[=mofia_score_test]{mofia_score_test()}} and
+\code{include_spacing = TRUE}. With
+constant spacing, a change in the spacing of an item's thresholds can show
+up as loading DIF in the configural model. Freeing an anchor's gaps keeps
+its average threshold invariant by construction (the gap effects are
+centered), so the anchor still fixes the location; this alone does not
+establish that the whole model is identified. \code{print()} and \code{summary()}
+name the items with moderated spacing but invariant loading and average
+threshold.
+
 The anchors define the scale on which the moderated factor means and
 variances are compared, and all DIF effects are relative to them (see
 \code{\link[=mofia_model]{mofia_model()}}, \emph{Identification}). Choose them on substantive grounds or

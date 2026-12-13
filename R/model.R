@@ -23,12 +23,37 @@
 #' \deqn{P(y_{ij} \ge k \mid \eta_i) = F(\nu_{ij} + \lambda_{ij}'\eta_i - \tau_{jk}),}
 #' with \eqn{F} the logistic or standard normal distribution function, so a
 #' positive \eqn{\beta} shifts all thresholds of the item down (uniform DIF).
-#' The shift is the same for all thresholds of an item: the spacing of the
-#' thresholds does not depend on the moderators. Category-specific threshold
-#' moderation is not part of the model, and tests of \eqn{\beta} (Wald,
-#' likelihood-ratio, score) do not test that larger alternative.
+#' By default this is the only threshold moderation. The optional
+#' spacing model below also allows the distances between adjacent thresholds
+#' to vary. A test of \eqn{\beta} alone concerns only their average location.
 #' A continuous item is normal with mean \eqn{\nu_{0j} + \nu_{ij} + \lambda_{ij}'\eta_i}
 #' and residual variance \eqn{\exp(\omega_{0j} + x_i'\omega_j)}.
+#'
+#' @section Ordinal threshold spacing:
+#' An item with \eqn{K \ge 3} observed categories has \eqn{K-1} thresholds and
+#' \eqn{K-2} gaps. For gap \eqn{k}, between thresholds \eqn{k-1} and \eqn{k},
+#' let \eqn{d_k = \tau_k - \tau_{k-1}} be the gap at the moderator origin.
+#' The gap at \eqn{x} is \eqn{d_k + x'g_k} for `"linear"` and
+#' \eqn{d_k \exp(x'g_k)} for `"loglinear"`. The thresholds are reconstructed
+#' from these gaps so their average, before the common shift, remains the
+#' average of the baseline thresholds. Thus the effective average threshold
+#' changes by \eqn{-x'\beta}. Setting all \eqn{g_k} to zero recovers the
+#' common-shift model. With a binary moderator, free shift and gap effects allow
+#' any two ordered sets of thresholds at moderator values 0 and 1.
+#'
+#' Linear gaps must stay positive at the fitted moderator values and can cross
+#' zero when extrapolating. Loglinear gaps are positive for every finite linear
+#' predictor in exact arithmetic. Their slopes are log gap ratios per unit of
+#' the moderator. These two forms generally differ for continuous moderators.
+#'
+#' The design of the gap effects, including an intercept, must have full rank
+#' among respondents to the item. When each distinct spacing profile has its
+#' own free gaps (a saturated design), an empty interior category permits its
+#' two cutpoints to move together without changing their average. The fit then
+#' lacks a unique interior optimum. Empty tails are checked as well. These
+#' checks are sufficient to flag some failures and cannot detect every form
+#' of separation. In particular, sparse or empty categories within a group of
+#' a more complex design warrant checking the fitted gaps and their sensitivity.
 #'
 #' @section Specifying moderation:
 #' Item-level moderation (`loading_moderation`, `threshold_moderation`, `resvar_moderation`) can be
@@ -57,7 +82,7 @@
 #' @section Identification:
 #' Fixing the baseline factor mean and variance (or a marker loading) does not
 #' identify every moderation pattern. If a factor's mean and the
-#' thresholds/intercepts of *all* its items depend on the same moderator, a
+#' threshold locations or intercepts of *all* its items depend on the same moderator, a
 #' shift of the factor mean cannot be told apart from equal shifts of all
 #' items; likewise for the factor variance and *all* loadings. Keep at least
 #' one anchor item per factor and moderator whose parameters are not moderated.
@@ -94,7 +119,8 @@
 #' `tau[item,k]` thresholds; `nu0[item]` intercepts of continuous items;
 #' `lambda0[item,factor]` baseline loadings; `lambda1[item,factor,moderator]`
 #' loading moderation; `beta[item,moderator]` threshold/intercept moderation
-#' (DIF); `omega0[item]`, `omega[item,moderator]` log residual variances of
+#' (DIF); `gap[item,k,moderator]` slope of the gap (or log gap) ending at
+#' threshold `k`; `omega0[item]`, `omega[item,moderator]` log residual variances of
 #' continuous items; `gamma[factor,moderator]` factor-mean moderation;
 #' `delta0[factor]` baseline log factor variance (marker identification only);
 #' `delta[factor,moderator]` factor-variance moderation; `zcor0[f1,f2]`,
@@ -200,12 +226,26 @@
 #'   lines). Items are then taken from the syntax. The same as giving the string
 #'   as `loadings`; give one of the two.
 #' @param anchors Names of anchor items: items whose loadings and
-#'   thresholds/intercepts do not depend on the moderators. With
+#'   average thresholds or intercepts do not depend on the moderators. With
 #'   `loading_moderation = TRUE` or `threshold_moderation = TRUE`, all items except the
 #'   anchors are moderated; an anchor that `loading_moderation` or `threshold_moderation`
 #'   names explicitly is an error. With marker identification, each factor's
-#'   default marker is its first anchor. Residual variances (`resvar_moderation`) are
-#'   not affected. See *Identification* and [mofia_invariance()].
+#'   default marker is its first anchor. Residual variances (`resvar_moderation`)
+#'   and explicitly selected spacing effects can still vary. See
+#'   *Identification* and [mofia_invariance()].
+#' @param threshold_spacing `"constant"` (default), `"linear"` or `"loglinear"`.
+#'   See *Ordinal threshold spacing* for the interpretation and restrictions.
+#' @param spacing_moderation With nonconstant spacing, `NULL` follows
+#'   `threshold_moderation` for ordinal items with at least three observed
+#'   categories, after excluding anchors. `TRUE` selects all such items,
+#'   including anchors. To choose a subset, give item names, a named list
+#'   or an items by moderators matrix as for `threshold_moderation`. Each
+#'   selected item and moderator contributes one slope for every gap.
+#'   `FALSE` selects none. Spacing slopes require nonconstant
+#'   `threshold_spacing` and cannot be specified for binary or continuous items.
+#'   [mofia_invariance()] has the opposite default: there the anchors' gaps
+#'   vary too, and an anchor keeps only its loading and average threshold
+#'   invariant.
 #' @param loading_mod,threshold_mod,mean_mod,var_mod,cor_mod,resvar_mod
 #'   Deprecated names of `loading_moderation`, `threshold_moderation`,
 #'   `mean_moderation`, `var_moderation`, `cor_moderation` and
@@ -213,6 +253,12 @@
 #'
 #' @return An object of class `mofia_model`. Among its components:
 #'   \describe{
+#'     \item{`threshold_spacing`, `spacing_mod`}{The spacing form and the
+#'       logical items by moderators matrix of selected spacing effects.}
+#'     \item{`spacing_issues`}{A data frame of spacing support warnings,
+#'       empty when none are found. Warnings of class `"mofia_spacing_warning"`
+#'       and errors of class `"mofia_spacing_error"` carry the diagnostics in
+#'       `$issues`.}
 #'     \item{`cases`}{Which input rows were fitted: `index` (positions in
 #'       `data`, in the order of the fitted cases), `names` (their row names),
 #'       `n_input` (rows of `data`), `excluded_moderator` and
@@ -310,8 +356,10 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
                         identification = c("variance", "marker"), markers = NULL,
                         continuous = NULL, resvar_moderation = NULL, standardize = FALSE,
                         sparse = 5, experimental_cor = FALSE, rescor = NULL, model = NULL, anchors = NULL,
-                        loading_mod, threshold_mod, mean_mod, var_mod, cor_mod, resvar_mod) {
+                        loading_mod, threshold_mod, mean_mod, var_mod, cor_mod, resvar_mod,
+                        threshold_spacing = c("constant", "linear", "loglinear"), spacing_moderation = NULL) {
   cov_param <- match.arg(cov_param); identification <- match.arg(identification)
+  threshold_spacing <- match.arg(threshold_spacing)
   # the names before 0.2 (`threshold_mod` etc.): still accepted, with a deprecation warning
   dep <- c(loading_mod = "loading_moderation", threshold_mod = "threshold_moderation", mean_mod = "mean_moderation",
            var_mod = "var_moderation", cor_mod = "cor_moderation", resvar_mod = "resvar_moderation")
@@ -396,6 +444,7 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
   per_item <- function(x) if (is.list(x) && !is.data.frame(x)) lapply(x, .term_columns, moderators, tc) else x
   per_factor <- function(x) if (is.character(x) && is.null(dim(x))) .term_columns(x, moderators, tc) else per_item(x)
   loading_mod <- per_item(loading_mod); threshold_mod <- per_item(threshold_mod); resvar_mod <- per_item(resvar_mod)
+  spacing_moderation <- per_item(spacing_moderation)
   mean_mod <- per_factor(mean_mod); var_mod <- per_factor(var_mod); cor_mod <- per_factor(cor_mod)
 
   P <- length(items); Q <- length(moderators); D <- length(factors)
@@ -578,6 +627,25 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
             ". Estimates of their thresholds can be unstable; see mofia_collapse().", call. = FALSE)
   X <- matrix(as.numeric(as.matrix(data[, moderators, drop = FALSE])), nrow(data), Q, dimnames = list(NULL, moderators))
   .check_moderators(X)
+  # K counts observed categories after row exclusions. Spacing affects deviations
+  # around the threshold average, so only tm participates in the location checks.
+  sm <- .spacing_mask(threshold_spacing, spacing_moderation, tm, K, items, moderators)
+  spacing_issues <- .check_spacing_support(Y, X, tm, sm, items, moderators, sparse)
+  # linear gaps: the thresholds must also be ordered at the origin (all moderators 0). If 0 lies outside the data of a
+  # spacing moderator, that restricts the gaps beyond the data, and a fit can fail at a gap that is positive wherever
+  # there are data (e.g. age 20 to 80). Not repeated when a model is rebuilt internally.
+  if (threshold_spacing == "linear" && any(sm) && !isFALSE(.mofia_state$check_identification)) {
+    used <- which(colSums(sm) > 0)
+    lo <- apply(X[, used, drop = FALSE], 2, min); hi <- apply(X[, used, drop = FALSE], 2, max)
+    off <- lo > 0 | hi < 0
+    if (any(off))
+      warning(sprintf(paste0("With linear spacing the thresholds must also be ordered at moderator value 0, which lies ",
+                             "outside the data of %s. This restricts the gaps beyond the data, and the fit can fail at ",
+                             "a gap that is positive wherever there are data. Center the moderator(s) or use ",
+                             "standardize = TRUE."),
+                      paste(sprintf("'%s' (%s to %s)", moderators[used][off], format(signif(lo[off], 3)),
+                                    format(signif(hi[off], 3))), collapse = ", ")), call. = FALSE)
+  }
   # a moderator far from 0 relative to its spread (e.g. calendar years or dates) makes the information matrix so
   # ill-conditioned that an identified model can look unidentified after fitting (status "singular"); not repeated
   # when a model is rebuilt internally
@@ -601,7 +669,7 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
   id_issues <- rbind(few, id_issues)
   extreme <- .extreme_groups(Y, X, cont)                 # groups of binary moderators with all responses extreme
   if (Q && !isFALSE(.mofia_state$check_identification)) {
-    .warn_small_groups(Y, X, tm, lm, rm_, items, moderators)
+    .warn_small_groups(Y, X, tm | sm, lm, rm_, items, moderators)
     .warn_loading_only_extreme(extreme, tm, lm, items, moderators, Y)
   }
 
@@ -637,6 +705,8 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
     add(sprintf("%s0[%s,%s]", pre, f1, f2), "r0", pr = p)
     for (q in which(cor_mod[p, ])) add(sprintf("%s1[%s,%s,%s]", pre, f1, f2, moderators[q]), "r1", q = q, pr = p)
   }
+  for (j in which(rowSums(sm) > 0)) for (q in which(sm[j, ])) for (k in 2:(K[j] - 1L))
+    add(sprintf("gap[%s,%d,%s]", items[j], k, moderators[q]), "gap", j, q = q, k = k)
   pt <- data.frame(name = vapply(rows, `[[`, "", "name"), block = vapply(rows, `[[`, "", "block"),
                    item = vapply(rows, function(r) as.integer(r$item), 1L),
                    factor = vapply(rows, function(r) as.integer(r$factor), 1L),
@@ -655,6 +725,7 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
   structure(list(Y = Y, X = X, K = K, levels = levels_list, items = items, moderators = moderators,
                  factors = factors, P = P, Q = Q, D = D, N = nrow(Y), loadings = loadings,
                  loading_mod = lm, threshold_mod = tm, mean_mod = mean_mod, var_mod = var_mod,
+                 threshold_spacing = threshold_spacing, spacing_mod = sm, spacing_issues = spacing_issues,
                  cor_mod = cor_mod, pairs = pairs, npair = npair, cov_param = cov_param,
                  identification = identification, markers = mk_idx, cont = cont, resvar_mod = rm_,
                  experimental_cor = isTRUE(experimental_cor), design = des$design, moddata = moddata, par = pt,
@@ -1574,8 +1645,9 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
 #'   `"beta[Aliens,Male]"`) or labels as in [summary.mofia()] (e.g.
 #'   `"Aliens ~ Male"`, `"UB =~ Aliens x Age"`, `"log var(UB) ~ Male"`; spaces
 #'   around `~`, `=~` and `~~` do not matter). Only moderation effects can be
-#'   removed: `lambda1`, `beta`, `gamma`, `delta`, `zcor1`/`cov1` and `omega`
-#'   parameters.
+#'   removed: `lambda1`, `beta`, `gamma`, `delta`, `zcor1`/`cov1`, `omega` and
+#'   `gap` parameters. Drop all gap slopes for a given item and moderator
+#'   together. Dropping its common shift (`beta`) leaves its gap slopes intact.
 #' @return A `mofia_model`.
 #' @examples
 #' data(parabelief)
@@ -1590,6 +1662,7 @@ mofia_drop <- function(model, drop) {
   if (inherits(model, "mofia")) model <- model$model
   lm <- model$loading_mod; tm <- model$threshold_mod; mm <- model$mean_mod
   vm <- model$var_mod; cm <- model$cor_mod; rm_ <- model$resvar_mod
+  sm <- model$spacing_mod
   # the parameter table holds the indices; names are not parsed (items and formula terms may contain ',' or '[')
   pt <- model$par
   given <- as.character(drop)
@@ -1604,9 +1677,15 @@ mofia_drop <- function(model, drop) {
     else if (b == "delta") vm[d, q] <- FALSE
     else if (b == "r1") cm[pt$pair[k], q] <- FALSE
     else if (b == "omega") rm_[j, q] <- FALSE
-    else stop("Only moderation effects can be dropped (lambda1, beta, gamma, delta, zcor1/cov1, omega): ", shown)
+    else if (b == "gap") {
+      needed <- pt$name[pt$block == "gap" & pt$item %in% j & pt$mod %in% q]
+      if (!all(needed %in% drop))
+        stop("Drop all gap slopes for an item and moderator together: ", paste(needed, collapse = ", "), call. = FALSE)
+      sm[j, q] <- FALSE
+    } else stop("Only moderation effects can be dropped (lambda1, beta, gamma, delta, zcor1/cov1, omega, gap): ", shown)
   }
-  .rebuild(model, loading_mod = lm, threshold_mod = tm, mean_mod = mm, var_mod = vm, cor_mod = cm, resvar_mod = rm_)
+  .rebuild(model, loading_mod = lm, threshold_mod = tm, mean_mod = mm, var_mod = vm, cor_mod = cm,
+           resvar_mod = rm_, spacing_mod = sm)
 }
 
 # rebuild a model from its own data with changed moderation patterns. With
@@ -1622,6 +1701,7 @@ mofia_drop <- function(model, drop) {
   dat <- data.frame(Y, model$X, check.names = FALSE)
   args <- list(data = dat, items = model$items, moderators = model$moderators, loadings = model$loadings,
                factors = model$factors, loading_mod = model$loading_mod, threshold_mod = model$threshold_mod,
+               threshold_spacing = model$threshold_spacing %||% "constant", spacing_mod = model$spacing_mod,
                mean_mod = model$mean_mod, var_mod = model$var_mod, cor_mod = model$cor_mod,
                cov_param = model$cov_param, identification = model$identification,
                markers = if (identical(model$identification, "marker")) model$items[model$markers] else NULL,
@@ -1630,7 +1710,8 @@ mofia_drop <- function(model, drop) {
   args <- utils::modifyList(args, list(...))
   # internally the old names of the specifications (those of the model's components); mofia_model() takes the new ones
   dep <- c(loading_mod = "loading_moderation", threshold_mod = "threshold_moderation", mean_mod = "mean_moderation",
-           var_mod = "var_moderation", cor_mod = "cor_moderation", resvar_mod = "resvar_moderation")
+           var_mod = "var_moderation", cor_mod = "cor_moderation", resvar_mod = "resvar_moderation",
+           spacing_mod = "spacing_moderation")
   rc <- model$rescor
   if (!is.null(rc)) {      # the residual factor is added again by mofia_model(): pass the substantive parts only
     keep <- setdiff(seq_len(model$D), rc$factor); rcp <- model$pairs[, 1] == rc$factor | model$pairs[, 2] == rc$factor
@@ -1656,12 +1737,16 @@ print.mofia_model <- function(x, ...) {
   cat(sprintf("  moderators: %s\n", if (x$Q) paste(x$moderators, collapse = ", ") else "none"))
   if (length(x$design$scaling)) cat(sprintf("  standardized: %s\n", paste(names(x$design$scaling), collapse = ", ")))
   cat(sprintf("  identification: %s; %d free parameters\n", x$identification, nrow(x$par)))
+  if (any(x$spacing_mod)) cat(sprintf("  threshold spacing: %s (centered on the average threshold)\n", x$threshold_spacing))
+  if (length(sp <- .spacing_only_items(x)))
+    cat(sprintf("  invariant loading and average threshold, moderated spacing: %s\n", paste(sp, collapse = ", ")))
   tab <- table(factor(x$par$block, levels = c("tau", "nu0", "lambda0", "lambda1", "beta", "omega0", "omega",
-                                              "gamma", "delta0", "delta", "r0", "r1", "psi")))
+                                              "gamma", "delta0", "delta", "r0", "r1", "psi", "gap")))
   lab <- c(tau = "thresholds", nu0 = "intercepts", lambda0 = "loadings", lambda1 = "loading moderation",
            beta = "threshold/intercept moderation", omega0 = "residual variances", omega = "residual-variance moderation",
            gamma = "factor-mean moderation", delta0 = "baseline factor variances", delta = "factor-variance moderation",
-           r0 = "factor correlations", r1 = "correlation moderation", psi = "residual-factor variance")
+           r0 = "factor correlations", r1 = "correlation moderation", psi = "residual-factor variance",
+           gap = "threshold spacing moderation")
   tab <- tab[tab > 0]
   for (b in names(tab)) cat(sprintf("    %-32s %d\n", lab[[b]], tab[[b]]))
   if (!is.null(rc <- x$rescor))

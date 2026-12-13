@@ -10,7 +10,8 @@ mofia_score_test(
   candidates = NULL,
   by = c("parameter", "item"),
   se = c("MLR", "ML"),
-  adjust = "holm"
+  adjust = "holm",
+  include_spacing = FALSE
 )
 
 \method{print}{mofia_score_test}(x, n = 20, digits = 3, ...)
@@ -24,16 +25,22 @@ moderation effects the model does not contain: loading and
 threshold/intercept moderation for every item, residual-variance
 moderation for continuous items, factor mean and variance moderation, and
 correlation moderation (two factors). Marker loadings are never
-candidates.}
+candidates. Naming a spacing slope explicitly, e.g.
+\code{"gap[y2,2,x]"} for the first gap, opts into testing that slope.}
 
 \item{by}{\code{"parameter"} (one 1-df test per candidate) or \code{"item"} (one test
 per item and parameter type, jointly over all moderators, e.g. all
-threshold moderation of one item).}
+threshold moderation of one item). For spacing, this groups the
+requested gaps and moderators of each item into one test.}
 
 \item{se}{\code{"MLR"} (robust, default) or \code{"ML"} statistic for the p-values.}
 
 \item{adjust}{Method for adjusted p-values across the tests, passed to
 \code{\link[stats:p.adjust]{stats::p.adjust()}} (one of \link[stats:p.adjust]{stats::p.adjust.methods}).}
+
+\item{include_spacing}{If \code{TRUE} and \code{candidates} is omitted, include all
+omitted ordinal spacing slopes, including those on anchors. The default
+\code{FALSE} preserves the original family of tests and multiplicity correction.}
 
 \item{x}{A \code{mofia_score_test} object.}
 
@@ -55,7 +62,8 @@ its test, or all of them if the rest cannot be tested jointly either.
 data, judged in the model with the candidate added: one that would have
 no finite estimate or would not be informed by the data (see
 \code{separation} in \code{\link[=mofia_model]{mofia_model()}}), or whose addition would leave a fitted
-parameter without an estimate (\code{""} otherwise). Its row is kept.
+parameter without an estimate. It also flags a spacing block with
+insufficient support in the data (\code{""} otherwise). Its row is kept.
 Whether a parameter can be tested is judged from the per-person scores and
 does not depend on the units of its moderator, nor on its origin when the
 parameter's baseline is free. A factor-mean candidate (baseline fixed at
@@ -86,6 +94,13 @@ on their own are left out of the group's test; a test is reported as \code{NA}
 if it is (still) not identified, or if
 the log-likelihood is not finite within a finite-difference step of the
 estimates in the direction of one of its parameters.
+
+A model without spacing slopes is screened using additive changes in
+threshold gaps. With existing spacing slopes, tests and expected changes
+use the fitted form (gaps or log gaps). Individual tests are local
+directions in the full item-by-moderator spacing block. They are withheld
+if the block cannot be fitted because of rank or empty-category problems.
+The calibration study above did not include spacing tests.
 }
 \section{Statistics}{
 

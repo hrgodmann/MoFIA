@@ -94,13 +94,18 @@
 #'   threshold/intercept moderation for every item, residual-variance
 #'   moderation for continuous items, factor mean and variance moderation, and
 #'   correlation moderation (two factors). Marker loadings are never
-#'   candidates.
+#'   candidates. Naming a spacing slope explicitly, e.g.
+#'   `"gap[y2,2,x]"` for the first gap, opts into testing that slope.
 #' @param by `"parameter"` (one 1-df test per candidate) or `"item"` (one test
 #'   per item and parameter type, jointly over all moderators, e.g. all
-#'   threshold moderation of one item).
+#'   threshold moderation of one item). For spacing, this groups the
+#'   requested gaps and moderators of each item into one test.
 #' @param se `"MLR"` (robust, default) or `"ML"` statistic for the p-values.
 #' @param adjust Method for adjusted p-values across the tests, passed to
 #'   [stats::p.adjust()] (one of [stats::p.adjust.methods]).
+#' @param include_spacing If `TRUE` and `candidates` is omitted, include all
+#'   omitted ordinal spacing slopes, including those on anchors. The default
+#'   `FALSE` preserves the original family of tests and multiplicity correction.
 #' @return A data frame (class `mofia_score_test`) sorted by the statistic, with columns `test`,
 #'   `parameters`, `df`, `statistic`, `p`, `p_adj`, `statistic_ML` and (for
 #'   single parameters) `epc`, or (for item groups) `not_tested`: the
@@ -112,7 +117,8 @@
 #'   data, judged in the model with the candidate added: one that would have
 #'   no finite estimate or would not be informed by the data (see
 #'   `separation` in [mofia_model()]), or whose addition would leave a fitted
-#'   parameter without an estimate (`""` otherwise). Its row is kept.
+#'   parameter without an estimate. It also flags a spacing block with
+#'   insufficient support in the data (`""` otherwise). Its row is kept.
 #'   Whether a parameter can be tested is judged from the per-person scores and
 #'   does not depend on the units of its moderator, nor on its origin when the
 #'   parameter's baseline is free. A factor-mean candidate (baseline fixed at
@@ -142,10 +148,19 @@
 #'   if it is (still) not identified, or if
 #'   the log-likelihood is not finite within a finite-difference step of the
 #'   estimates in the direction of one of its parameters.
+#'
+#'   A model without spacing slopes is screened using additive changes in
+#'   threshold gaps. With existing spacing slopes, tests and expected changes
+#'   use the fitted form (gaps or log gaps). Individual tests are local
+#'   directions in the full item-by-moderator spacing block. They are withheld
+#'   if the block cannot be fitted because of rank or empty-category problems.
+#'   The calibration study above did not include spacing tests.
 #' @export
 mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item"), se = c("MLR", "ML"),
-                             adjust = "holm") {
+                             adjust = "holm", include_spacing = FALSE) {
   by <- match.arg(by); se <- match.arg(se); adjust <- match.arg(adjust, stats::p.adjust.methods)
+  if (!isTRUE(include_spacing) && !identical(include_spacing, FALSE))
+    stop("'include_spacing' must be TRUE or FALSE.", call. = FALSE)
   if (!inherits(fit, "mofia")) stop("'fit' must be a fitted mofia object.")
   if (is.null(fit$vcov)) stop("No information matrix available: ", fit$se_note %||% "fit with compute_se = TRUE", ".", call. = FALSE)
   if (!isTRUE(fit$converged))
@@ -166,8 +181,9 @@ mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item")
                            "separated, the score tests are not valid."),
                     paste(fit$large_shift$parameters, collapse = "; ")), call. = FALSE)
   model <- fit$model
-  full <- .full_moderation(model)                      # all candidates, with their indices in its parameter table
-                                                        # (mofia_model() refuses ambiguous parameter names)
+  # A named candidate opts into that test even when the automatic screen excludes spacing.
+  gaps <- if (is.null(candidates)) include_spacing else any(startsWith(as.character(candidates), "gap["), na.rm = TRUE)
+  full <- .full_moderation(model, include_spacing = gaps)
   if (is.null(candidates)) candidates <- setdiff(full$par$name, model$par$name)
   candidates <- unique(candidates)
   if (!length(candidates)) stop("No candidate parameters to test.")
@@ -217,6 +233,7 @@ mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item")
     k <- match(a, pe$name); b <- pe$block[k]
     base <- pe$name[pe$name %in% p0 & pe$item %in% pe$item[k] &
                     (if (b == "beta") pe$block %in% c("tau", "nu0")
+                     else if (b == "gap") pe$block == "tau"
                      else if (b == "lambda1") pe$block == "lambda0" & pe$factor %in% pe$factor[k]
                      else if (b == "omega") pe$block == "omega0"
                      else if (b == "delta") pe$block == "delta0" & pe$factor %in% pe$factor[k]
@@ -269,7 +286,16 @@ mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item")
     list(df = length(a), MLR = unname(T_r), ML = unname(T_ml), epc = unname(epc), not_tested = "", indefinite = !pd)
   }
   res <- lapply(groups, function(a) {
-    sr <- sep_reason(a)
+    sr <- if (any(ext$spacing_mod)) .candidate_spacing_support(model, ext, a)
+    remaining <- setdiff(a, sr$drop)
+    if (length(remaining)) {
+      sep <- sep_reason(remaining)
+      if (is.null(sr)) sr <- sep
+      else if (length(sep$drop)) {
+        sr$drop <- c(sr$drop, sep$drop)
+        sr$why <- paste(sr$why, sep$why, sep = "; ")
+      }
+    }
     if (!length(sr$drop)) return(c(one(a), reason = ""))
     if (all(a %in% sr$drop))
       return(list(df = 0, MLR = NA_real_, ML = NA_real_, epc = NA_real_, not_tested = paste(a, collapse = ", "),
@@ -304,6 +330,8 @@ mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item")
     a <- setdiff(groups[[g]], strsplit(res[[g]]$not_tested, ", ", fixed = TRUE)[[1]])
     if (!length(a)) a <- groups[[g]]                    # none tested (df 0): labelled by all of them
     r <- ext$par[match(a, ext$par$name), , drop = FALSE]
+    if (r$block[1] == "gap" && length(unique(r$k)) > 1)
+      return(paste(.par_labels(r, ext)$inline, collapse = ", "))
     .par_label(r$block[1], r$item[1], r$factor[1], r$pair[1], r$k[1],
                paste(ext$moderators[r$mod], collapse = " + "), ext, r$name[1])[3]
   }, ""), .score_key(vapply(groups, paste, "", collapse = ", "), nt))
@@ -348,7 +376,9 @@ print.mofia_score_test <- function(x, n = 20, digits = 3, ...) {
   sep_rows <- if ("reason" %in% names(x)) x$reason[k][!is.na(x$reason[k]) & nzchar(x$reason[k])] else character(0)
   nt <- setdiff(nt, nt[nt %in% x$not_tested[k][!is.na(x$reason[k]) & nzchar(x$reason[k])]])
   if (length(nt)) cat("Not tested, as not identified on their own: ", paste(nt, collapse = ", "), "\n", sep = "")
-  if (length(sep_rows)) cat("Not tested because of separation in the data: ", paste(sep_rows, collapse = "; "), "\n", sep = "")
+  spacing <- startsWith(sep_rows, "spacing block")
+  if (any(spacing)) cat("Insufficient support for ", paste(sep_rows[spacing], collapse = "; "), "\n", sep = "")
+  if (any(!spacing)) cat("Not tested because of separation in the data: ", paste(sep_rows[!spacing], collapse = "; "), "\n", sep = "")
   if (any(is.na(x$statistic[k]) & !is.na(x$test[k]))) cat("NA: cannot be tested in this model, e.g. the effects of an anchor item, or a factor-mean or -variance",
       "effect of a moderator far from 0 (center it); see ?mofia_score_test.\n")
   more <- c(parameters = "the parameter names (column parameters)", statistic_ML = "the ML statistic (statistic_ML)")
@@ -381,7 +411,7 @@ rbind.mofia_score_test <- function(..., deparse.level = 1)
                    deparse.level = deparse.level))
 
 # all moderation effects a model could have but does not
-.full_moderation <- function(model) {                 # the model with every moderation effect a test can add
+.full_moderation <- function(model, include_spacing = FALSE) {
   lm <- model$loading_mod; lm[] <- TRUE; lm <- lm & array(model$loadings, dim(lm))
   if (identical(model$identification, "marker"))
     for (d in seq_len(model$D)) lm[model$markers[d], d, ] <- FALSE
@@ -390,31 +420,39 @@ rbind.mofia_score_test <- function(..., deparse.level = 1)
   mm <- model$mean_mod; mm[] <- TRUE; vm <- model$var_mod; vm[] <- TRUE
   Dsub <- model$D - !is.null(model$rescor)           # the residual factor has no correlations to moderate
   cm <- model$cor_mod; if (Dsub == 2 || isTRUE(model$experimental_cor)) cm[] <- TRUE
+  sm <- model$spacing_mod %||% (tm & FALSE)           # older models have no spacing fields
+  form <- model$threshold_spacing %||% "constant"
+  if (include_spacing && model$Q && any(model$K > 2L)) {
+    if (!any(sm)) form <- "linear"
+    sm[!model$cont & model$K > 2L, ] <- TRUE
+  }
   .rebuild(model, loading_mod = lm, threshold_mod = tm, mean_mod = mm, var_mod = vm, cor_mod = cm,
-           resvar_mod = rm_, check_identification = FALSE)
+           resvar_mod = rm_, spacing_mod = sm, threshold_spacing = form, check_identification = FALSE)
 }
 
 # model with the given moderation parameters added
 # the model with the candidates added; their indices come from the parameter table of the fully moderated model
 # (names are not parsed: items and formula terms may contain ',' or '[')
-.add_params <- function(model, names, full = .full_moderation(model)) {
+.add_params <- function(model, names, full = .full_moderation(model, any(startsWith(names, "gap[")))) {
   lm <- model$loading_mod; tm <- model$threshold_mod; mm <- model$mean_mod
   vm <- model$var_mod; cm <- model$cor_mod; rm_ <- model$resvar_mod
+  sm <- model$spacing_mod %||% (tm & FALSE)
   pt <- full$par
   for (n in names) {
     k <- match(n, pt$name)
-    if (is.na(k) || !pt$block[k] %in% c("lambda1", "beta", "gamma", "delta", "r1", "omega"))
+    if (is.na(k) || !pt$block[k] %in% c("lambda1", "beta", "gap", "gamma", "delta", "r1", "omega"))
       stop("Not a moderation parameter of this model: ", n, call. = FALSE)
     b <- pt$block[k]; j <- pt$item[k]; d <- pt$factor[k]; q <- pt$mod[k]
     if (b == "lambda1") lm[j, d, q] <- TRUE
     else if (b == "beta") tm[j, q] <- TRUE
+    else if (b == "gap") sm[j, q] <- TRUE     # unrequested slopes in this block stay at zero
     else if (b == "gamma") mm[d, q] <- TRUE
     else if (b == "delta") vm[d, q] <- TRUE
     else if (b == "r1") cm[pt$pair[k], q] <- TRUE
     else rm_[j, q] <- TRUE
   }
   .rebuild(model, loading_mod = lm, threshold_mod = tm, mean_mod = mm, var_mod = vm, cor_mod = cm, resvar_mod = rm_,
-           check_identification = FALSE)
+           spacing_mod = sm, threshold_spacing = full$threshold_spacing, check_identification = FALSE)
 }
 
 # loadings fixed at 1 (not coefficients): markers, and the residual factor of a residual correlation (items x factors)
@@ -442,6 +480,37 @@ rbind.mofia_score_test <- function(..., deparse.level = 1)
   if (!length(touched)) return(NULL)
   .separation_flags(model$Y, model$X, tm, lm, model$loadings, .fixed_loadings(model), pt, model$items,
                     model$moderators, only = unique(touched))
+}
+
+# The full candidate model is for derivatives only. Judge the data support
+# of one proposed block in the restricted model, including cases where it is
+# the location effect that would make an existing gap block unsupported.
+.candidate_spacing_support <- function(model, ext, a) {
+  r <- ext$par[match(a, ext$par$name), , drop = FALSE]
+  if (!r$block[1] %in% c("gap", "beta")) return(NULL)
+  j <- r$item[1]
+  tm <- model$threshold_mod
+  sm <- model$spacing_mod %||% (tm & FALSE)
+  if (r$block[1] == "beta" && !any(sm[j, ])) return(NULL)
+  sm[-j, ] <- FALSE
+  issue <- function(q) {
+    if (r$block[1] == "gap") sm[j, q] <- TRUE else tm[j, q] <- TRUE
+    z <- .spacing_issues(model$Y, model$X, tm, sm, model$items, model$moderators)
+    paste(z$message[z$severity == "error"], collapse = " ")
+  }
+  q <- unique(r$mod)
+  # Apply the same marginal exclusions to individual and grouped screens,
+  # then check the remaining design for problems that arise only jointly.
+  fail <- vapply(q, issue, "")
+  bad <- nzchar(fail)
+  drop <- a[r$mod %in% q[bad]]
+  if (sum(!bad) > 1L) {
+    joint <- issue(q[!bad])
+    if (nzchar(joint)) { drop <- a; fail <- c(fail, joint) }
+  }
+  if (!length(drop)) return(NULL)
+  list(drop = drop, why = paste0("spacing block ", paste(drop, collapse = ", "), " (",
+                                 paste(unique(fail[nzchar(fail)]), collapse = "; "), ")"))
 }
 
 # group label: parameter type and item/factor (all moderators together)

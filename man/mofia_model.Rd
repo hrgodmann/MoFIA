@@ -31,7 +31,9 @@ mofia_model(
   mean_mod,
   var_mod,
   cor_mod,
-  resvar_mod
+  resvar_mod,
+  threshold_spacing = c("constant", "linear", "loglinear"),
+  spacing_moderation = NULL
 )
 }
 \arguments{
@@ -118,20 +120,42 @@ lines). Items are then taken from the syntax. The same as giving the string
 as \code{loadings}; give one of the two.}
 
 \item{anchors}{Names of anchor items: items whose loadings and
-thresholds/intercepts do not depend on the moderators. With
+average thresholds or intercepts do not depend on the moderators. With
 \code{loading_moderation = TRUE} or \code{threshold_moderation = TRUE}, all items except the
 anchors are moderated; an anchor that \code{loading_moderation} or \code{threshold_moderation}
 names explicitly is an error. With marker identification, each factor's
-default marker is its first anchor. Residual variances (\code{resvar_moderation}) are
-not affected. See \emph{Identification} and \code{\link[=mofia_invariance]{mofia_invariance()}}.}
+default marker is its first anchor. Residual variances (\code{resvar_moderation})
+and explicitly selected spacing effects can still vary. See
+\emph{Identification} and \code{\link[=mofia_invariance]{mofia_invariance()}}.}
 
 \item{loading_mod, threshold_mod, mean_mod, var_mod, cor_mod, resvar_mod}{Deprecated names of \code{loading_moderation}, \code{threshold_moderation},
 \code{mean_moderation}, \code{var_moderation}, \code{cor_moderation} and
 \code{resvar_moderation} (still accepted, with a warning).}
+
+\item{threshold_spacing}{\code{"constant"} (default), \code{"linear"} or \code{"loglinear"}.
+See \emph{Ordinal threshold spacing} for the interpretation and restrictions.}
+
+\item{spacing_moderation}{With nonconstant spacing, \code{NULL} follows
+\code{threshold_moderation} for ordinal items with at least three observed
+categories, after excluding anchors. \code{TRUE} selects all such items,
+including anchors. To choose a subset, give item names, a named list
+or an items by moderators matrix as for \code{threshold_moderation}. Each
+selected item and moderator contributes one slope for every gap.
+\code{FALSE} selects none. Spacing slopes require nonconstant
+\code{threshold_spacing} and cannot be specified for binary or continuous items.
+\code{\link[=mofia_invariance]{mofia_invariance()}} has the opposite default: there the anchors' gaps
+vary too, and an anchor keeps only its loading and average threshold
+invariant.}
 }
 \value{
 An object of class \code{mofia_model}. Among its components:
 \describe{
+\item{\code{threshold_spacing}, \code{spacing_mod}}{The spacing form and the
+logical items by moderators matrix of selected spacing effects.}
+\item{\code{spacing_issues}}{A data frame of spacing support warnings,
+empty when none are found. Warnings of class \code{"mofia_spacing_warning"}
+and errors of class \code{"mofia_spacing_error"} carry the diagnostics in
+\verb{$issues}.}
 \item{\code{cases}}{Which input rows were fitted: \code{index} (positions in
 \code{data}, in the order of the fitted cases), \code{names} (their row names),
 \code{n_input} (rows of \code{data}), \code{excluded_moderator} and
@@ -215,12 +239,39 @@ and a moderator shift \eqn{\nu_{ij} = x_i'\beta_j}. For a categorical item
 \deqn{P(y_{ij} \ge k \mid \eta_i) = F(\nu_{ij} + \lambda_{ij}'\eta_i - \tau_{jk}),}
 with \eqn{F} the logistic or standard normal distribution function, so a
 positive \eqn{\beta} shifts all thresholds of the item down (uniform DIF).
-The shift is the same for all thresholds of an item: the spacing of the
-thresholds does not depend on the moderators. Category-specific threshold
-moderation is not part of the model, and tests of \eqn{\beta} (Wald,
-likelihood-ratio, score) do not test that larger alternative.
+By default this is the only threshold moderation. The optional
+spacing model below also allows the distances between adjacent thresholds
+to vary. A test of \eqn{\beta} alone concerns only their average location.
 A continuous item is normal with mean \eqn{\nu_{0j} + \nu_{ij} + \lambda_{ij}'\eta_i}
 and residual variance \eqn{\exp(\omega_{0j} + x_i'\omega_j)}.
+}
+
+\section{Ordinal threshold spacing}{
+
+An item with \eqn{K \ge 3} observed categories has \eqn{K-1} thresholds and
+\eqn{K-2} gaps. For gap \eqn{k}, between thresholds \eqn{k-1} and \eqn{k},
+let \eqn{d_k = \tau_k - \tau_{k-1}} be the gap at the moderator origin.
+The gap at \eqn{x} is \eqn{d_k + x'g_k} for \code{"linear"} and
+\eqn{d_k \exp(x'g_k)} for \code{"loglinear"}. The thresholds are reconstructed
+from these gaps so their average, before the common shift, remains the
+average of the baseline thresholds. Thus the effective average threshold
+changes by \eqn{-x'\beta}. Setting all \eqn{g_k} to zero recovers the
+common-shift model. With a binary moderator, free shift and gap effects allow
+any two ordered sets of thresholds at moderator values 0 and 1.
+
+Linear gaps must stay positive at the fitted moderator values and can cross
+zero when extrapolating. Loglinear gaps are positive for every finite linear
+predictor in exact arithmetic. Their slopes are log gap ratios per unit of
+the moderator. These two forms generally differ for continuous moderators.
+
+The design of the gap effects, including an intercept, must have full rank
+among respondents to the item. When each distinct spacing profile has its
+own free gaps (a saturated design), an empty interior category permits its
+two cutpoints to move together without changing their average. The fit then
+lacks a unique interior optimum. Empty tails are checked as well. These
+checks are sufficient to flag some failures and cannot detect every form
+of separation. In particular, sparse or empty categories within a group of
+a more complex design warrant checking the fitted gaps and their sensitivity.
 }
 
 \section{Specifying moderation}{
@@ -253,7 +304,7 @@ recycled.
 
 Fixing the baseline factor mean and variance (or a marker loading) does not
 identify every moderation pattern. If a factor's mean and the
-thresholds/intercepts of \emph{all} its items depend on the same moderator, a
+threshold locations or intercepts of \emph{all} its items depend on the same moderator, a
 shift of the factor mean cannot be told apart from equal shifts of all
 items; likewise for the factor variance and \emph{all} loadings. Keep at least
 one anchor item per factor and moderator whose parameters are not moderated.
@@ -292,7 +343,8 @@ contribute the likelihood of their observed items (missing at random).
 \code{tau[item,k]} thresholds; \code{nu0[item]} intercepts of continuous items;
 \code{lambda0[item,factor]} baseline loadings; \code{lambda1[item,factor,moderator]}
 loading moderation; \code{beta[item,moderator]} threshold/intercept moderation
-(DIF); \code{omega0[item]}, \code{omega[item,moderator]} log residual variances of
+(DIF); \code{gap[item,k,moderator]} slope of the gap (or log gap) ending at
+threshold \code{k}; \code{omega0[item]}, \code{omega[item,moderator]} log residual variances of
 continuous items; \code{gamma[factor,moderator]} factor-mean moderation;
 \code{delta0[factor]} baseline log factor variance (marker identification only);
 \code{delta[factor,moderator]} factor-variance moderation; \code{zcor0[f1,f2]},

@@ -13,8 +13,9 @@ mofia_drop(model, drop)
 \code{"beta[Aliens,Male]"}) or labels as in \code{\link[=summary.mofia]{summary.mofia()}} (e.g.
 \code{"Aliens ~ Male"}, \code{"UB =~ Aliens x Age"}, \code{"log var(UB) ~ Male"}; spaces
 around \code{~}, \verb{=~} and \verb{~~} do not matter). Only moderation effects can be
-removed: \code{lambda1}, \code{beta}, \code{gamma}, \code{delta}, \code{zcor1}/\code{cov1} and \code{omega}
-parameters.}
+removed: \code{lambda1}, \code{beta}, \code{gamma}, \code{delta}, \code{zcor1}/\code{cov1}, \code{omega} and
+\code{gap} parameters. Drop all gap slopes for a given item and moderator
+together. Dropping its common shift (\code{beta}) leaves its gap slopes intact.}
 }
 \value{
 A \code{mofia_model}.

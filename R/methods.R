@@ -78,6 +78,9 @@ print.mofia <- function(x, digits = 3, ...) {
                 q <- x$quadrature; k <- nrow(q)
                 sprintf(" (check: logLik changes by %.1e with %d nodes)", q$logLik[k] - q$logLik[k - 1], q$nq[k])
               } else ""))
+  if (any(m$par$block == "gap"))
+    cat(sprintf("  Threshold spacing varies by moderator (%s) for %s.\n", m$threshold_spacing,
+                paste(m$items[rowSums(m$spacing_mod) > 0], collapse = ", ")))
   cat(sprintf("  logLik = %.3f, AIC = %.2f, BIC = %.2f\n", x$loglik, stats::AIC(x), stats::BIC(x)))
   status <- x$status %||% "ok"
   cat(sprintf("  %s%s\n", if (isTRUE(x$converged)) "Converged" else "NOT converged",
@@ -178,6 +181,14 @@ print.mofia <- function(x, digits = 3, ...) {
 #'   the baseline variances on the variance scale (exp of `omega0` and
 #'   `delta0`, with delta-method standard errors); their moderation stays on
 #'   the log scale, as in the model.
+#'
+#'   With moderated threshold spacing, `beta` describes the common location
+#'   shift. A positive coefficient lowers the mean of the item's cutpoints.
+#'   Each `gap[item,k,moderator]` describes the spacing between thresholds
+#'   `k - 1` and `k`. For example, `Aliens|t2-t1 ~ Age` gives the change in
+#'   the first spacing per unit of Age on the design scale. Under loglinear
+#'   spacing, `log(Aliens|t2-t1) ~ Age` gives the change in its log. Exponentiate
+#'   this coefficient to obtain the spacing ratio per unit of Age.
 #' @examples
 #' data(parabelief)
 #' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
@@ -251,6 +262,7 @@ print.summary.mofia <- function(x, digits = 3, ...) {
   # together as variances
   groups <- list(tau = "Thresholds", nu0 = "Intercepts", lambda0 = "Loadings (baseline)",
                  lambda1 = "Loading moderation", beta = "Threshold/intercept moderation (DIF)",
+                 gap = "Threshold spacing moderation (linear)",
                  var0 = "Variances (baseline)", omega = "Residual-variance moderation (log scale)",
                  gamma = "Factor-mean moderation", delta = "Factor-variance moderation (log scale)",
                  r0 = "Factor correlations (baseline)",
@@ -258,6 +270,14 @@ print.summary.mofia <- function(x, digits = 3, ...) {
   if (identical(x$fit$model$cov_param, "linear")) { groups$r0 <- "Factor covariances (baseline)"; groups$r1 <- "Factor-covariance moderation" }
   if (identical(x$fit$model$cov_param, "fisherz")) { groups$r0 <- "Factor correlations (baseline, Fisher z)"; groups$r1 <- "Factor-correlation moderation (Fisher z)" }
   tab <- x$coefficients; m <- x$fit$model
+  if (any(tab$type == "gap")) {
+    groups$tau <- "Thresholds (baseline)"
+    groups$beta <- "Threshold location/intercept moderation (DIF)"
+    if (identical(m$threshold_spacing, "loglinear")) groups$gap <- "Threshold spacing moderation (log scale)"
+    if (length(sp <- .spacing_only_items(m)))
+      cat("Invariant loading and average threshold, moderated spacing (e.g. anchors in mofia_invariance()): ",
+          paste(sp, collapse = ", "), "\n", sep = "")
+  }
   i <- match(rownames(tab), m$par$name)              # NA: the residual correlation, a derived row
   lab <- .par_labels(m$par, m)[i, , drop = FALSE]
   d <- match(rownames(tab), x$boundary_rows$name); k <- !is.na(d)   # derived rows: a group's variance (boundary)
@@ -282,6 +302,11 @@ print.summary.mofia <- function(x, digits = 3, ...) {
       cat(sprintf("\n%s:\n", bl$title))
       .print_rows(bl$row, bl$cols, head = bl$head, indent = "    ", w = w, cw = cw)
     }
+  }
+  if (!is.null(blocks$gap)) {
+    cat("\nA positive threshold location effect lowers the mean cutpoint. Spacing effects preserve that mean.\n")
+    if (identical(m$threshold_spacing, "loglinear"))
+      cat("Exponentiate a log spacing coefficient for the spacing ratio per unit of the moderator.\n")
   }
   if (!is.null(blocks$var0))
     cat("\nVariances (baseline) are exp(omega0) and exp(delta0) of coef(), with delta-method standard errors.",
@@ -345,6 +370,11 @@ print.summary.mofia <- function(x, digits = 3, ...) {
          lambda0 = c(sprintf("%s =~", fa), it, sprintf("%s =~ %s", fa, it)),
          lambda1 = c(sprintf("%s =~ %s", fa, it), m, sprintf("%s =~ %s x %s", fa, it, mx)),
          beta    = c(sprintf("%s ~", it), m, sprintf("%s ~ %s", it, m)),
+         gap     = {
+           label <- sprintf("%s|t%d-t%d", it, k, k - 1L)
+           if (identical(model$threshold_spacing, "loglinear")) label <- sprintf("log(%s)", label)
+           c(paste(label, "~"), m, paste(label, "~", m))
+         },
          omega0  = c(NA, paste0(".", it), sprintf("var(.%s)", it)),
          omega   = c(sprintf(".%s ~", it), m, sprintf("log var(.%s) ~ %s", it, m)),
          gamma   = c(sprintf("%s ~", fa), m, sprintf("%s ~ %s", fa, m)),

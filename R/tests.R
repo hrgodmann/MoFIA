@@ -34,8 +34,13 @@
 #' @details Both models must be fitted to the same cases and item responses,
 #'   use the same link for categorical items, and have converged (positive
 #'   definite information, see [mofia()]); every moderator of `fit0` must be a
-#'   moderator of `fit1` with the same values. Otherwise the test stops with the
-#'   reason. A comparison also needs the maximum of both models to be
+#'   moderator of `fit1` with the same values. A model without spacing slopes is
+#'   nested in either spacing form at zero slopes, provided the other parameters
+#'   are nested. When the smaller model includes spacing slopes, both models
+#'   must use the same `threshold_spacing` form, even with `check_nested = FALSE`.
+#'   Linear and loglinear slopes have the same names but different meanings.
+#'   The check is conservative even for a two-group design where both forms can
+#'   represent the same positive spacings. A comparison also needs the maximum of both models to be
 #'   verified: it is not available if a fit has not converged, was fitted with
 #'   `compute_se = FALSE`, has its residual correlation at an unverified bound,
 #'   or has separation (`$separation`: the likelihood has no finite maximum, and
@@ -295,6 +300,11 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
   }
   if (is.null(why) && any(!m1$cont) && !identical(fit0$link, fit1$link))
     why <- "they use different links, so their likelihoods are not nested"
+  # Names alone cannot detect a change of gap link. At *no* free gap slopes
+  # the two forms give identical cutpoints, including for older model objects.
+  if (is.null(why) && any(m0$par$block == "gap") &&
+      (!any(m1$par$block == "gap") || !identical(m0$threshold_spacing, m1$threshold_spacing)))
+    why <- "the smaller model has spacing slopes, so both models need the same threshold_spacing form with free slopes"
   # the same residual correlation: the same unordered pair and sign (reversing the items, or the residual factor's
   # direction for a negative pair, gives the same model)
   same_rc <- is.null(m0$rescor) == is.null(m1$rescor) &&
@@ -375,7 +385,8 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
 #'   result lists the tested parameters.
 #' @param items,factors,moderators,type Instead of `params`: test the
 #'   moderation effects that meet all the conditions given. `type` is one or
-#'   more of `"threshold"` (thresholds/intercepts, `beta`), `"loading"`
+#'   more of `"threshold"` (common threshold shift or intercept, `beta`),
+#'   `"spacing"` (ordinal threshold spacings, `gap`), `"loading"`
 #'   (`lambda1`), `"resvar"` (residual variances, `omega`), `"mean"` (factor
 #'   means, `gamma`), `"var"` (factor variances, `delta`) and `"cor"` (factor
 #'   correlations); default: all of them. `items` and `moderators` are names of
@@ -383,8 +394,8 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
 #'   model) or terms of the moderator formula, such as a factor `AgeGroup` for
 #'   all its dummy columns. `factors` selects the effects on these factors and on the
 #'   items that load on them. For example, `items = "Aliens", type =
-#'   "threshold"` tests Aliens' threshold DIF, and `moderators = "Age", type =
-#'   "threshold"` all threshold DIF by Age.
+#'   "threshold"` tests Aliens' common shift. Use
+#'   `type = c("threshold", "spacing")` for their joint test when both are fitted.
 #' @return A data frame (class `mofia_wald`) with the Wald statistic, degrees
 #'   of freedom, p-value and the tested parameters (internal names, as in
 #'   `coef()`); the print method shows them with the labels of
@@ -471,7 +482,8 @@ mofia_wald <- function(fit, params = NULL, se = c("MLR", "ML", "MLF"), informati
 
 # the names of the moderation effects selected by items, factors, moderators and type (see mofia_wald())
 .wald_select <- function(model, nms, items, factors, moderators, type) {
-  types <- c(threshold = "beta", loading = "lambda1", resvar = "omega", mean = "gamma", var = "delta", cor = "r1")
+  types <- c(threshold = "beta", loading = "lambda1", spacing = "gap", resvar = "omega",
+             mean = "gamma", var = "delta", cor = "r1")
   chk <- function(x, what, valid, known) {
     if (is.null(x)) return(invisible())
     if (!is.character(x) || !length(x) || anyNA(x)) stop(sprintf("'%s' must be a character vector.", what), call. = FALSE)
@@ -490,7 +502,7 @@ mofia_wald <- function(fit, params = NULL, se = c("MLR", "ML", "MLF"), informati
   if (!is.null(moderators)) keep <- keep & !is.na(pt$mod) & model$moderators[pt$mod] %in% moderators
   if (!is.null(factors)) {
     on <- vapply(seq_len(nrow(pt)), function(r) {
-      f <- if (pt$block[r] %in% c("beta", "omega")) model$factors[model$loadings[pt$item[r], ]]
+      f <- if (pt$block[r] %in% c("beta", "gap", "omega")) model$factors[model$loadings[pt$item[r], ]]
            else if (pt$block[r] == "r1") model$factors[model$pairs[pt$pair[r], ]]
            else if (!is.na(pt$factor[r])) model$factors[pt$factor[r]] else character()
       any(f %in% factors)

@@ -38,14 +38,16 @@ result lists the tested parameters.}
 
 \item{items, factors, moderators, type}{Instead of \code{params}: test the
 moderation effects that meet all the conditions given. \code{type} is one or
-more of \code{"threshold"} (thresholds/intercepts, \code{beta}), \code{"loading"}
+more of \code{"threshold"} (common threshold shift or intercept, \code{beta}),
+\code{"spacing"} (ordinal threshold spacings, \code{gap}), \code{"loading"}
 (\code{lambda1}), \code{"resvar"} (residual variances, \code{omega}), \code{"mean"} (factor
 means, \code{gamma}), \code{"var"} (factor variances, \code{delta}) and \code{"cor"} (factor
 correlations); default: all of them. \code{items} and \code{moderators} are names of
 items and moderators: columns of the moderator design (\verb{$moderators} of the
 model) or terms of the moderator formula, such as a factor \code{AgeGroup} for
 all its dummy columns. \code{factors} selects the effects on these factors and on the
-items that load on them. For example, \verb{items = "Aliens", type = "threshold"} tests Aliens' threshold DIF, and \verb{moderators = "Age", type = "threshold"} all threshold DIF by Age.}
+items that load on them. For example, \verb{items = "Aliens", type = "threshold"} tests Aliens' common shift. Use
+\code{type = c("threshold", "spacing")} for their joint test when both are fitted.}
 
 \item{x}{A \code{mofia_wald} object.}
 

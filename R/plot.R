@@ -18,6 +18,10 @@
 #' set with `at`. The bands are pointwise. Under variance identification the
 #' factor mean and variance of the reference person (all moderators at 0) are
 #' fixed, so the bands for the factors narrow to zero width there.
+#' If threshold spacing is moderated, the item curves use each profile's
+#' cutpoints. Plotting stops if a requested profile gives unordered or
+#' non-finite cutpoints. With linear spacing, choose `values` and `at` within
+#' the range for which the model gives ordered thresholds.
 #'
 #' @param x A fitted `mofia` object.
 #' @param type `"factors"`, `"loadings"` or `"items"`.
@@ -73,6 +77,7 @@ plot.mofia <- function(x, type = c("factors", "loadings", "items"), moderator = 
   nd <- .reference_data(des, length(grid), at); nd[[moderator]] <- grid
   X <- .design_X(model, nd)
   th <- x$coefficients; pt <- model$par
+  cutpoints <- if (type == "items") .varying_cutpoints(th, model, X)   # only item curves use the cutpoints
   V <- if (type == "items") NULL else tryCatch(vcov(x, se), error = function(e) NULL)
   if (!is.null(V)) V[is.na(V)] <- 0                  # a parameter at a verified boundary: no band contribution
   if (type != "items" && is.null(V)) message("No standard errors available; the plot shows estimates without bands.")
@@ -154,7 +159,7 @@ plot.mofia <- function(x, type = c("factors", "loadings", "items"), moderator = 
   if (!is.null(factor) && !factor %in% model$factors) stop("Unknown factor: ", factor)
   if (is.null(items)) {                                 # default: the moderated items (of the chosen factor)
     on_f <- if (is.null(factor)) rep(TRUE, model$P) else model$loadings[, match(factor, model$factors)]
-    modded <- (apply(model$loading_mod, 1, any) | apply(model$threshold_mod, 1, any)) & on_f
+    modded <- (apply(model$loading_mod, 1, any) | apply(model$threshold_mod, 1, any) | lengths(cutpoints) > 0) & on_f
     items <- model$items[modded]
     if (!length(items)) items <- model$items[on_f]
   }
@@ -185,7 +190,8 @@ plot.mofia <- function(x, type = c("factors", "loadings", "items"), moderator = 
       etal <- lapply(seq_len(model$D), function(e) matrix(if (e == d) eta else 0, 1, length(eta)))
       A <- .item_lp(pr, j, Xg, etal, model$loadings)
       if (model$cont[j]) return(drop(A) + pr$nu0[j])
-      pk <- .cat_probs(A, pr$tau[[j]], x$link)
+      tau <- if (is.null(cutpoints[[j]])) pr$tau[[j]] else cutpoints[[j]][g, ]
+      pk <- .cat_probs(A, tau, x$link)
       Reduce(`+`, Map(function(p, l) p * l, pk, model$levels[[j]]))[1, ]
     })
     graphics::matplot(eta, E, type = "l", lty = 1, lwd = 2, col = cols[seq_along(grid)],

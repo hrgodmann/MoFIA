@@ -72,6 +72,7 @@ moderators (see `?mofia_model`).
 |---|---|---|---|
 | `loading_moderation` | `lambda1[item,factor,mod]` | none | loadings depend on `x` |
 | `threshold_moderation` | `beta[item,mod]` | none | ordinal items: one shift of all thresholds per item and moderator; continuous items: the intercept |
+| `threshold_spacing` and `spacing_moderation` | `gap[item,k,mod]` | constant gaps | linear or log-linear effects on adjacent threshold gaps for ordinal items |
 | `resvar_moderation` | `omega[item,mod]` | none | log residual variances; continuous items only |
 | `mean_moderation` | `gamma[factor,mod]` | all moderators | factor means |
 | `var_moderation` | `delta[factor,mod]` | all moderators | log factor variances |
@@ -82,8 +83,38 @@ moderators (see `?mofia_model`).
 | `standardize` | | `FALSE` | z-scores for continuous moderators; effects per SD |
 
 Thresholds are `tau[item,k]`, baseline loadings `lambda0[item,factor]`.
-Category-specific threshold DIF is not part of the model, so tests of `beta` do
-not test it.
+The common shift `beta` moves the average threshold down for a positive
+coefficient. With `threshold_spacing = "constant"` (the default) every
+threshold moves by this same amount.
+
+### Allowing the thresholds to move differently
+
+For four categories there are three thresholds and two gaps. Set
+`threshold_spacing = "linear"` for additive gap changes. Each threshold
+then has its own linear slope when both the common shift and both gap
+effects are free. The thresholds must remain ordered at the moderator
+origin and every fitted profile, including when a response is missing.
+Prediction beyond this range can fail. The `"loglinear"` option models
+log gaps. It gives ordered thresholds at any finite moderator value in
+exact arithmetic. A coefficient of 0.2 multiplies the corresponding gap
+by about 1.22 for each unit increase in the moderator.
+
+```{r}
+vary <- mofia_model(parabelief, items = ub, moderators = "Age",
+                    threshold_moderation = "SpiritsGhosts",
+                    threshold_spacing = "loglinear")
+vary$par[vary$par$block == "gap", c("name", "k")]
+```
+
+The gap index `k` names its upper threshold. In `mofia_model()`, by default
+the gap effects follow the selected common shifts for items with at least
+three categories. Use `spacing_moderation` to select items or moderators
+independently. To test all gap slopes in a fit, use
+`mofia_wald(fit, type = "spacing")`. A joint test of location and spacing
+uses `type = c("threshold", "spacing")`. A score screen can include omitted
+spacing effects with `include_spacing = TRUE`. Inspect the category counts
+by group first. For example, an empty interior category in a group with
+free gaps lets two thresholds approach one another at the boundary.
 
 ## Anchors and three nested models
 
@@ -92,8 +123,13 @@ thresholds of *all* items depend on Age, a higher factor mean for older people
 cannot be told apart from all thresholds shifting together; likewise, a
 moderated factor variance cannot be told apart from all loadings changing
 together. Since `mean_moderation` and `var_moderation` include all moderators by default, at
-least one item per factor and moderator must keep an invariant threshold (or
-intercept) and loading: an anchor. Its residual variance may be moderated.
+least one item per factor and moderator should keep its average threshold
+(or intercept) and loading invariant. This is an anchor. Its residual
+variance may be moderated. With nonconstant spacing, `mofia_invariance()`
+allows gaps to change even on anchors in the metric and configural models,
+unless `spacing_moderation` restricts them. Name only non-anchor items to
+hold every anchor threshold fixed. The following example retains the
+default constant spacing.
 `mofia_model()` refuses exactly unidentified patterns and warns about weakly
 identified ones. For a binary moderator, moderating the loadings too does not
 help: their products with the mean moderation are again absorbed by the

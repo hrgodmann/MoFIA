@@ -67,6 +67,10 @@ are held at their mean (continuous) or at 0 / the reference level, unless
 set with \code{at}. The bands are pointwise. Under variance identification the
 factor mean and variance of the reference person (all moderators at 0) are
 fixed, so the bands for the factors narrow to zero width there.
+If threshold spacing is moderated, the item curves use each profile's
+cutpoints. Plotting stops if a requested profile gives unordered or
+non-finite cutpoints. With linear spacing, choose \code{values} and \code{at} within
+the range for which the model gives ordered thresholds.
 }
 \examples{
 data(parabelief)

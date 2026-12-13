@@ -44,6 +44,9 @@ attached as attribute \code{"eta"}, the design matrix used as attribute \code{"X
 \description{
 Draws item responses from a model at given parameter values, e.g. for power
 analyses or to check a model's estimation.
+For items with moderated threshold spacing the cutpoints depend on each
+row of the design. Simulation stops if a row gives non-finite or unordered
+cutpoints. Check the range of the moderators when using linear spacing.
 }
 \examples{
 data(parabelief)

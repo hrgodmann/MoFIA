@@ -95,6 +95,10 @@ List mofia_core_cpp(IntegerMatrix Y, NumericMatrix NU, NumericMatrix LAM, Intege
                     int link, bool want_scores, bool want_post, int nthreads,
                     NumericMatrix YC, NumericMatrix RV, IntegerVector cont, int rc_dim) {
   const int N = Y.nrow(), P = Y.ncol(), D = MU.ncol(), M = Tn.nrow(), T = D * (D + 1) / 2;
+  // Optional case-major blocks of cutpoints, with original offsets within each case.
+  const R_xlen_t width = tau_off[P];
+  const R_xlen_t stride = tau_flat.size() == width ? 0 : width;
+  if (stride && tau_flat.size() != width * N) stop("Invalid person-specific cutpoints");
   NumericVector ll(N);
   NumericMatrix PM(want_post ? N : 0, D), PC(want_post ? N : 0, T);
   NumericMatrix PG(want_scores ? N : 0, P), PGE(want_scores ? N : 0, P * D),
@@ -168,8 +172,8 @@ List mofia_core_cpp(IntegerMatrix Y, NumericMatrix NU, NumericMatrix LAM, Intege
         int yy = y[i + (size_t)N * j];
         if (yy == NA_INTEGER) continue;
         const int K = toff[j + 1] - toff[j] + 1;
-        const double lo = (yy == 0) ? R_NegInf : tf[toff[j] + yy - 1];
-        const double hi = (yy == K - 1) ? R_PosInf : tf[toff[j] + yy];
+        const double lo = (yy == 0) ? R_NegInf : tf[stride*i + toff[j] + yy - 1];
+        const double hi = (yy == K - 1) ? R_PosInf : tf[stride*i + toff[j] + yy];
         for (int q = 0; q < M; ++q) {
           double a = nij; for (int d = 0; d < D; ++d) a += la[d] * E[q + (size_t)M * d];
           double p, logp, rlo, rhi;

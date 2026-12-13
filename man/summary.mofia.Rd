@@ -71,6 +71,14 @@ continuous item (\code{.y1}), and \code{UB ~~ F2} for a factor correlation. It s
 the baseline variances on the variance scale (exp of \code{omega0} and
 \code{delta0}, with delta-method standard errors); their moderation stays on
 the log scale, as in the model.
+
+With moderated threshold spacing, \code{beta} describes the common location
+shift. A positive coefficient lowers the mean of the item's cutpoints.
+Each \code{gap[item,k,moderator]} describes the spacing between thresholds
+\code{k - 1} and \code{k}. For example, \code{Aliens|t2-t1 ~ Age} gives the change in
+the first spacing per unit of Age on the design scale. Under loglinear
+spacing, \code{log(Aliens|t2-t1) ~ Age} gives the change in its log. Exponentiate
+this coefficient to obtain the spacing ratio per unit of Age.
 }
 \description{
 Parameter estimates with standard errors, z statistics and p-values,

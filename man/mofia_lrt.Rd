@@ -65,8 +65,13 @@ parameters and \eqn{c} the scaling correction factors.
 Both models must be fitted to the same cases and item responses,
 use the same link for categorical items, and have converged (positive
 definite information, see \code{\link[=mofia]{mofia()}}); every moderator of \code{fit0} must be a
-moderator of \code{fit1} with the same values. Otherwise the test stops with the
-reason. A comparison also needs the maximum of both models to be
+moderator of \code{fit1} with the same values. A model without spacing slopes is
+nested in either spacing form at zero slopes, provided the other parameters
+are nested. When the smaller model includes spacing slopes, both models
+must use the same \code{threshold_spacing} form, even with \code{check_nested = FALSE}.
+Linear and loglinear slopes have the same names but different meanings.
+The check is conservative even for a two-group design where both forms can
+represent the same positive spacings. A comparison also needs the maximum of both models to be
 verified: it is not available if a fit has not converged, was fitted with
 \code{compute_se = FALSE}, has its residual correlation at an unverified bound,
 or has separation (\verb{$separation}: the likelihood has no finite maximum, and
