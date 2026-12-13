@@ -256,9 +256,10 @@ test_that("every exit of the psi optimization resolves a trial of the bound and 
   run_case <- function(profile, dprofile, k, start, bias = 0, accuracy = NULL, control = list()) {
     local_mocked_bindings(
       .mofia_adapt = function(theta, ...) structure(list(at = unname(theta[j]), t1 = unname(theta[1])), converged = TRUE),
-      .mofia_ll = function(theta, spec, link, nodes, scores = FALSE, adapt = NULL, ...) {
+      .mofia_ll = function(theta, spec, link, nodes, scores = FALSE, adapt = NULL, per_person = FALSE, ...) {
         p <- unname(theta[j]); u <- theta - centre; u[j] <- 0
         v <- profile(p) - sum(u^2) / 2 - k(adapt$at) * (p - adapt$at)^2 + bias * unname(theta[1] - adapt$t1)
+        if (per_person) return(rep(v / spec$N, spec$N))   # the controlled likelihood in equal per-case shares
         if (scores) {
           g <- -u; g[j] <- dprofile(p) - 2 * k(adapt$at) * (p - adapt$at); g[1] <- g[1] + bias
           h <- diag(length(g)); sc <- rbind(h, -h); sc <- sweep(sc, 2, g / nrow(sc), "+"); colnames(sc) <- names(theta)
@@ -407,12 +408,13 @@ test_that("a psi carried to a finer rule is checked at the returned zero, also a
   run <- function(fine_part, slow) {
     local_mocked_bindings(
       .mofia_adapt = function(theta, ...) structure(list(theta = theta), converged = TRUE),
-      .mofia_ll = function(theta, spec, link, nodes, scores = FALSE, adapt = NULL, ...) {
+      .mofia_ll = function(theta, spec, link, nodes, scores = FALSE, adapt = NULL, per_person = FALSE, ...) {
         fine <- nodes$nq > 7; p <- theta[[j]]; u <- theta - centre; u[j] <- 0
         fg <- (if (fine) fine_part else tilted)(p, adapt$theta[[j]])
         move <- theta[[1]] - adapt$theta[[1]]; pen <- if (slow && fine) 5 else 0
         u[1] <- u[1] - if (fine) .02 else 0
         v <- unname(fg[1] - sum(u^2) / 2 - pen * move^2 / 2)
+        if (per_person) return(rep(v / spec$N, spec$N))   # the controlled likelihood in equal per-case shares
         if (scores) {
           g <- -u; g[j] <- fg[2]; g[1] <- g[1] - pen * move
           h <- diag(length(g)); sc <- sweep(rbind(h, -h), 2, g / (2 * nrow(h)), "+"); colnames(sc) <- names(theta)
@@ -426,14 +428,14 @@ test_that("a psi carried to a finer rule is checked at the returned zero, also a
     list(fit = f, warnings = w, trials = f$optimizer$psi_trials)
   }
   # (a) psi = .1 stays higher on every rule; the 11-node restricted fit ends at its iteration limit at 0: the carried
-  # psi is still checked at the returned zero (also on 17 and 25 nodes), and after three refits the bound is not
-  # verified
+  # psi is still checked at the returned zero (also on the finer rules), and on the cap (91 nodes with two dimensions)
+  # the bound is not verified
   r <- run(tilted, slow = TRUE)
-  expect_equal(r$fit$nq, 25); expect_identical(r$fit$coefficients[["psi[.rc1]"]], 0)
+  expect_equal(r$fit$nq, 91); expect_identical(r$fit$coefficients[["psi[.rc1]"]], 0)
   expect_false(r$fit$converged); expect_identical(r$fit$rescor$status, "boundary_unverified")
   expect_match(r$fit$optimizer$incomplete, "psi = 0.1, visited, is higher", all = FALSE)
   chk <- r$trials[grepl("^check", r$trials$action), ]
-  expect_equal(chk$nq, c(7, 11, 17, 25)); expect_equal(chk$outer[2], 20); expect_equal(chk$psi, rep(.1, 4))
+  expect_equal(chk$nq, c(7, 11, 17, 25, 37, 55, 91)); expect_equal(chk$outer[2], 20); expect_equal(chk$psi, rep(.1, 7))
   expect_false("psi = 0 accepted" %in% r$trials$action[r$trials$nq == 11])          # 11 nodes: not settled
   expect_true(any(grepl("did not finish", r$warnings)))
   # (b) the conflict exists only on the coarse rule (on finer rules the profile falls from 0): it is cleared by the

@@ -1,5 +1,36 @@
 # MoFIA (development version)
 
+## Quadrature check
+
+* The quadrature check could accept a fit that was not at the maximum. With
+  very discriminating items (loadings of 6 to 9 logits), a fit could end at a
+  point that is stable only for a coarse rule. Its total log-likelihood changed
+  by less than `accuracy` with the finer rule only because the changes of
+  different cases cancelled. On the data of two independent reviews (12 Dec
+  2026), default fits were off by about 0.15 in the log-likelihood without a
+  warning, with and without a residual correlation. The check now passes only
+  when the cases' log-likelihoods change by at most `accuracy` summed in
+  absolute value, and when a rule halfway between the two rules agrees as well.
+* The rules now use the full budget of each number of dimensions: with two
+  dimensions (one factor and a residual factor, or two factors) 15, 23, 35, 53
+  and 91 nodes, with the cap raised from 61 to 91 and checked against 137;
+  three and four dimensions now also fit their caps (25 and 13 nodes). There is
+  no fixed limit on the number of refits; the schedule ends at the cap.
+* A fit whose check fails on the cap is now reported as not converged, with
+  `$quadrature_failed = TRUE` and a warning that gives the changes and the
+  remedies (a larger `nq` or `accuracy`). Tests that need a verified maximum
+  refuse it (`mofia_lrt()`), and a residual correlation at 0 is
+  "boundary_unverified". Before, such a fit was converged, with a warning. A
+  fit started with `nq` at or above the cap is now checked too; before, it was
+  not checked at all.
+* `$quadrature_checks` records every check: the rules, the change in total, the
+  sum of the absolute per-case changes, the halfway rule and its change, and
+  whether the check passed.
+* On ordinary data nothing changes: in the reviews' fits of data like E7b's (N
+  up to 20,000) the checks decided as before, with the same rules and
+  log-likelihoods. Fits with very discriminating items take longer when they
+  need finer rules.
+
 ## Residual variances at zero (Heywood cases)
 
 * For models with only continuous items and no residual correlation, in which

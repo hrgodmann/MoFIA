@@ -1,0 +1,10 @@
+ordinal_steep.csv: data for the quadrature-check regression tests (test-quadrature-check.R).
+
+Origin: jaspSem's MNLFA test data tests/testthat/mnlfa/ordinal.csv (jaspSem commit 1956db9, "test: curated mnlfa
+tests", 20 November 2026), copied unchanged on 12 December 2026. N = 400, five ordinal items o1-o5 (o3 uses codes
+1, 2 and 4, which mofia_model() recodes with a warning) and a moderator Age, no missing values. The items are very
+discriminating (loadings of about 6 to 9 logits per factor SD), which is where the two independent reviews of the
+quadrature check (12 December 2026) found fits that the old check accepted at points that were not the maximum.
+
+SHA-256  3edd1bf5da0092fb54b96a4d57f031fb7bb4eb5c2c1aacbd31c350e52571cf7c
+MD5      3082e7615253d1e9696990692d69191e

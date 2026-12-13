@@ -40,14 +40,26 @@ is also compared with its closed form (the normal density of the items); if
 they differ by more than \code{1e-6}, which only rounding at residual variances
 of about \code{1e-18} or below can cause, estimation fails (see \emph{Convergence}).
 With categorical items, after fitting, the log-likelihood at
-the estimates is recomputed with a finer rule; if it changes by more than
-\code{accuracy}, the model is refitted with the finer rule (up to three times, with
-a warning if the check still fails). Where the next finer rule would exceed
-the cap for the number of dimensions, no further refit is made; after a
-refit, the last rule is still checked against it by one evaluation, and a
-warning is given only if that check fails. Very discriminating categorical
-items can need many more nodes than the default. The nodes used and the check
-are stored in \verb{$nq} and \verb{$quadrature}. With a residual correlation, the
+the estimates is recomputed with a finer rule (each rule adapted at the
+estimates). The check passes when the cases' log-likelihoods change by at most
+\code{accuracy} summed over the cases in absolute value, so that changes of
+opposite sign cannot cancel, and when the total on a rule halfway between the
+two also agrees with the fitted rule's within \code{accuracy} (an error that the
+two rules share). Otherwise the model is refitted with the finer rule. The
+rules follow a schedule up to a cap for the number of dimensions (the
+default 31 nodes for one dimension up to 241; the default 15 for two
+dimensions, e.g. one factor and a residual factor, through 23, 35 and 53 up
+to 91; 25 for three, 13 for four dimensions); the fit on the cap, or on a
+rule chosen at or above it, is checked against the next rule by one
+evaluation. If that check fails, the fit is not a verified maximum: it is
+reported as not converged with a warning, \verb{$quadrature_failed} is \code{TRUE},
+and tests that need a verified maximum refuse it; a larger \code{nq} or \code{accuracy}
+resolves this. Very discriminating categorical items can need many more nodes
+than the default. The nodes used and the checks are stored in \verb{$nq},
+\verb{$quadrature} (the log-likelihood at the estimates on the last two rules
+compared, and on earlier fitted rules) and \verb{$quadrature_checks} (one row per
+check: the rules, the change in total, the sum of the absolute per-case
+changes, the halfway rule and its change, and whether the check passed). With a residual correlation, the
 variance of the residual factor is, during the optimization, either free or
 held at its bound 0. While it is free, an optimization run cannot take it
 below a quarter of the value at which the quadrature was adapted (the next

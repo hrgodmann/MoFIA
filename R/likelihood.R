@@ -631,7 +631,14 @@
 
 # finer quadrature rule for the accuracy check
 .nq_next <- function(nq, D) if (D == 1) 2L * nq - 1L else as.integer(nq + max(2, 2 * round(nq / 4)))
-.nq_cap <- function(D) c(241, 61, 25, 13, 9, 7)[min(D, 6)]
+.nq_cap <- function(D) c(241, 91, 25, 13, 9, 7)[min(D, 6)]
+# the rule a fit on nq nodes is checked against (and refitted with, if the check fails): the next rule of the schedule,
+# or the cap when the next rule or the one after it would exceed the cap (so that the cap itself is fitted, e.g.
+# 53 -> 91 with two dimensions); beyond the cap, the next rule (a check only)
+.nq_finer <- function(nq, D) {
+  nf <- .nq_next(nq, D); cap <- .nq_cap(D)
+  if (nq < cap && (nf > cap || .nq_next(nf, D) > cap)) as.integer(cap) else nf
+}
 
 
 #' Log-likelihood at given parameter values

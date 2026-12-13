@@ -73,7 +73,9 @@ standard errors are not available, if they are not), \code{information_eigen}
 (smallest and largest eigenvalue of the information matrix, in the parameters' units),
 \code{information_eigen_scaled} (the same for the information matrix scaled to
 unit diagonal, which \code{status} is based on), \code{threads}, \code{quadrature} (log-likelihood at the
-estimates for the node counts compared), \code{newton_decrement}, \code{vcov} (a list
+estimates for the node counts compared), \code{quadrature_checks} (one row per
+quadrature check), \code{quadrature_failed} (\code{TRUE} when the check failed at its
+limit; absent otherwise), \code{newton_decrement}, \code{vcov} (a list
 of covariance matrices), \code{scaling} (robust scaling correction factors),
 \code{optimizer} (the optimizer's final state; see
 \link{mofia_details}),
@@ -152,9 +154,13 @@ maximum (warning "The model may not have converged"); a few Newton steps
 were already tried when the remaining gain was small. Use several starts,
 more optimizer iterations (\code{control}), or start from the estimates of a
 simpler model (\code{start = coef(simpler_fit)}).}
-\item{Quadrature warning}{The log-likelihood still changes with a finer
-quadrature rule after three refits, so it may be inaccurate. Very
-discriminating categorical items can need many nodes: increase \code{nq}.}
+\item{Quadrature check failed at its limit}{The quadrature check still
+fails on the largest rule that is fitted for this number of dimensions
+(or on a rule chosen at or above it), so the log-likelihood and the
+estimates may miss the requested accuracy. The fit is then not converged
+(\verb{$quadrature_failed}), and tests that need a verified maximum refuse it.
+Very discriminating categorical items can need many nodes: increase \code{nq}
+(the warning names a rule), or \code{accuracy}.}
 \item{Separation warning}{A group of a binary moderator answers a
 categorical item in one category only, while the item's thresholds depend
 on that moderator: the moderation effect (and with some codings the
@@ -255,11 +261,13 @@ software (see \link{mofia_details}).
 
 The factors are integrated out with an adaptive rule centred at each
 person's posterior. With only continuous items it is exact. With categorical
-items, the log-likelihood at the estimates is recomputed with a finer rule;
-if it changes by more than \code{accuracy}, the model is refitted with the finer
-rule, up to three times. A warning says when this did not settle; then
-increase \code{nq}. The nodes used and the check are stored in \verb{$nq} and
-\verb{$quadrature}.
+items, the log-likelihood at the estimates is recomputed with finer rules; if
+it changes by more than \code{accuracy} (summed over the cases in absolute value),
+the model is refitted with the finer rule, up to a cap for the number of
+dimensions. If the check still fails there, the fit is reported as not
+converged with a warning; then increase \code{nq} or \code{accuracy}. The nodes used and
+the checks are stored in \verb{$nq}, \verb{$quadrature} and \verb{$quadrature_checks}; see
+\link{mofia_details}.
 }
 
 \examples{
