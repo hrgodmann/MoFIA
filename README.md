@@ -92,6 +92,9 @@ skips the vignette by default; to get it, install with
   covariance). By default a moderator shifts all thresholds of an item
   together. It can also change the distance between successive ordinal
   thresholds, on a linear or log scale.
+* A residual correlation between two categorical items, e.g. items with shared
+  wording (`rescor = list(items = c("y1", "y2"))`; not moderated), reported by
+  `mofia_rescor()`. At its bound 0 the model is the model without the pair.
 * One or more factors (the cost of the quadrature grows exponentially with the
   number of factors; accuracy has been checked for up to three); variance or
   marker-item identification; missing item responses (full information,
@@ -121,7 +124,7 @@ skips the vignette by default; to get it, install with
 ## Ordinal threshold spacing
 
 For an item with four response categories, three thresholds separate the
-categories. The existing `threshold_moderation` argument moves all three
+categories. The `threshold_moderation` argument moves all three
 together. To let the two distances between them change as well, use
 `threshold_spacing = "linear"` (additive changes) or `"loglinear"`
 (multiplicative changes). The default is `"constant"`.
@@ -139,8 +142,18 @@ and moderator. In `mofia_model()` it follows the location effects by default.
 A positive `beta` lowers the average threshold. A positive `gap` slope widens
 the corresponding interval. Linear gaps can cross zero when extrapolating.
 Log-linear gaps stay positive mathematically and imply a different response
-curve for a continuous moderator. Empty categories within groups can prevent
-estimation. See `?mofia_model` and `?mofia_invariance` for the anchor rules.
+curve for a continuous moderator. A model in which an interior category is
+empty in one group of a two-valued spacing moderator is refused before
+fitting, since it has no interior maximum.
+
+In `mofia_invariance()` with nonconstant spacing, an anchor keeps its loading
+and average threshold invariant while its gaps may vary. With a 0/1 group
+moderator and one anchor per factor, the metric and configural models then
+reproduce the multigroup ordinal models of Mplus (log-likelihoods within 0.001
+in our checks); each further anchor adds a restriction. With the default
+constant spacing, these models also restrict all thresholds of an item to shift
+together, which multigroup models in Mplus and lavaan do not. See
+`?mofia_model` and `?mofia_invariance` for the anchor rules.
 
 ## Installation details
 
@@ -195,8 +208,10 @@ the model is correctly specified (see `?mofia_details`).
   CRAN in October 2026, and CRAN suggests regDIF instead.
 
 MoFIA adds, without a commercial program: several factors with moderated
-correlations, mixed binary, ordinal and continuous items, adaptive quadrature
-with an accuracy check, robust (MLR) standard errors and tests, and score tests.
+correlations, mixed binary, ordinal and continuous items, moderated spacing of
+ordinal thresholds, residual correlations between categorical items, adaptive
+quadrature with an accuracy check, robust (MLR) standard errors and tests, and
+score tests.
 It has no regularization; for regularized DIF detection use mnlfa or regDIF.
 
 ## Data
