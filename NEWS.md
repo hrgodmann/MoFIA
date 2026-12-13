@@ -13,8 +13,8 @@
   appear in `$spacing_range`.
 * A model is refused before fitting when an internal category is empty in
   one level of a two-valued spacing moderator: there is no interior maximum.
-  With linear spacing, `mofia_model()` warns when 0 lies outside the data of a
-  spacing moderator (the thresholds must also be ordered there); center it or
+  With linear spacing, `mofia_model()` warns when 0 lies clearly outside the
+  data of a spacing moderator (the thresholds must also be ordered there); center it or
   use `standardize = TRUE`.
 * `mofia_wald(type = "spacing")` tests the gap effects. Use
   `mofia_score_test(include_spacing = TRUE)` to add gap effects to the
