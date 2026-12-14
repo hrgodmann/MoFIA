@@ -212,7 +212,8 @@ correlations, mixed binary, ordinal and continuous items, moderated spacing of
 ordinal thresholds, residual correlations between categorical items, adaptive
 quadrature with an accuracy check, robust (MLR) standard errors and tests, and
 score tests.
-It has no regularization; for regularized DIF detection use mnlfa or regDIF.
+Regularized DIF detection, which selects DIF effects and anchor items in one
+procedure, is not available yet; until then, use mnlfa or regDIF for it.
 
 ## Data
 
