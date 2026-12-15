@@ -752,16 +752,17 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
                            "the residual factor, s sqrt(T / (v + psi)), is then practically 0 too, so the fit can stop ",
                            "where the log-likelihood still rises with T and psi together%s: the fit is not a verified ",
                            "maximum (converged = FALSE; see ?mofia_rescor), and likelihood-ratio tests are not ",
-                           "available. %s"),
+                           "available.%s"),
                     paste(sprintf("'%s'", ph), collapse = ", "),
                     if (length(fs$tiny) && !length(.pair_heywood(fit))) " for some cases" else "",
                     if (isTRUE(fs$probe$gain > .pair_probe_tol))
                       sprintf(" (a small joint step raises it by %.3g)", fs$probe$gain) else "",
                     if (!is.null(fit$optimizer$pair_restart))
-                      paste0("Refits from interior starting values (see $optimizer$pair_restart) did not reach a higher ",
+                      paste0(" Refits from interior starting values (see $optimizer$pair_restart) did not reach a higher ",
                              "log-likelihood; the data may support no residual variance for the item, or no residual ",
                              "correlation in the declared direction.")
-                    else "Refitting from interior starting values was not attempted within a refit."), call. = FALSE)
+                    else if (in_restart) " Refitting from interior starting values was not attempted within a refit."
+                    else ""), call. = FALSE)   # no refit ran, and this fit is none (second re-review, S5)
   }
   if (!is.null(model$rescor)) fit$rescor <- .rescor_result(fit)
   sep <- model$separation                              # established by the data (see mofia_model())
