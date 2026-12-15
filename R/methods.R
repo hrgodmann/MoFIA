@@ -427,17 +427,19 @@ print.summary.mofia <- function(x, digits = 3, ...) {
 #'   likelihood-ratio test is reported.
 #' @param information `"default"` (exact), `"reduced"` or `"exact"` information
 #'   for the scaling factors; see [mofia()].
-#' @param check_nested Stop if, for a pair of consecutive models, the parameter
-#'   names of the smaller one are not a subset of those of the larger one? Set
-#'   to `FALSE` only for models that are nested in a way the names cannot show
+#' @param check_nested Stop if, for a pair of consecutive models, the smaller
+#'   one is not verified as nested in the larger one (parameter names,
+#'   identification, markers and loading pattern; see [mofia_lrt()])? Set to
+#'   `FALSE` only for models that are nested in a way the check cannot show
 #'   (e.g. marker vs variance identification); such pairs are then compared
 #'   with a warning.
 #' @return A data frame of class `anova` with one row per model.
 #' @details All models must be fitted to the same cases and item responses
 #'   with the same link and must have converged; see [mofia_lrt()]. Nesting is
-#'   checked by parameter names: every parameter of the smaller model must also
-#'   be in the larger one; otherwise the comparison stops (see
-#'   `check_nested`), as in [mofia_lrt()]. The test is only valid for truly
+#'   checked as in [mofia_lrt()]: every parameter of the smaller model must also
+#'   be in the larger one, with the same identification, markers and every
+#'   loading of the smaller model also in the larger one; otherwise the
+#'   comparison stops (see `check_nested`). The test is only valid for truly
 #'   nested models. A pair whose larger model has a clearly lower
 #'   log-likelihood gets no test and a warning.
 #'   The scaling of the scaled test (column `Scaling`, `cd` of [mofia_lrt()])
@@ -480,13 +482,7 @@ anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "
   notes <- character(0); used10 <- FALSE
   for (i in seq_len(n)[-1]) {
     .lrt_check(fits[[i - 1]], fits[[i]], nm[c(i - 1, i)], warn_separation = c(i == 2, TRUE))   # once per model
-    if (!all(names(fits[[i - 1]]$coefficients) %in% names(fits[[i]]$coefficients))) {
-      if (check_nested)
-        stop(sprintf("'%s' is not nested in '%s' (parameter names); use check_nested = FALSE to override.",
-                     nm[i - 1], nm[i]), call. = FALSE)
-      warning(sprintf("'%s' is not nested in '%s' by parameter names; the test is only valid for nested models.",
-                      nm[i - 1], nm[i]), call. = FALSE)
-    }
+    .nest_stop(.nest_why(fits[[i - 1]], fits[[i]]), nm[c(i - 1, i)], check_nested)   # names and structure (audit A2)
     LR <- -2 * (fits[[i - 1]]$loglik - fits[[i]]$loglik)
     if (LR < -0.01) {
       warning(sprintf("'%s' has a lower log-likelihood than the smaller model '%s' (LR = %.3f): not nested, or a fit did not reach its maximum; no test.",

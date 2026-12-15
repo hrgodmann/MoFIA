@@ -25,10 +25,16 @@
 #'   heuristic threshold). With the residual correlation at its bound in
 #'   exactly one of the two models, the 2010 version is reported in place of the
 #'   2001 one whatever `sb2010` is (see Details).
-#' @param check_nested Stop if the parameter names of `fit0` are not a subset of
-#'   those of `fit1`? Set to `FALSE` only for models that are nested in a way
-#'   the names cannot show (e.g. the same model under marker and variance
-#'   identification); such a pair is then compared with a warning.
+#' @param check_nested Stop if `fit0` is not verified as nested in `fit1`? The
+#'   check aligns items and factors by name and needs the parameter names of
+#'   `fit0` among those of `fit1`, the same identification and factors, the
+#'   same markers (loadings fixed at 1), and every loading of `fit0` also a
+#'   loading of `fit1`: parameter names alone cannot show a change of a fixed
+#'   loading or of a loading's place, which can change a testable restriction.
+#'   Set to `FALSE` only for models that are nested in a way the check cannot
+#'   show (e.g. the same model under marker and variance identification); such
+#'   a pair is then compared with a warning, without the Satorra-Bentler
+#'   (2010) test.
 #' @return A data frame (class `mofia_lrt`) with the test statistic, degrees of
 #'   freedom, scaling factors and p-value. For models with a residual correlation, column
 #'   `psi_at_bound` names the fits whose residual-factor variance is at its
@@ -122,10 +128,8 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
   if (!inherits(fit0, "mofia") || !inherits(fit1, "mofia")) stop("Both models must be fitted 'mofia' objects.")
   if (fit0$npar >= fit1$npar) stop("'fit0' must have fewer parameters than 'fit1'.")
   .lrt_check(fit0, fit1)
-  if (!all(names(fit0$coefficients) %in% names(fit1$coefficients))) {
-    if (check_nested) stop("'fit0' is not nested in 'fit1' (parameter names); use check_nested = FALSE to override.")
-    warning("'fit0' is not nested in 'fit1' by parameter names; the test is only valid for nested models.", call. = FALSE)
-  }
+  nest_why <- .nest_why(fit0, fit1)
+  .nest_stop(nest_why, c("fit0", "fit1"), check_nested)
   p0 <- fit0$npar; p1 <- fit1$npar; L0 <- fit0$loglik; L1 <- fit1$loglik
   LR <- -2 * (L0 - L1); df <- p1 - p0
   if (LR < -0.01)
@@ -168,11 +172,12 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
     sb_reason <- "boundary"; want10 <- FALSE; why10 <- "a fit has a residual variance at a verified boundary"
   }
   if (want10) {
-    mapped <- all(names(fit0$coefficients) %in% names(fit1$coefficients))
+    mapped <- is.null(nest_why)          # a verified mapping of fit0's estimates into fit1 (audit A2)
     if (!mapped && !one_bound)
       stop("The Satorra-Bentler (2010) test needs the restricted estimates in the larger model's parameterization; ",
-           "this is only implemented for models nested by parameter names. Refit both models with the same ",
-           "identification (the test statistic does not depend on it).", call. = FALSE)
+           "this is only implemented for models whose nesting is verified (parameter names, identification, markers ",
+           "and loading pattern; see check_nested). Refit both models with the same identification (the test ",
+           "statistic does not depend on it).", call. = FALSE)
     if (mapped) {
       th10 <- stats::setNames(numeric(p1), names(fit1$coefficients))
       th10[names(fit0$coefficients)] <- fit0$coefficients
@@ -218,6 +223,50 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
   }
   structure(out, class = c("mofia_lrt", "data.frame"), boundary = .boundary_text(fit0, fit1), note = note,
             rescor_one = if (one_bound) list(at = at, available = avail10, why = why10))
+}
+
+# Why the model of 'fit0' cannot be represented in that of 'fit1' (statistical audit, A2), or NULL. Parameter names
+# are not enough: fixed loadings (markers) and structural zeros carry no name, so a change of marker or of a loading's
+# place can pass a name check while changing a testable restriction (audit seed 531: p = 9e-24 for a non-nested pair).
+# Items and factors are aligned by name. Required: fit0's parameter names among fit1's ("parameter names"), the same
+# identification and factors, the same markers (loadings fixed at 1), and every loading of fit0 also a loading of fit1
+# (fit1's structural zeros are zeros in fit0), so that fit0's free loadings are among fit1's. fit0's estimates padded
+# with zeros are then a point of fit1's model with the same likelihood: the mapping the SB2010 test uses. The residual
+# pair (its fixed loadings on .rc1) is compared by .lrt_check (the same pair and sign).
+.nest_why <- function(fit0, fit1) {
+  m0 <- fit0$model; m1 <- fit1$model
+  if (!all(names(fit0$coefficients) %in% names(fit1$coefficients))) return("parameter names")
+  if (!identical(m0$identification, m1$identification))
+    return(sprintf("identification: %s vs %s", m0$identification, m1$identification))
+  if (length(m0$factors) != length(m1$factors) || !setequal(m0$factors, m1$factors)) return("the factors differ")
+  rcf <- c(if (!is.null(m0$rescor)) m0$factors[m0$rescor$factor], if (!is.null(m1$rescor)) m1$factors[m1$rescor$factor])
+  fa <- setdiff(m1$factors, rcf); it <- m1$items
+  lmat <- function(m) { L <- m$loadings; dimnames(L) <- list(m$items, m$factors); L[it, fa, drop = FALSE] }
+  L0 <- lmat(m0); L1 <- lmat(m1)
+  extra <- which(L0 & !L1, arr.ind = TRUE)
+  if (nrow(extra))
+    return(sprintf("%s in the smaller model but fixed at 0 in the larger one",
+                   paste(sprintf("the loading of %s on %s", it[extra[, 1]], fa[extra[, 2]]), collapse = ", ")))
+  if (identical(m1$identification, "marker")) {
+    mk <- function(m) stats::setNames(m$items[m$markers], names(m$markers) %||% m$factors[seq_along(m$markers)])
+    k0 <- mk(m0); k1 <- mk(m1); bad <- fa[k0[fa] != k1[fa]]
+    if (length(bad))
+      return(sprintf("the marker of %s (a loading fixed at 1) is %s in the smaller model but %s in the larger one",
+                     paste(bad, collapse = ", "), paste(k0[bad], collapse = ", "), paste(k1[bad], collapse = ", ")))
+  }
+  NULL
+}
+# Stops (check_nested = TRUE) or warns about a pair of models that is not verified as nested (see .nest_why)
+.nest_stop <- function(why, nm, check_nested) {
+  if (is.null(why)) return(invisible())
+  names_only <- identical(why, "parameter names")
+  if (check_nested)
+    stop(sprintf("'%s' is not nested in '%s' (%s)%s; use check_nested = FALSE to override.", nm[1], nm[2], why,
+                 if (names_only) "" else ": the larger model cannot represent the restricted one"), call. = FALSE)
+  warning(if (names_only) sprintf("'%s' is not nested in '%s' by parameter names; the test is only valid for nested models.",
+                                  nm[1], nm[2])
+          else sprintf("'%s' is not nested in '%s' (%s); the test is only valid for nested models.", nm[1], nm[2], why),
+          call. = FALSE)
 }
 
 # The note of a scaled comparison with the residual correlation at its bound in one model only (statistical audit, A1):

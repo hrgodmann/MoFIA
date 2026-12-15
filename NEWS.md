@@ -12,6 +12,13 @@
   p-value (`reason` `"rescor_bound_one"`). If the 2010 test is not available,
   there is no p-value (`reason` `"sb2010_unavailable"`). The unscaled test is
   unchanged.
+* `mofia_lrt()` and `anova()` check nesting beyond parameter names: items and
+  factors are aligned by name, and both models need the same identification
+  and markers, with every loading of the smaller model also in the larger
+  one. A change of marker or of a cross-loading's place passed the name check
+  before (an audit example gave p = 9e-24 for a non-nested pair); it is now
+  refused (or, with `check_nested = FALSE`, compared with a warning and
+  without the Satorra-Bentler (2010) test, which needs this mapping).
 
 ## Ordinal threshold spacing
 

@@ -39,10 +39,16 @@ heuristic threshold). With the residual correlation at its bound in
 exactly one of the two models, the 2010 version is reported in place of the
 2001 one whatever \code{sb2010} is (see Details).}
 
-\item{check_nested}{Stop if the parameter names of \code{fit0} are not a subset of
-those of \code{fit1}? Set to \code{FALSE} only for models that are nested in a way
-the names cannot show (e.g. the same model under marker and variance
-identification); such a pair is then compared with a warning.}
+\item{check_nested}{Stop if \code{fit0} is not verified as nested in \code{fit1}? The
+check aligns items and factors by name and needs the parameter names of
+\code{fit0} among those of \code{fit1}, the same identification and factors, the
+same markers (loadings fixed at 1), and every loading of \code{fit0} also a
+loading of \code{fit1}: parameter names alone cannot show a change of a fixed
+loading or of a loading's place, which can change a testable restriction.
+Set to \code{FALSE} only for models that are nested in a way the check cannot
+show (e.g. the same model under marker and variance identification); such
+a pair is then compared with a warning, without the Satorra-Bentler
+(2010) test.}
 
 \item{x}{A \code{mofia_lrt} object.}
 
