@@ -656,11 +656,13 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
               starts = if (starts > 1) data.frame(start = seq_len(starts), logLik = lls, dropped = failed) else NULL,
               model = model, call = call)
   class(fit) <- "mofia"
-  # a continuous member of the residual pair whose total residual variance is (nearly) 0: refit from interior starting
-  # values and keep the higher fit (see .pair_restart; code review of 15 Dec 2026, F1)
-  if (!isTRUE(.mofia_state$in_pair_restart) && length(.pair_heywood(fit, .hw_trigger))) {
+  # a continuous member of the residual pair whose total residual variance is (nearly) 0, for all cases or where a joint
+  # step of psi and T improves the fit: refit from interior starting values and keep the higher fit (see .pair_suspect,
+  # .pair_restart; code review of 15 Dec 2026, F1, and re-review, R1)
+  sus <- if (isTRUE(.mofia_state$in_pair_restart)) NULL else .pair_suspect(fit)
+  if (isTRUE(sus$suspect)) {
     alt <- .pair_restart(fit, model, link, start, list(nq = nq_arg, compute_se = compute_se, control = control,
-                                                       verbose = verbose, threads = threads, accuracy = accuracy))
+                                                       verbose = verbose, threads = threads, accuracy = accuracy), sus)
     if (!is.null(alt$fit)) return(alt$fit)
     fit$optimizer$pair_restart <- alt$tried
   }
@@ -718,16 +720,22 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
     quad_only <- isTRUE(fit$converged); fit$converged <- FALSE; fit$quadrature_failed <- TRUE
     warning(.quad_failed_message(quad_failed, accuracy), call. = FALSE)
   }
-  # a continuous pair member still at T = 0 (after the refits above): not a verified maximum (F1)
-  ph <- .pair_heywood(fit)
+  # a continuous pair member still at T = 0 for all cases (F1), or for some cases where the joint probe still gains
+  # (R1), after the refits above: not a verified maximum, also not as a boundary at psi = 0
+  ph <- .pair_heywood(fit); fs <- .pair_suspect(fit)
+  if (isTRUE(fs$probe$gain > .pair_probe_tol)) ph <- union(ph, names(fs$tiny))
   if (length(ph)) {
     fit$converged <- FALSE; fit$pair_heywood <- ph
-    warning(sprintf(paste0("The residual variance of %s, a member of the residual pair, is practically 0. Its loading on ",
+    if (isTRUE(fs$probe$gain > .pair_probe_tol)) fit$pair_probe_gain <- fs$probe$gain
+    warning(sprintf(paste0("The residual variance of %s, a member of the residual pair, is practically 0%s. Its loading on ",
                            "the residual factor, s sqrt(T / (v + psi)), is then practically 0 too, so the fit can stop ",
-                           "where the log-likelihood still rises with T and psi together: the fit is not a verified ",
+                           "where the log-likelihood still rises with T and psi together%s: the fit is not a verified ",
                            "maximum (converged = FALSE; see ?mofia_rescor), and likelihood-ratio tests are not ",
                            "available. %s"),
                     paste(sprintf("'%s'", ph), collapse = ", "),
+                    if (length(fs$tiny) && !length(.pair_heywood(fit))) " for some cases" else "",
+                    if (isTRUE(fs$probe$gain > .pair_probe_tol))
+                      sprintf(" (a small joint step raises it by %.3g)", fs$probe$gain) else "",
                     if (!is.null(fit$optimizer$pair_restart))
                       paste0("Refits from interior starting values (see $optimizer$pair_restart) did not reach a higher ",
                              "log-likelihood; the data may support no residual variance for the item, or no residual ",
@@ -1320,16 +1328,7 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   ei <- .engine_inputs(fit$coefficients, m, fit$link); if (is.null(ei)) return(none)
   P <- m$P; D <- m$D; pt <- m$par
   for (j in which(m$cont)) {
-    common <- numeric(m$N)
-    for (e in seq_len(D)) {                             # || L' lambda ||^2 with L the Cholesky factor of Sigma_i
-      v <- numeric(m$N)
-      for (d in e:D) v <- v + ei$LAM[, j + P * (d - 1)] * ei$CL[, .lt_index(d, e)]
-      common <- common + v^2
-    }
-    # the item's total residual variance (TV) over its total variance: for a continuous member of a residual pair the
-    # conditional variance RV = T v / (v + psi) can be tiny at a large psi while T is not (code review 15 Dec 2026, F2);
-    # common + RV = (common part of the substantive factors) + TV, as the pair's part a^2 psi is in 'common'
-    tiny <- ei$TV[, j] / (common + ei$RV[, j]) < thr
+    tiny <- .resvar_share(ei, m, j)$share < thr
     if (!all(is.finite(tiny))) next
     rv <- pt$block %in% c("omega0", "omega") & pt$item %in% j
     gr <- NULL
@@ -1353,6 +1352,91 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   structure(out, where = stats::setNames(where, out), pars = pars, groups = groups)
 }
 
+# The share of continuous item j's total residual variance in its variance given the moderators, by case: TV over
+# common + RV, where common = || C' lambda ||^2 over all factors (C the Cholesky factor of Sigma_i) includes the pair's
+# part a^2 psi, so that common + RV = (common part of the substantive factors) + TV. The total residual variance TV is
+# used because for a continuous member of a residual pair the conditional variance RV = T v / (v + psi) can be tiny at
+# a large psi while T is not (code review 15 Dec 2026, F2). list(share, den) with den = common + RV (N-vectors).
+.resvar_share <- function(ei, m, j) {
+  P <- m$P; common <- numeric(m$N)
+  for (e in seq_len(m$D)) {
+    v <- numeric(m$N)
+    for (d in e:m$D) v <- v + ei$LAM[, j + P * (d - 1)] * ei$CL[, .lt_index(d, e)]
+    common <- common + v^2
+  }
+  den <- common + ei$RV[, j]
+  list(share = ei$TV[, j] / den, den = den)
+}
+
+# The cases at which a continuous member of the residual pair has a total residual variance share below 'thr', among
+# the cases that observe both members (only there does the pair enter the likelihood): a named list of logical
+# N-vectors, one per such member (an empty list if there is none). Case by case, so that a concentration of such cases
+# under a continuous moderator is seen (re-review of 15 Dec 2026, R1), not only all cases or a whole group of a binary
+# moderator (.heywood_items).
+.pair_tiny_cases <- function(fit, thr) {
+  m <- fit$model; rc <- m$rescor
+  if (is.null(rc) || !any(m$cont[rc$idx])) return(list())
+  ei <- .engine_inputs(fit$coefficients, m, fit$link); if (is.null(ei)) return(list())
+  both <- !is.na(m$Y[, rc$idx[1]]) & !is.na(m$Y[, rc$idx[2]]); out <- list()
+  for (j in rc$idx[m$cont[rc$idx]]) {
+    sh <- .resvar_share(ei, m, j)$share
+    tiny <- both & is.finite(sh) & sh < thr
+    if (any(tiny)) out[[m$items[j]]] <- tiny
+  }
+  out
+}
+
+# The joint probe (re-review of 15 Dec 2026, R1). Where a continuous member's total residual variance T is near 0, its
+# loading on the residual factor is near 0 too, so the pair's covariance vanishes there and the likelihood can rise only
+# when psi and that T rise together: the psi-only check of the bound (.psi_kkt) and a check with T held cannot see it.
+# The probe takes three small joint steps from the fit: psi raised to a residual correlation rq of .01, .05 and .1 (if
+# it is lower), and the member's log T raised, at the cases in 'tiny', to log((rq / 2)^2 den) with den the item's
+# variance given the moderators (a residual SD of rq / 2 relative to the item's SD: the pair covariance and the change
+# of T are then of the same order, as in the re-review's construction, where psi = .05 with T = .000625 gained .031),
+# the member's log-variance coefficients being the least-squares fit of those values over the cases that observe the
+# member (so a log T moderated by any design can follow; elsewhere T does not enter the likelihood). Each step is evaluated with a re-adapted rule on the fit's nodes. Returns the
+# best gain over the fit (re-evaluated the same way), its parameters and psi. The steps only decide whether the point is
+# a maximum: any gain above .pair_probe_tol disproves it, whatever the step size.
+.pair_probe_tol <- 1e-6                    # the gain tolerance of the boundary check (.psi_kkt) and the Newton decrement
+.pair_probe <- function(fit, tiny) {
+  m <- fit$model; link <- fit$link; theta <- fit$coefficients; pt <- m$par; v <- .rescor_v(m, link)
+  kp <- which(pt$block == "psi"); nodes <- .mofia_nodes(fit$nq, m$D)
+  ll_at <- function(th) {
+    ad <- tryCatch(.mofia_adapt(th, m, link, nodes, fit$adapt), error = function(e) NULL)
+    if (is.null(ad)) return(-Inf)
+    as.numeric(tryCatch(.mofia_ll(th, m, link, nodes, adapt = ad), error = function(e) -Inf))
+  }
+  ll0 <- ll_at(theta); ei <- .engine_inputs(theta, m, link); best <- list(gain = -Inf, theta = NULL, psi = NA_real_)
+  if (!is.finite(ll0) || is.null(ei)) return(best)
+  for (rq in c(.01, .05, .1)) {
+    th <- theta; th[kp] <- max(theta[kp], v * rq / (1 - rq))
+    for (j in names(tiny)) {
+      jj <- match(j, m$items); k0 <- which(pt$block == "omega0" & pt$item == jj)
+      ks <- which(pt$block == "omega" & pt$item == jj)
+      D <- cbind(1, m$X[, pt$mod[ks], drop = FALSE]); lt <- drop(D %*% theta[c(k0, ks)])
+      den <- .resvar_share(ei, m, jj)$den; i <- tiny[[j]]
+      z <- lt; z[i] <- pmax(lt[i], log((rq / 2)^2 * den[i]))
+      o <- !is.na(m$Y[, jj])                              # T enters the likelihood only where the item is observed
+      cf <- tryCatch(qr.coef(qr(D[o, , drop = FALSE]), z[o]), error = function(e) NULL)
+      if (!is.null(cf) && !anyNA(cf)) th[c(k0, ks)] <- cf
+    }
+    ll <- ll_at(th)
+    if (is.finite(ll) && ll - ll0 > best$gain) best <- list(gain = ll - ll0, theta = th, psi = unname(th[kp]))
+  }
+  best
+}
+
+# Whether a fit with a continuous pair member is suspect (R1; F1): such a member's total residual variance share below
+# .hw_trigger for all cases or a group (.pair_heywood, as in F1), or for some cases with both members observed while a
+# joint step (.pair_probe) raises the log-likelihood by more than .pair_probe_tol. NULL if no case is below .hw_trigger.
+.pair_suspect <- function(fit) {
+  tiny <- .pair_tiny_cases(fit, .hw_trigger); if (!length(tiny)) return(NULL)
+  collapse <- .pair_heywood(fit, .hw_trigger); probe <- .pair_probe(fit, tiny)
+  list(members = union(collapse, names(tiny)[if (probe$gain > .pair_probe_tol) seq_along(tiny) else 0]),
+       collapse = collapse, tiny = tiny, probe = probe,
+       suspect = length(collapse) > 0 || probe$gain > .pair_probe_tol)
+}
+
 # Continuous members of the residual pair whose total residual variance is practically 0 (.heywood_items with
 # threshold 'thr'): there the member's loading on the residual factor, s sqrt(T / (v + psi)), is practically 0 too, so
 # psi has (nearly) no effect and the likelihood can still rise with T and psi together while every check that holds one
@@ -1368,10 +1452,10 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
 # default start and psi at its default start (0.02 v). The refits run with these checks switched off; their warnings are
 # held back. Returns list(fit, tried): 'fit' the refit with the highest log-likelihood if it is higher than the fit's
 # (by more than 1e-6; its warnings are then given, with a message), else NULL; 'tried' a data frame of the refits.
-.pair_restart <- function(fit, model, link, start, args) {
+.pair_restart <- function(fit, model, link, start, args, sus) {
   old <- .mofia_state$in_pair_restart; .mofia_state$in_pair_restart <- TRUE
   on.exit(.mofia_state$in_pair_restart <- old)
-  members <- .pair_heywood(fit, .hw_trigger); st0 <- .mofia_start(model, link); pt <- model$par
+  members <- sus$members; st0 <- .mofia_start(model, link); pt <- model$par
   s2 <- fit$coefficients
   for (j in members) {
     k <- pt$item %in% match(j, model$items)
@@ -1379,7 +1463,8 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   }
   s2[pt$block == "psi"] <- st0[pt$block == "psi"]
   starts <- c(if (!is.null(start)) list("default start" = NULL),
-              list("estimates with T of the member(s) and psi at their default starts" = s2))
+              list("estimates with T of the member(s) and psi at their default starts" = s2),
+              if (sus$probe$gain > .pair_probe_tol) list("the joint step of the probe (psi and T raised together)" = sus$probe$theta))
   tried <- NULL; best <- NULL; best_w <- character(0)
   for (nm in names(starts)) {
     w <- character(0)
