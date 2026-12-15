@@ -200,7 +200,7 @@ test_that("psi is free above a temporary floor or held at 0, where the rule is t
   s <- sim_rescor(N = 120, seed = 7); d <- s$data; d$y1[1:12] <- NA; d$y2[9:20] <- NA
   for (sg in c(-1, 1)) for (nq in c(7, 15)) {
     m <- mofia_model(d, items = s$items, rescor = list(items = c("y1", "y2"), sign = sg))
-    th <- MoFIA:::.mofia_start(m, "logit"); k <- which(names(th) == "psi[.rc1]")      # interior start psi = 0.2 v
+    th <- MoFIA:::.mofia_start(m, "logit"); k <- which(names(th) == "psi[.rc1]")      # interior start (the default, psi = 0.02 v)
     nodes <- MoFIA:::.mofia_nodes(nq, m$D); ad <- MoFIA:::.mofia_adapt(th, m, "logit", nodes, NULL)
     rc <- m$rescor$factor
     expect_gt(max(abs(ad$m[, rc])), 0)                    # the full rule: shifted in the residual coordinate
