@@ -39,6 +39,8 @@ test_that("F1: psi = 0 with a pair member's T near 0 is not reported as a verifi
   t[m$par$block == "lambda0"] <- V[1, ]; t[m$par$block == "omega0"] <- log(pmax(1e-10, diag(V) - V[1, ]^2))
   t["omega0[y1]"] <- log(1e-14)
   good <- mofia(m)
+  upper <- -60 / 2 * (6 * (log(2 * pi) + 1) + as.numeric(determinant(V)$modulus))   # the known Gaussian maximum
+  expect_lt(abs(good$loglik - upper), 1e-6)
   f <- quiet(mofia(m, start = t))
   expect_false(identical(f$rescor$status, "boundary") && f$loglik < good$loglik - 1e-3)
   expect_lt(abs(f$loglik - good$loglik), 1e-4)
@@ -54,7 +56,9 @@ test_that("F1: a pair member that stays at T = 0 leaves the fit unverified; LR t
   expect_true(f0$rescor$status %in% c("unverified", "boundary_unverified"))
   f1 <- quiet(mofia(mofia_model(d, items = items, continuous = TRUE, rescor = rc, moderators = "x", var_moderation = FALSE)))
   expect_error(quiet(mofia_lrt(f0, f1)), class = "mofia_lrt_unavailable")
-  expect_error(quiet(anova(f0, f1)))
+  e1 <- tryCatch(quiet(mofia_lrt(f0, f1)), mofia_lrt_unavailable = function(e) e)
+  e2 <- tryCatch(quiet(anova(f0, f1)), mofia_lrt_unavailable = function(e) e)
+  expect_identical(e1$reason, "pair_heywood"); expect_identical(e2$reason, "pair_heywood")   # re-review R7
 })
 
 test_that("F2: the Heywood check of a pair member uses its total residual variance", {
@@ -104,6 +108,8 @@ test_that("F4: the .99 flag of a residual correlation describes the final estima
     t <- stats::setNames(numeric(nrow(m$par)), m$par$name)
     t["psi[.rc1]"] <- cs$start; t[m$par$block == "lambda0"] <- a; t[m$par$block == "omega0"] <- 0
     f <- quiet(mofia(m, start = t))
+    # the case crosses .99 as intended: true psi 100 (rho .9901) and 98 (rho .9899)
+    if (cs$p == 100) expect_gt(abs(f$rescor$rho), 0.99) else expect_lt(abs(f$rescor$rho), 0.99)
     flagged <- "residual_correlation" %in% f$extreme_estimates$kind
     expect_identical(flagged, abs(f$rescor$rho) > 0.99)
   }
@@ -146,7 +152,8 @@ test_that("F7: a saddle at |rho| near 1 suggests a small positive psi start", {
   w <- character(0)
   f <- withCallingHandlers(suppressMessages(mofia(ms, start = c("psi[.rc1]" = 0.2))),
                            warning = function(c) { w <<- c(w, conditionMessage(c)); invokeRestart("muffleWarning") })
-  if (abs(f$rescor$rho) > 0.99) expect_true(any(grepl("small positive start", w)))
+  expect_gt(abs(f$rescor$rho), 0.99)                     # the saddle that triggers the advice
+  expect_true(any(grepl("small positive start", w)))
   g <- quiet(mofia(ms))
   expect_true(g$converged); expect_lt(abs(g$rescor$rho), 0.99)
 })

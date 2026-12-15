@@ -89,6 +89,11 @@ test_that("a mixed pair takes v from the link at evaluation time; simulation and
   simn <- mofia_simulate(mk_model(d, types, sign = -1), th, newdata = nd, link = "probit", seed = 2)
   resn <- simn$y2 - th[["nu0[y2]"]] - th[["lambda0[y2,eta]"]] * attr(simn, "eta")[, "eta"]
   expect_lt(stats::cov(resn, attr(simn, "eta")[, ".rc1"]), 0)
+  # the categorical member (item i, loading +1 on .rc1 for either sign) rises with .rc1 in both simulations, and its
+  # association with the continuous member's residual has the declared sign (re-review R3)
+  y1p <- as.numeric(sim$y1); y1n <- as.numeric(simn$y1)
+  expect_gt(stats::cov(y1p, rc), 0); expect_gt(stats::cov(y1n, attr(simn, "eta")[, ".rc1"]), 0)
+  expect_gt(stats::cov(y1p, res2), 0); expect_lt(stats::cov(y1n, resn), 0)
   expect_equal(stats::cov(resn, attr(simn, "eta")[, ".rc1"]), -a2 * psi, tolerance = 0.05)
   p_sim <- as.numeric(table(factor(sim$y1, levels = 0:3))) / nrow(nd)
   p_pred <- predict(f, newdata = nd[1, , drop = FALSE], type = "prob")$y1[1, ]
