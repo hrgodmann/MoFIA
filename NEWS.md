@@ -445,15 +445,18 @@
   any combination, as part of the model definition. It is a residual factor
   `.rc1` with correlations 0 with the other factors, no moderation, and
   variance `psi[.rc1]` ≥ 0 estimated on its natural scale; `psi = 0` is the
-  model without the pair. A categorical item loads on it with 1 or the sign. A
-  continuous item j loads with the sign times `sqrt(T_j / (v + psi))` and keeps
+  model without the pair. The two items load on it with the multipliers 1
+  (first item) and `sign` (second item): a categorical item with its multiplier
+  as the loading, a continuous item j with its multiplier times
+  `sqrt(T_j / (v + psi))` (the sign is applied once, to the second item); it keeps
   the conditional residual variance `T_j v / (v + psi)`, where `T_j` is its
   total residual variance (the parameter, possibly moderated, reported as
   without a pair) and `v` is 1 for a pair of continuous items and the variance
   of the link's error otherwise. The residual correlation is then
   `sign * psi / (v + psi)` for every kind of pair and at every value of the
-  moderators, and it does not depend on the items' units; in a mixed pair it
-  refers to the categorical item's latent response.
+  moderators (the covariance can vary), and it does not depend on the items'
+  units; in a mixed pair it refers to the categorical item's latent response.
+  Reversing the coding of one item reverses its sign.
 * `psi` starts at `0.02 v` (a residual correlation of about .02) for every
   pair. From larger starts, strong pairs of continuous items could end far out
   at |rho| near 1, not converged: the first outer iteration followed the error
@@ -463,8 +466,22 @@
   the model without the pair, which can then be degenerate (a diverging
   loading of a categorical pair item, or a continuous pair item's residual
   variance at 0). Such fits, and fits started at `psi = 0`, can take very long
-  and end not converged or `"boundary_unverified"` (see *Residual correlation*
-  in `?mofia_model`). A faster stop with a pointer to the sign is planned.
+  (in checks at a residual correlation of .85, fits of pairs with a categorical
+  item were stopped by a 6-minute limit, so their final status is not known)
+  and can end not converged or `"boundary_unverified"` (see *Residual
+  correlation* in `?mofia_model`). A faster stop with a pointer to the sign is
+  planned.
+* A continuous pair item whose total residual variance reaches (nearly) 0 has
+  a loading of 0 on `.rc1`, so `psi` has no effect there and the convergence
+  checks could pass below the maximum (in a review, a start at `psi = 0` gave a
+  likelihood-ratio test of 13.0 for an effect that is exactly 0, and a
+  "boundary" 12.7 below the maximum). `mofia()` now refits such a fit from
+  interior starting values (the default start; the estimates with that item's
+  residual variance and `psi` at their default starts) and keeps the higher
+  fit (`$optimizer$pair_restart`). If the item is still at 0, the fit is not
+  converged, `mofia_rescor()` reports `"unverified"` (or
+  `"boundary_unverified"`), and `mofia_lrt()` and `anova()` refuse it. The
+  check of residual variances near 0 uses an item's total residual variance.
 * Identification is guaranteed under a checked support: both items load on
   the same factor only, that factor has at least two further items that load
   on it only, and some cases observe both items and two such items together.
@@ -504,7 +521,8 @@
   verified. A start value with `psi[.rc1] < 0` is an error.
 * `mofia_rescor()` reports the residual correlation `rho = sign * psi / (v + psi)`
   (conditional on the substantive factors and moderators), whether it is at
-  the bound, and whether it is poorly determined. No standard error, test or
+  the bound, and whether it is poorly determined (`NA` when that was not
+  assessed: no standard errors, or a point that is not a verified maximum). No standard error, test or
   interval is reported for it. `summary()` and `tidy()` report it as one row
   `rho[item1,item2]` without standard error; `confint()` and `mofia_wald()`
   give none for `psi[.rc1]`.
@@ -523,7 +541,20 @@
   without checking.
 * Models without a residual correlation are unchanged, except that the
   quadrature check above no longer warns when the finer rule confirms the
-  accuracy.
+  accuracy, and the corrections below.
+
+## Corrections (code review of 15 Dec 2026)
+
+* Standard errors no longer depend on the units of a continuous item: the
+  finite-difference steps for loadings, their moderation and intercept
+  moderation now scale with the item's SD (before, an item in very small units
+  got larger standard errors, and could even be reported as singular). This
+  also affects models without a residual correlation; items with an SD near 1
+  are practically unchanged, categorical items not at all.
+* `$extreme_estimates` is computed from the final estimates (Newton polishing
+  could leave a flag of an earlier estimate).
+* `mofia_loglik()` checks its `link` as `mofia()` does (any value other than
+  `"logit"` was used as probit).
 
 # MoFIA 0.1.1
 

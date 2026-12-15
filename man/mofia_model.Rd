@@ -375,10 +375,11 @@ with \eqn{s} the declared sign and \eqn{v} the variance of the link's error
 and \eqn{v = 1} for two continuous items; see \code{\link[=mofia_rescor]{mofia_rescor()}}. It is the
 correlation of the items' residuals (latent-response residuals for
 categorical items); with a moderated residual variance the correlation stays
-constant and the covariance varies. It does not depend on the units of a
-continuous item; reversing an item's coding reverses the sign. The sign is
-part of the specification: the estimate is 0 if the data show no dependence
-in the declared direction.
+constant and the covariance can vary. It does not depend on the units of a
+continuous item. Its sign depends on the items' coding: reversing the coding
+of one item reverses it (a correlation of 0 stays 0), reversing both keeps
+it. The sign is part of the specification: the estimate is 0 if the data show
+no dependence in the declared direction.
 
 A wrong sign can be costly when the dependence is strong. The fit then ends
 at the bound \eqn{\psi = 0}, the model without the pair, and with a strong
@@ -387,14 +388,21 @@ can diverge (the item absorbs the dependence), or a continuous pair item's
 residual variance can go to 0. The other parameters then do not settle at
 \eqn{\psi = 0}, and the fit can take very long (refits with ever finer
 quadrature) and end not converged or with status \code{"boundary_unverified"}.
-In checks with a residual correlation of .85 this happened for most pairs
-with a categorical item that were declared with the wrong sign (fits ran for
-more than 6 minutes, one for more than 20), but not for pairs of continuous
-items and not with a residual correlation of .5. A start at \eqn{\psi = 0}
-(\code{start} in \code{\link[=mofia]{mofia()}}) can do the same with the right sign; fits from the
-default start (\eqn{\psi = 0.02 v}) with the right sign did not. If a fit
-with a pair is slow or ends unverified at the bound, check the declared sign:
-reverse-coded items, for instance, have a negative residual correlation.
+In checks with a residual correlation of .85, the fits of pairs with a
+categorical item declared with the wrong sign (three mixed and two ordinal
+pairs) were stopped by a time limit of 6 minutes, so their final status is
+not known; with the version before continuous pairs, one such ordinal pair
+was still running after 20 minutes. Pairs of continuous items, and pairs with
+a residual correlation of .5, ended at the bound within seconds. A start at
+\eqn{\psi = 0} (\code{start} in \code{\link[=mofia]{mofia()}}) can do the same with the right sign;
+fits from the default start (\eqn{\psi = 0.02 v}) with the right sign did not.
+With a continuous item in the pair, a start at \eqn{\psi = 0} can also end
+at a misleading interior estimate, with that item's residual variance at 0
+(where its loading on \code{.rc1} is 0 too, so \eqn{\psi} has no effect): \code{\link[=mofia]{mofia()}}
+then refits from interior starting values and keeps the higher fit, and if
+the item is still there the fit is not a verified maximum (see
+\code{\link[=mofia_rescor]{mofia_rescor()}}). If a fit with a pair is slow or ends unverified, check the
+declared sign against the items' coding.
 
 \code{mofia_model()} checks a support under which the residual correlation is
 identified (given an identified model without the pair and anchors that are
