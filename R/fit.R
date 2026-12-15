@@ -236,7 +236,13 @@
 #' moves to, an `"accepted"` or `"kept"` row the point kept, a `"check"`
 #' row the visited variance found higher at the bound's other parameters,
 #' and a `"finer rule"` row, with `outer` `NA`, the bound with the rule of
-#' the quadrature check), and
+#' the quadrature check), with a continuous item in the pair, if refits were
+#' tried (see [mofia_rescor()]), `pair_restart`, one row per candidate: `run`
+#' (`"original"` or `"retry"`), `start`, `nq`, `loglik`, `converged`,
+#' `quadrature_failed`, `member_at_zero`, `failure` (why a candidate was not
+#' ranked), `compared_loglik` (the value ranked) and `selected`; the returned
+#' fit keeps the call and the random-start table `$starts` of the original
+#' run; and
 #' `incomplete`, why its optimization did not finish, if it did not.
 #'
 #' @seealso [mofia()]
@@ -1519,7 +1525,9 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   tried$selected[win] <- TRUE
   if (win == 1) return(list(fit = NULL, tried = tried))
   best <- cand[[win]]
-  best$call <- fit$call; best$optimizer$pair_restart <- tried
+  # the refit replaces the original's results, but not its history: the call and the table of its random starts
+  # (starts > 1) are kept; $optimizer$pair_restart marks the original run and the retries (re-review R6)
+  best$call <- fit$call; best$starts <- fit$starts; best$optimizer$pair_restart <- tried
   for (w in ws[[win]]) warning(w, call. = FALSE)
   message(sprintf(paste0("The residual variance of %s, a member of the residual pair, was practically 0 at the solution ",
                          "reached (log-likelihood %.4f%s); a refit from the %s reached %.4f, which is returned (see ",

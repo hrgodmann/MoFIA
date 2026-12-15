@@ -247,7 +247,13 @@ from, i.e. the free point for \code{"floor; try psi = 0"} and the bound for a
 moves to, an \code{"accepted"} or \code{"kept"} row the point kept, a \code{"check"}
 row the visited variance found higher at the bound's other parameters,
 and a \code{"finer rule"} row, with \code{outer} \code{NA}, the bound with the rule of
-the quadrature check), and
+the quadrature check), with a continuous item in the pair, if refits were
+tried (see \code{\link[=mofia_rescor]{mofia_rescor()}}), \code{pair_restart}, one row per candidate: \code{run}
+(\code{"original"} or \code{"retry"}), \code{start}, \code{nq}, \code{loglik}, \code{converged},
+\code{quadrature_failed}, \code{member_at_zero}, \code{failure} (why a candidate was not
+ranked), \code{compared_loglik} (the value ranked) and \code{selected}; the returned
+fit keeps the call and the random-start table \verb{$starts} of the original
+run; and
 \code{incomplete}, why its optimization did not finish, if it did not.
 }
 
