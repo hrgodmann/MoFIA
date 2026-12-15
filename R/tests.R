@@ -43,11 +43,14 @@
 #'   represent the same positive spacings. A comparison also needs the maximum of both models to be
 #'   verified: it is not available if a fit has not converged, was fitted with
 #'   `compute_se = FALSE`, has its residual correlation at an unverified bound,
-#'   or has separation (`$separation`: the likelihood has no finite maximum, and
+#'   has a continuous member of its residual pair with a residual variance at 0
+#'   (`$pair_heywood`; see [mofia_rescor()], status `"unverified"`), or has
+#'   separation (`$separation`: the likelihood has no finite maximum, and
 #'   that the fit reached its supremum is not verified). These stop with an
 #'   error of class `"mofia_lrt_unavailable"` whose field `reason` is
-#'   `"not_converged"`, `"not_verified"`, `"boundary_unverified"` or
-#'   `"separation"`. A fit with a residual variance at a verified boundary
+#'   `"pair_heywood"`, `"not_converged"`, `"boundary_unverified"`,
+#'   `"not_verified"` or `"separation"` (the first that applies, in this
+#'   order); [anova.mofia()] gives the same errors. A fit with a residual variance at a verified boundary
 #'   (see [mofia()], *Residual variances at zero*) is a verified maximum: when
 #'   both models have the same residual variances at 0 (the same cases), the
 #'   test is as usual (the variances at 0 held in both; the degrees of freedom

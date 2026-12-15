@@ -74,11 +74,14 @@ The check is conservative even for a two-group design where both forms can
 represent the same positive spacings. A comparison also needs the maximum of both models to be
 verified: it is not available if a fit has not converged, was fitted with
 \code{compute_se = FALSE}, has its residual correlation at an unverified bound,
-or has separation (\verb{$separation}: the likelihood has no finite maximum, and
+has a continuous member of its residual pair with a residual variance at 0
+(\verb{$pair_heywood}; see \code{\link[=mofia_rescor]{mofia_rescor()}}, status \code{"unverified"}), or has
+separation (\verb{$separation}: the likelihood has no finite maximum, and
 that the fit reached its supremum is not verified). These stop with an
 error of class \code{"mofia_lrt_unavailable"} whose field \code{reason} is
-\code{"not_converged"}, \code{"not_verified"}, \code{"boundary_unverified"} or
-\code{"separation"}. A fit with a residual variance at a verified boundary
+\code{"pair_heywood"}, \code{"not_converged"}, \code{"boundary_unverified"},
+\code{"not_verified"} or \code{"separation"} (the first that applies, in this
+order); \code{\link[=anova.mofia]{anova.mofia()}} gives the same errors. A fit with a residual variance at a verified boundary
 (see \code{\link[=mofia]{mofia()}}, \emph{Residual variances at zero}) is a verified maximum: when
 both models have the same residual variances at 0 (the same cases), the
 test is as usual (the variances at 0 held in both; the degrees of freedom
