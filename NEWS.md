@@ -493,6 +493,17 @@
   ranked only among candidates that passed their numerical checks (a failed
   quadrature check no longer wins), and the returned fit keeps the original
   call and random-start table.
+* A fit from a supplied `start` (e.g. `coef()` of the model without the pair)
+  with a continuous pair item could end at a verified local solution with the
+  residual correlation at 0, far below the fit from the default start (in a
+  second review, 13.5 and 14.1 log-likelihood units, which changed the result
+  of `anova()`). Such a fit, ending at `psi = 0`, or near 0 (below the default
+  start of `psi`) while the item's residual variance is practically 0 for some
+  cases, is now compared once with a fit from the default start; the better
+  fit (by the same ranking rules) is returned, with a message, and the
+  comparison is in `$optimizer$pair_restart`. Fits from the default start are
+  not affected; a genuine zero costs one extra fit and stays a verified
+  boundary.
 * Identification is guaranteed under a checked support: both items load on
   the same factor only, that factor has at least two further items that load
   on it only, and some cases observe both items and two such items together.

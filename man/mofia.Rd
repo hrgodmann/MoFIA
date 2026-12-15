@@ -32,7 +32,13 @@ warns; see \emph{Quadrature}.}
 \item{start}{Optional named vector of starting values, e.g. the estimates of
 a simpler model (\code{coef(simpler_fit)}); names that are not parameters of
 the model are ignored. Use it when a fit does not converge from the
-default starting values.}
+default starting values. With a residual pair that has a continuous
+member, a fit from \code{start} whose residual correlation ends at 0, or near 0
+(\eqn{\psi} below its default start) while that member's residual variance
+is practically 0 for some cases, is compared once with a fit from the
+default start, and the better fit is returned, with a message (see
+\code{pair_restart} in \link{mofia_details}): such a start can end at a local
+solution well below the default fit's.}
 
 \item{compute_se}{Compute the information matrix and standard errors?
 Needed for standard errors, tests and the check that the solution is a

@@ -237,7 +237,9 @@
 #' row the visited variance found higher at the bound's other parameters,
 #' and a `"finer rule"` row, with `outer` `NA`, the bound with the rule of
 #' the quadrature check), with a continuous item in the pair, if refits were
-#' tried (see [mofia_rescor()]), `pair_restart`, one row per candidate: `run`
+#' tried (see [mofia_rescor()]) or a fit from a supplied start was compared
+#' with a fit from the default start (see `start` in [mofia()]),
+#' `pair_restart`, one row per candidate: `run`
 #' (`"original"` or `"retry"`), `start`, `nq`, `loglik`, `converged`,
 #' `quadrature_failed`, `member_at_zero`, `failure` (why a candidate was not
 #' ranked), `compared_loglik` (the value ranked) and `selected`; the returned
@@ -412,7 +414,13 @@ NULL
 #' @param start Optional named vector of starting values, e.g. the estimates of
 #'   a simpler model (`coef(simpler_fit)`); names that are not parameters of
 #'   the model are ignored. Use it when a fit does not converge from the
-#'   default starting values.
+#'   default starting values. With a residual pair that has a continuous
+#'   member, a fit from `start` whose residual correlation ends at 0, or near 0
+#'   (\eqn{\psi} below its default start) while that member's residual variance
+#'   is practically 0 for some cases, is compared once with a fit from the
+#'   default start, and the better fit is returned, with a message (see
+#'   `pair_restart` in [mofia_details]): such a start can end at a local
+#'   solution well below the default fit's.
 #' @param starts Number of starts. The first uses the default starting values;
 #'   the others perturb them randomly (set a seed for reproducibility). The fit
 #'   with the highest log-likelihood is returned; all log-likelihoods are kept
@@ -664,13 +672,18 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   class(fit) <- "mofia"
   # a continuous member of the residual pair whose total residual variance is (nearly) 0, for all cases or where a joint
   # step of psi and T improves the fit: refit from interior starting values and keep the higher fit (see .pair_suspect,
-  # .pair_restart; code review of 15 Dec 2026, F1, and re-review, R1)
-  sus <- if (isTRUE(.mofia_state$in_pair_restart)) NULL else .pair_suspect(fit)
-  if (isTRUE(sus$suspect)) {
+  # .pair_restart; code review of 15 Dec 2026, F1, and re-review, R1). Otherwise, a fit from a supplied start whose
+  # residual correlation ends at or near 0 is compared once with a fit from the default start (.pair_near_zero; second
+  # re-review, S1); default calls are not (the refits above already include the default start for a supplied start).
+  in_restart <- isTRUE(.mofia_state$in_pair_restart)
+  sus <- if (in_restart) NULL else .pair_suspect(fit)
+  near0 <- !in_restart && !isTRUE(sus$suspect) && !is.null(start) && .pair_near_zero(fit, sus)
+  if (isTRUE(sus$suspect) || near0) {
     alt <- .pair_restart(fit, model, link, start, list(nq = nq_arg, compute_se = compute_se, control = control,
                                                        verbose = verbose, threads = threads, accuracy = accuracy), sus,
                          orig_failed = if (!is.null(quad_failed)) "quadrature check failed at the cap"
-                                       else if (!is.null(incomplete)) "optimization of psi unfinished")
+                                       else if (!is.null(incomplete)) "optimization of psi unfinished",
+                         default_only = near0)
     if (!is.null(alt$fit)) return(alt$fit)
     fit$optimizer$pair_restart <- alt$tried
   }
@@ -1461,25 +1474,32 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
 # default start and psi at its default start (0.02 v). The refits run with these checks switched off; their warnings are
 # held back. Returns list(fit, tried): 'fit' the refit with the highest log-likelihood if it is higher than the fit's
 # (by more than 1e-6; its warnings are then given, with a message), else NULL; 'tried' a data frame of the refits.
-.pair_restart <- function(fit, model, link, start, args, sus, orig_failed = NULL) {
+# With default_only = TRUE (a supplied start ending at or near psi = 0, .pair_near_zero; second re-review, S1) the only
+# refit is from the default start, ranked by the same rules, and a message says which fit is returned.
+.pair_restart <- function(fit, model, link, start, args, sus, orig_failed = NULL, default_only = FALSE) {
   old <- .mofia_state$in_pair_restart; .mofia_state$in_pair_restart <- TRUE
   on.exit(.mofia_state$in_pair_restart <- old)
-  members <- sus$members; st0 <- .mofia_start(model, link); pt <- model$par
-  s2 <- fit$coefficients
-  for (j in members) {
-    k <- pt$item %in% match(j, model$items)
-    s2[k & pt$block == "omega0"] <- st0[k & pt$block == "omega0"]; s2[k & pt$block == "omega"] <- 0
+  members <- if (default_only) character(0) else sus$members
+  st0 <- .mofia_start(model, link); pt <- model$par
+  if (default_only) starts <- list("default start" = NULL)
+  else {
+    s2 <- fit$coefficients
+    for (j in members) {
+      k <- pt$item %in% match(j, model$items)
+      s2[k & pt$block == "omega0"] <- st0[k & pt$block == "omega0"]; s2[k & pt$block == "omega"] <- 0
+    }
+    s2[pt$block == "psi"] <- st0[pt$block == "psi"]
+    starts <- c(if (!is.null(start)) list("default start" = NULL),
+                list("estimates with T of the member(s) and psi at their default starts" = s2),
+                if (sus$probe$gain > .pair_probe_tol) list("the joint step of the probe (psi and T raised together)" = sus$probe$theta))
   }
-  s2[pt$block == "psi"] <- st0[pt$block == "psi"]
-  starts <- c(if (!is.null(start)) list("default start" = NULL),
-              list("estimates with T of the member(s) and psi at their default starts" = s2),
-              if (sus$probe$gain > .pair_probe_tol) list("the joint step of the probe (psi and T raised together)" = sus$probe$theta))
   # every candidate is finalized (a complete fit, with its quadrature check) before the ranking (re-review R2); the
   # original is the fit being checked, with its own check's outcome ('orig_failed')
   cand <- list(fit); ws <- list(character(0))
   tried <- data.frame(run = "original", start = if (is.null(start)) "default start" else "supplied start",
                       nq = fit$nq, loglik = fit$loglik, converged = NA, quadrature_failed = !is.null(orig_failed),
-                      member_at_zero = TRUE, failure = orig_failed %||% NA_character_)
+                      member_at_zero = if (default_only) length(.pair_heywood(fit)) > 0 else TRUE,
+                      failure = orig_failed %||% NA_character_)
   for (nm in names(starts)) {
     w <- character(0); err <- NULL
     f <- withCallingHandlers(tryCatch(do.call(mofia, c(list(model = model, link = link, start = starts[[nm]]), args)),
@@ -1524,18 +1544,48 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   # a retry replaces a valid original only if it is higher by more than 1e-6
   if (valid[1] && win != 1 && !(tried$compared_loglik[win] > tried$compared_loglik[1] + 1e-6)) win <- 1
   tried$selected[win] <- TRUE
+  if (default_only) {                  # S1: say which fit is returned, and why the comparison was made
+    k <- pt$block == "psi"; psi <- unname(fit$coefficients[k]); v <- .rescor_v(model, link)
+    ended <- sprintf("From the supplied start, the residual correlation of the pair ended %s log-likelihood %.4f%s)",
+                     if (psi <= 0) "at its bound 0 (" else sprintf("near 0 (rho = %.3g, ", model$rescor$sign * psi / (v + psi)),
+                     fit$loglik, if (!is.null(orig_failed)) paste0("; ", orig_failed) else "")
+    message(if (win == 1)
+              sprintf(paste0("%s; a fit from the default start, compared once, %s, so the fit from the supplied start is ",
+                             "kept (see $optimizer$pair_restart)."), ended,
+                      if (is.na(tried$failure[2])) sprintf("reached %.4f", tried$loglik[2])
+                      else paste0("was not ranked (", tried$failure[2], ")"))
+            else sprintf(paste0("%s; a fit from the default start reached %.4f, which is returned (see ",
+                                "$optimizer$pair_restart)."), ended, tried$loglik[win]))
+  }
   if (win == 1) return(list(fit = NULL, tried = tried))
   best <- cand[[win]]
   # the refit replaces the original's results, but not its history: the call and the table of its random starts
   # (starts > 1) are kept; $optimizer$pair_restart marks the original run and the retries (re-review R6)
   best$call <- fit$call; best$starts <- fit$starts; best$optimizer$pair_restart <- tried
   for (w in ws[[win]]) warning(w, call. = FALSE)
-  message(sprintf(paste0("The residual variance of %s, a member of the residual pair, was practically 0 at the solution ",
-                         "reached (log-likelihood %.4f%s); a refit from the %s reached %.4f, which is returned (see ",
-                         "$optimizer$pair_restart)."), paste(sprintf("'%s'", members), collapse = ", "), fit$loglik,
-                  if (!is.null(orig_failed)) paste0("; ", orig_failed, ", so not comparable") else "",
-                  tried$start[win], best$loglik))
+  if (!default_only)
+    message(sprintf(paste0("The residual variance of %s, a member of the residual pair, was practically 0 at the ",
+                           "solution reached (log-likelihood %.4f%s); a refit from the %s reached %.4f, which is ",
+                           "returned (see $optimizer$pair_restart)."), paste(sprintf("'%s'", members), collapse = ", "),
+                    fit$loglik, if (!is.null(orig_failed)) paste0("; ", orig_failed, ", so not comparable") else "",
+                    tried$start[win], best$loglik))
   list(fit = best, tried = tried)
+}
+
+# Whether a fit from a supplied start is compared once with a fit from the default start (second re-review of 15 Dec
+# 2026, S1): the pair has a continuous member, and psi is at its bound 0, or inside it but below its default start
+# (0.02 v, .mofia_start: closer to the model without the pair than the point from which the default fit grows the
+# pair) while some case observing both members has a tiny residual-variance share ('sus', the result of
+# .pair_suspect, is not NULL exactly then; the existing signal of R1, .hw_trigger). Such a start (e.g. coef() of a
+# model without the pair) can end at a verified local solution far below the default fit's: in the review, 13.5 and
+# 14.1 log-likelihood units, one without any tiny share. No condition on a moderated residual variance: the
+# comparison costs one fit, and it keeps the better reliable fit (.pair_restart's ranking), so it cannot make the
+# result worse; a genuine zero costs that one fit and stays a verified boundary.
+.pair_near_zero <- function(fit, sus) {
+  m <- fit$model; rc <- m$rescor
+  if (is.null(rc) || !any(m$cont[rc$idx])) return(FALSE)
+  k <- m$par$block == "psi"; psi <- unname(fit$coefficients[k])
+  isTRUE(psi <= 0) || (isTRUE(psi < .mofia_start(m, fit$link)[k]) && !is.null(sus))
 }
 
 # The Heywood cases of a fit as a data frame, one row per residual-variance parameter at the boundary: parameter,
