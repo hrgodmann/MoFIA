@@ -24,6 +24,12 @@
   passed (an audit fit was 5,300 log-likelihood units off); with `nq = 2` a
   continuous model's robust standard error was 53% too small. The check rule
   is now always finer than the fitted one.
+* The adaptive quadrature no longer reports convergence when its iterations
+  run out: the last measured change is compared (before, the value with
+  itself), and a non-finite evaluation is told apart. `mofia_loglik()` then
+  warns with that change (an audit example was 0.14 off without a warning),
+  and a fit whose adaptation at the estimates does not settle is not
+  converged (`$adapt_unsettled`).
 
 ## Ordinal threshold spacing
 

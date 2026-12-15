@@ -83,7 +83,9 @@ standard errors are not available, if they are not), \code{information_eigen}
 unit diagonal, which \code{status} is based on), \code{threads}, \code{quadrature} (log-likelihood at the
 estimates for the node counts compared), \code{quadrature_checks} (one row per
 quadrature check), \code{quadrature_failed} (\code{TRUE} when the check failed at its
-limit; absent otherwise), \code{newton_decrement}, \code{vcov} (a list
+limit; absent otherwise), \code{adapt_unsettled} (\code{TRUE} when the adaptive
+quadrature did not settle at the estimates, which are then not a verified
+maximum; absent otherwise), \code{newton_decrement}, \code{vcov} (a list
 of covariance matrices), \code{scaling} (robust scaling correction factors),
 \code{optimizer} (the optimizer's final state; see
 \link{mofia_details}),

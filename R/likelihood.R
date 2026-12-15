@@ -651,7 +651,7 @@
   idx <- vapply(seq_len(rc), function(e) .lt_index(rc, e), 1)
   m[, rc] <- 0; Lc[, idx[-rc]] <- 0; Lc[, idx[rc]] <- 1
   out <- .adapt_compat(list(m = m, Lc = Lc), D)
-  attr(out, "converged") <- attr(adapt, "converged")
+  for (a in c("converged", "change", "nonfinite")) attr(out, a) <- attr(adapt, a)
   out
 }
 
@@ -688,18 +688,30 @@
       }
     }
   }
-  ll_old <- -Inf; converged <- FALSE
+  ll_old <- -Inf; converged <- FALSE; change <- NA_real_; nonfinite <- FALSE
   for (it in seq_len(maxit)) {
     ll <- .mofia_ll(theta, spec, link, nodes, adapt = adapt, return_post = TRUE)
-    if (!is.finite(ll)) break
+    if (!is.finite(ll)) { nonfinite <- TRUE; break }
     adapt <- attr(ll, "adapt")
-    if (abs(ll - ll_old) < tol) { converged <- TRUE; break }
+    change <- abs(ll - ll_old)         # the last measured change, kept before ll_old is overwritten (audit A4)
+    if (change < tol) { converged <- TRUE; break }
     ll_old <- as.numeric(ll)
   }
-  if (!converged && is.finite(ll_old) && is.finite(ll) && abs(ll - ll_old) < 1e-6) converged <- TRUE
-  if (!is.null(adapt)) attr(adapt, "converged") <- converged
+  # iterations exhausted: settled if the last measured change is below 1e-6 (before, the fallback compared ll with
+  # itself and always passed); a non-finite evaluation never settles
+  if (!converged && !nonfinite && is.finite(change) && change < 1e-6) converged <- TRUE
+  if (!is.null(adapt)) { attr(adapt, "converged") <- converged; attr(adapt, "change") <- change
+                         attr(adapt, "nonfinite") <- nonfinite }
   if (!is.null(spec$rescor) && theta[spec$par$block == "psi"] <= 0) adapt <- .adapt_rc_prior(adapt, spec)
   adapt
+}
+
+# Why an adaptation did not settle, for warnings (NULL if it did)
+.adapt_unsettled_text <- function(adapt) {
+  if (!isFALSE(attr(adapt, "converged"))) return(NULL)
+  if (isTRUE(attr(adapt, "nonfinite"))) "a log-likelihood evaluation was not finite"
+  else if (is.finite(attr(adapt, "change") %||% NA)) sprintf("its last change was %.3g", attr(adapt, "change"))
+  else "it did not settle"
 }
 
 # finer quadrature rule for the accuracy check
@@ -762,6 +774,7 @@ mofia_loglik <- function(object, theta = NULL, link = NULL, nq = NULL) {
   nodes <- .mofia_nodes(nq, model$D)
   ad <- .mofia_adapt(theta, model, link, nodes)
   if (!isTRUE(attr(ad, "converged")))
-    warning("The adaptive quadrature did not settle; the log-likelihood may be inaccurate.", call. = FALSE)
+    warning(sprintf("The adaptive quadrature did not settle (%s); the log-likelihood may be inaccurate.",
+                    .adapt_unsettled_text(ad) %||% "it did not settle"), call. = FALSE)
   as.numeric(.mofia_ll(theta, model, link, nodes, adapt = ad))
 }

@@ -457,7 +457,9 @@ NULL
 #'   unit diagonal, which `status` is based on), `threads`, `quadrature` (log-likelihood at the
 #'   estimates for the node counts compared), `quadrature_checks` (one row per
 #'   quadrature check), `quadrature_failed` (`TRUE` when the check failed at its
-#'   limit; absent otherwise), `newton_decrement`, `vcov` (a list
+#'   limit; absent otherwise), `adapt_unsettled` (`TRUE` when the adaptive
+#'   quadrature did not settle at the estimates, which are then not a verified
+#'   maximum; absent otherwise), `newton_decrement`, `vcov` (a list
 #'   of covariance matrices), `scaling` (robust scaling correction factors),
 #'   `optimizer` (the optimizer's final state; see
 #'   [mofia_details]),
@@ -653,8 +655,9 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   }
   adapt <- .mofia_adapt(theta, model, link, nodes, adapt)
   if (!isTRUE(attr(adapt, "converged")))
-    warning("The adaptive quadrature did not settle at the solution; the log-likelihood may be inaccurate ",
-            "(very concentrated posteriors, e.g. near-deterministic items).", call. = FALSE)
+    warning(sprintf(paste0("The adaptive quadrature did not settle at the solution (%s); the log-likelihood may be ",
+                           "inaccurate (very concentrated posteriors, e.g. near-deterministic items), so the fit is not ",
+                           "a verified maximum."), .adapt_unsettled_text(adapt) %||% "it did not settle"), call. = FALSE)
   ll <- .mofia_ll(theta, model, link, nodes, scores = TRUE, adapt = adapt)
   if (!is.finite(ll)) .estimation_error("Estimation failed: the log-likelihood is not finite at the solution.")
   if (cont_only) .check_closed_form(as.numeric(ll), theta, model)
@@ -747,6 +750,9 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
     quad_only <- isTRUE(fit$converged); fit$converged <- FALSE; fit$quadrature_failed <- TRUE
     warning(.quad_failed_message(quad_failed, accuracy), call. = FALSE)
   }
+  # the adaptive quadrature at the reported estimates did not settle (warned above): the log-likelihood and its
+  # derivatives may be inaccurate, so the fit is not a verified maximum (statistical audit, A4)
+  if (isFALSE(attr(fit$adapt, "converged"))) { fit$converged <- FALSE; fit$adapt_unsettled <- TRUE }
   # a continuous pair member still at T = 0 for all cases (F1), or for some cases where the joint probe still gains
   # (R1), after the refits above: not a verified maximum, also not as a boundary at psi = 0
   ph <- .pair_heywood(fit); fs <- .pair_suspect(fit)
