@@ -22,6 +22,12 @@
 #' cutpoints. Plotting stops if a requested profile gives unordered or
 #' non-finite cutpoints. With linear spacing, choose `values` and `at` within
 #' the range for which the model gives ordered thresholds.
+#' For the items of a residual correlation (`rescor` in [mofia_model()]), the
+#' item curves hold the residual factor `.rc1` at 0: for a categorical item
+#' they are conditional curves (titled "given the residual factor"), steeper
+#' than the curves with `.rc1` integrated out, which [predict.mofia()] uses; for
+#' a continuous item the two coincide (the expected score does not depend on
+#' `.rc1`'s variance).
 #'
 #' @param x A fitted `mofia` object.
 #' @param type `"factors"`, `"loadings"` or `"items"`.

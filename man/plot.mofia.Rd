@@ -71,6 +71,12 @@ If threshold spacing is moderated, the item curves use each profile's
 cutpoints. Plotting stops if a requested profile gives unordered or
 non-finite cutpoints. With linear spacing, choose \code{values} and \code{at} within
 the range for which the model gives ordered thresholds.
+For the items of a residual correlation (\code{rescor} in \code{\link[=mofia_model]{mofia_model()}}), the
+item curves hold the residual factor \code{.rc1} at 0: for a categorical item
+they are conditional curves (titled "given the residual factor"), steeper
+than the curves with \code{.rc1} integrated out, which \code{\link[=predict.mofia]{predict.mofia()}} uses; for
+a continuous item the two coincide (the expected score does not depend on
+\code{.rc1}'s variance).
 }
 \examples{
 data(parabelief)

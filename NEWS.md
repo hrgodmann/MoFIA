@@ -519,6 +519,9 @@
   maximum appears to lie between 0 and `1e-10` (0 is returned unless lower by
   more than `1e-6`), no step can follow ascent at 0, or the bound cannot be
   verified. A start value with `psi[.rc1] < 0` is an error.
+  With a continuous item in the pair the score of `psi` also contains
+  `-sum_j (d logLik / d log T_j) / (v + psi)` (its loading and conditional
+  variance depend on `psi` at fixed `T_j`), also at `psi = 0`.
 * `mofia_rescor()` reports the residual correlation `rho = sign * psi / (v + psi)`
   (conditional on the substantive factors and moderators), whether it is at
   the bound, and whether it is poorly determined (`NA` when that was not
@@ -529,7 +532,9 @@
 * Factor scores, plots, score-test candidates, `mofia_drop()` and
   likelihood-ratio comparisons handle the residual factor: it is integrated
   over but not reported, rebuilt models keep the pair, and models with
-  different pairs are not compared.
+  different pairs are not compared. Item curves (`plot(type = "items")`) hold
+  `.rc1` at 0: for a categorical pair item they are conditional curves, unlike
+  the marginal predictions of `predict()`.
 * `mofia_lrt()` and `anova()` take the free parameters' traces for the
   Satorra-Bentler scaling, so comparing two fits at the bound equals comparing
   the models without the pair. For models with a pair, `mofia_lrt()` reports

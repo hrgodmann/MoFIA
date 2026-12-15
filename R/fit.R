@@ -195,6 +195,11 @@
 #' \eqn{\psi = 0} the score is computed as its
 #' exact limit (half the expected second derivative in the residual
 #' direction), where the chain rule through \eqn{\sqrt{\psi}} would be 0/0.
+#' For a continuous item of the pair, whose loading on `.rc1` and conditional
+#' residual variance depend on \eqn{\psi} at fixed total residual variance
+#' \eqn{T_j}, the score of \eqn{\psi} also contains
+#' \eqn{-\sum_j (\partial \ell / \partial \log T_j) / (v + \psi)}, at
+#' \eqn{\psi = 0} as elsewhere.
 #' With a strong dependence declared with the wrong sign, the model without
 #' the pair can be degenerate, and such a fit can be slow and end unverified
 #' (see *Residual correlation* in [mofia_model()]).
