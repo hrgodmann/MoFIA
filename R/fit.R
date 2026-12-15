@@ -1610,6 +1610,11 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
     rms <- sqrt(colMeans(model$X^2))
     base[!is.na(q)] <- pmin(1, 1 / rms[q[!is.na(q)]])
   }
+  # in the items' units (code review of 15 Dec 2026, F3): loadings, their moderation and intercept moderation of a
+  # continuous item scale with its SD (and, under marker identification, factor-mean moderation and linear covariances
+  # with a continuous marker's), as in .cont_scaling(); without this, an item in very small units got steps far larger
+  # than its loading, and SEs and statuses changed with the units
+  J <- .unit_jacobian(model); if (!is.null(J)) base <- base * abs(unname(J[model$par$name]))
   h <- 1e-5 * pmax(base, abs(theta))
   k <- which(model$par$block == "nu0")
   if (length(k)) {
@@ -1969,15 +1974,35 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
 # each person's standardized factors (the adaptation of the quadrature) is the same in both parameterizations.
 # Returns NULL without continuous items; otherwise the standardized model, the map (theta = J theta* + shift, named by
 # parameter) and ll_shift.
-.cont_scaling <- function(model) {
+# The item means m and SDs s of the continuous items, the marker scales f, and the Jacobian J of the map to the items'
+# own units (theta = J theta* + shift; see .cont_scaling), named by parameter; NULL without continuous items. With
+# full = FALSE only J (used for the finite-difference steps, .fd_steps).
+.unit_jacobian <- function(model, full = FALSE) {
   if (!any(model$cont)) return(NULL)
   P <- model$P; m <- numeric(P); s <- rep(1, P)
   for (j in which(model$cont)) {
     y <- model$Y[!is.na(model$Y[, j]), j]; m[j] <- mean(y); s[j] <- stats::sd(y)
   }
+  s[!is.finite(s) | s <= 0] <- 1
   f <- rep(1, model$D)
   if (identical(model$identification, "marker"))
     for (d in seq_along(model$markers)) if (model$cont[model$markers[[d]]]) f[d] <- s[model$markers[[d]]]
+  pt <- model$par; b <- pt$block; j <- pt$item; d <- pt$factor
+  J <- rep(1, nrow(pt))
+  k <- b == "nu0";                     J[k] <- s[j[k]]
+  k <- b == "beta";                    J[k] <- s[j[k]]
+  k <- b %in% c("lambda0", "lambda1"); J[k] <- s[j[k]] / f[d[k]]
+  k <- b == "gamma";                   J[k] <- f[d[k]]
+  k <- b %in% c("r0", "r1")
+  if (identical(model$cov_param, "linear") && any(k)) {
+    pr <- model$pairs[pt$pair[k], , drop = FALSE]; J[k] <- f[pr[, 1]] * f[pr[, 2]]
+  }
+  J <- stats::setNames(J, pt$name)
+  if (full) list(m = m, s = s, f = f, J = J) else J
+}
+.cont_scaling <- function(model) {
+  if (!any(model$cont)) return(NULL)
+  u <- .unit_jacobian(model, full = TRUE); m <- u$m; s <- u$s; f <- u$f
   pt <- model$par; b <- pt$block; j <- pt$item; d <- pt$factor
   J <- rep(1, nrow(pt)); shift <- numeric(nrow(pt))
   k <- b == "nu0";                     J[k] <- s[j[k]]; shift[k] <- m[j[k]]
