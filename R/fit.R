@@ -1560,7 +1560,7 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   tried$selected[win] <- TRUE
   if (default_only) {                  # S1: say which fit is returned, and why the comparison was made
     k <- pt$block == "psi"; psi <- unname(fit$coefficients[k]); v <- .rescor_v(model, link)
-    ended <- sprintf("From the supplied start, the residual correlation of the pair ended %s log-likelihood %.4f%s)",
+    ended <- sprintf("From the supplied start, the residual correlation of the pair ended %slog-likelihood %.4f%s)",
                      if (psi <= 0) "at its bound 0 (" else sprintf("near 0 (rho = %.3g, ", model$rescor$sign * psi / (v + psi)),
                      fit$loglik, if (!is.null(orig_failed)) paste0("; ", orig_failed) else "")
     message(if (win == 1)
