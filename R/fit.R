@@ -695,6 +695,9 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
       fit <- res
     }
   }
+  # from the final estimates: Newton polishing (.mofia_se) or a boundary refit can move them across a threshold of
+  # .extreme_estimates() (code review of 15 Dec 2026, F4); computed before .mofia_se() too, whose saddle message uses it
+  fit$extreme_estimates <- .extreme_estimates(fit)
   if (!is.null(fit$extreme_estimates) && length(fit$heywood)) {   # a Heywood case has its own note
     ee <- fit$extreme_estimates[!fit$extreme_estimates$parameters %in% .heywood_pars(fit), , drop = FALSE]
     fit$extreme_estimates <- if (nrow(ee)) ee else NULL
