@@ -13,15 +13,25 @@ mofia_rescor(fit)
 A one-row data frame with \code{item1}, \code{item2}, \code{factor}, \code{sign}, \code{rho},
 \code{status} and \code{poorly_determined}. \code{status} is \code{"interior"}, \code{"boundary"}
 (the variance of the residual factor is at its bound 0, so that
-\eqn{\hat\rho = 0}, at a verified constrained maximum) or
+\eqn{\hat\rho = 0}, at a verified constrained maximum),
 \code{"boundary_unverified"} (at the bound, but the fit has not converged, was
 fitted with \code{compute_se = FALSE}, or has no positive definite information; such a
-point can be a saddle, and \code{\link[=mofia_lrt]{mofia_lrt()}} and \code{\link[=anova]{anova()}} refuse it). At the bound the data show no
+point can be a saddle, and \code{\link[=mofia_lrt]{mofia_lrt()}} and \code{\link[=anova]{anova()}} refuse it) or
+\code{"unverified"} (inside the bound, but the total residual variance of a
+continuous member of the pair is practically 0). At such a variance the
+member's loading on the residual factor is practically 0 too, so the fit
+can stop where the log-likelihood still rises with that variance and
+\eqn{\psi} together; \code{\link[=mofia]{mofia()}} then refits from interior starting values
+and keeps the higher fit, and if the member is still there, the fit is not
+a verified maximum (\code{converged = FALSE}; status \code{"unverified"}, or
+\code{"boundary_unverified"} at the bound) and \code{\link[=mofia_lrt]{mofia_lrt()}} and \code{\link[=anova]{anova()}}
+refuse it. At a verified bound the data show no
 dependence in the declared direction: there may be little dependence, the
 sign may be reversed, or a small positive dependence may end there by
 sampling variation. \code{poorly_determined} is \code{TRUE} when the estimate's
-internal standard error exceeds 0.10, and \code{NA} when it could not be
-assessed (no standard errors). The internal standard error is attached as
+internal standard error exceeds 0.10, and \code{NA} when it was not assessed (no
+standard errors, or a point that is not a verified maximum: status
+\code{"boundary_unverified"} or \code{"unverified"}). The internal standard error is attached as
 attribute \code{"se"} (for checks, not for inference).
 }
 \description{
