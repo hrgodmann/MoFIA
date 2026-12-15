@@ -738,6 +738,7 @@ mofia_loglik <- function(object, theta = NULL, link = NULL, nq = NULL) {
   model <- if (inherits(object, "mofia")) object$model else object
   if (is.null(theta)) { if (!inherits(object, "mofia")) stop("Give 'theta'."); theta <- object$coefficients }
   if (is.null(link)) link <- if (inherits(object, "mofia")) object$link else "logit"
+  link <- match.arg(link, c("logit", "probit"))      # as in mofia() and mofia_simulate() (code review F10)
   if (is.null(nq)) nq <- if (inherits(object, "mofia")) object$nq else .default_nq(model$D, continuous = all(model$cont))
   if (is.null(names(theta))) stop("'theta' must be named.")
   miss <- setdiff(model$par$name, names(theta)); if (length(miss)) stop("Missing parameter(s): ", paste(miss, collapse = ", "))
