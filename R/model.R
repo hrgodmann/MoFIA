@@ -152,8 +152,16 @@
 #' constant and the covariance can vary. It does not depend on the units of a
 #' continuous item. Its sign depends on the items' coding: reversing the coding
 #' of one item reverses it (a correlation of 0 stays 0), reversing both keeps
-#' it. The sign is part of the specification: the estimate is 0 if the data show
-#' no dependence in the declared direction.
+#' it. The sign is part of the specification. With the probit link, and for two
+#' continuous items, the residual factor changes only the pair's dependence, so
+#' the estimate is 0 if the data show no dependence in the declared direction.
+#' With the logit link, adding the normal residual factor to a categorical
+#' item's logistic error also makes its latent response slightly less logistic
+#' (a logistic-normal mixture). A pair with a categorical item can therefore keep
+#' a small estimate of the declared sign even when the data show no dependence in
+#' that direction: such an estimate can reflect the shape of the latent response
+#' rather than a residual dependence. Comparing it with the probit link, or with
+#' the other sign, shows which it is.
 #'
 #' A wrong sign can be costly when the dependence is strong. The fit is then
 #' pulled to the bound \eqn{\psi = 0}, the model without the pair, and can end

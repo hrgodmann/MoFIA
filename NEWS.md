@@ -471,6 +471,12 @@
   and can end not converged or `"boundary_unverified"` (see *Residual
   correlation* in `?mofia_model`). A faster stop with a pointer to the sign is
   planned.
+* With the logit link, a pair with a categorical item can keep a small
+  estimate of the declared sign even when the data show no dependence in that
+  direction: the normal residual factor also makes the item's logistic latent
+  response slightly less logistic. With the probit link and for two
+  continuous items the estimate is then 0 (see *Residual correlation* in
+  `?mofia_model`).
 * A continuous pair item whose total residual variance reaches (nearly) 0 has
   a loading of 0 on `.rc1`, so the pair's covariance vanishes there (a
   categorical partner's latent variance `v + psi` still changes) and the convergence
