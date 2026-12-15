@@ -1271,7 +1271,7 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   invisible(TRUE)
 }
 
-# Continuous items whose residual variance is practically 0 (below 1e-6 of the item's conditional variance given the
+# Continuous items whose (total) residual variance is practically 0 (below 1e-6 of the item's conditional variance given the
 # moderators: common variance lambda' Sigma lambda plus residual variance; not its observed variance, which a modeled
 # mean shift inflates) for every case, or for every case of a group of a binary moderator of that residual variance
 # (an independently modeled group at its boundary): a Heywood case, a maximum at the boundary of the parameter space.
@@ -1292,7 +1292,10 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
       for (d in e:D) v <- v + ei$LAM[, j + P * (d - 1)] * ei$CL[, .lt_index(d, e)]
       common <- common + v^2
     }
-    tiny <- ei$RV[, j] / (common + ei$RV[, j]) < 1e-6
+    # the item's total residual variance (TV) over its total variance: for a continuous member of a residual pair the
+    # conditional variance RV = T v / (v + psi) can be tiny at a large psi while T is not (code review 15 Dec 2026, F2);
+    # common + RV = (common part of the substantive factors) + TV, as the pair's part a^2 psi is in 'common'
+    tiny <- ei$TV[, j] / (common + ei$RV[, j]) < 1e-6
     if (!all(is.finite(tiny))) next
     rv <- pt$block %in% c("omega0", "omega") & pt$item %in% j
     gr <- NULL
