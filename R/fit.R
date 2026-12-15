@@ -782,9 +782,9 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
     fit$separation <- sep
     div <- sep$parameters[sep$role == "diverges"]; uninf <- sep$parameters[sep$role == "not_informed"]
     by_item <- unique(sep[, c("item", "evidence")])
-    warning(sprintf(paste0("Separation: %s. %s%s Their estimates and standard errors are not meaningful, and Wald, ",
-                           "likelihood-ratio and score tests involving the fit are not available. Remove that moderation, ",
-                           "or combine groups or categories."),
+    warning(sprintf(paste0("Separation: %s. %s%s Their estimates and standard errors are not meaningful, Wald tests ",
+                           "that include them are refused, and likelihood-ratio and score tests involving the fit are ",
+                           "not available. Remove that moderation, or combine groups or categories."),
                     paste(sprintf("item '%s' (%s)", by_item$item, by_item$evidence), collapse = "; "),
                     if (length(div)) sprintf("No finite estimate (they diverge): %s.", paste(div, collapse = ", ")) else "",
                     if (length(uninf)) sprintf(" Not informed by the data (the separated group was their only source): %s.",

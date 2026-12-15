@@ -30,6 +30,14 @@
   warns with that change (an audit example was 0.14 off without a warning),
   and a fit whose adaptation at the estimates does not settle is not
   converged (`$adapt_unsettled`).
+* Separation: `vcov()` (ML, MLR, MLF) gives `NA` rows and columns for the
+  parameters with separation, as `summary()` and `confint()` do (before, a
+  diverging threshold shift had a finite variance); `glance()` has a column
+  `separation`; the fit's warning says that Wald tests including those
+  parameters are refused (tests of other parameters are not).
+* `tidy()` of a fit that is not a verified maximum (e.g. a quadrature check
+  that failed at its limit) gives `NA` for `statistic` and `p.value`, with a
+  warning, as `mofia_wald()` refuses such a fit.
 
 ## Ordinal threshold spacing
 

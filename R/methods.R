@@ -26,8 +26,10 @@
 #'   (no standard errors computed, or an information matrix that is not
 #'   positive definite). Rows and columns of parameters without a standard
 #'   error (a residual variance at a verified boundary, or held at its value;
-#'   see [mofia()], *Residual variances at zero*) are `NA`; at a verified
-#'   boundary only the exact information is available.
+#'   see [mofia()], *Residual variances at zero*) are `NA`, and so are those
+#'   of parameters with separation (`$separation`: no finite estimate, or not
+#'   informed by the data), as in [summary.mofia()] and [confint.mofia()]; at
+#'   a verified boundary only the exact information is available.
 #' @examples
 #' data(parabelief)
 #' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
@@ -47,8 +49,9 @@ vcov.mofia <- function(object, se = c("MLR", "ML", "MLF"), information = c("defa
          "use the exact information.", call. = FALSE)
   if (is.null(V)) stop("The ", if (se == "MLF") "outer product of the scores" else paste(info, "information matrix"),
                        " is not positive definite; these standard errors are not available.", call. = FALSE)
-  # no standard error for a parameter at a verified boundary, or held at its value (see mofia(), Heywood cases)
-  k <- intersect(.no_se_pars(object), rownames(V))
+  # no standard error for a parameter at a verified boundary, or held at its value (see mofia(), Heywood cases), nor for
+  # one with separation (no finite estimate, or not informed), as in summary() and confint() (statistical audit, A5)
+  k <- intersect(c(.no_se_pars(object), .separated_pars(object)), rownames(V))
   if (length(k)) { V[k, ] <- NA_real_; V[, k] <- NA_real_ }
   V
 }

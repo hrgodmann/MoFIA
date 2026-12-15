@@ -576,7 +576,12 @@ confint.mofia <- function(object, parm, level = 0.95, se = c("MLR", "ML", "MLF")
 #'   With a residual variance at a verified boundary, the rows are those of
 #'   [summary.mofia()]: limits (`-Inf`, `Inf`) without inference for the
 #'   parameters at the boundary, and possibly a group's log variance (type
-#'   `"lv_group"`, with its Wald interval).
+#'   `"lv_group"`, with its Wald interval). For a fit that is not a verified
+#'   maximum (`converged = FALSE`, e.g. a quadrature check that failed at its
+#'   limit), `statistic` and `p.value` are `NA`, with a warning, as
+#'   [mofia_wald()] refuses tests of such a fit; estimates and standard errors
+#'   are kept. For `glance()`, `separation` is `TRUE` when the fit has
+#'   separation (`$separation`).
 #' @examples
 #' data(parabelief)
 #' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
@@ -599,6 +604,12 @@ tidy.mofia <- function(x, conf.int = FALSE, conf.level = 0.95, se = c("MLR", "ML
   out <- data.frame(term = rownames(s), label = lab, type = s$type,
                     estimate = s$estimate, std.error = s$se, statistic = s$z, p.value = s$p, stringsAsFactors = FALSE)
   .inference_notes(x, out$term, if (conf.int) "statistics, p-values and intervals" else "statistics and p-values")
+  if (!isTRUE(x$converged)) {         # not a verified maximum: no tests, as in mofia_wald() (statistical audit, A5)
+    warning(paste0("The fit is not a verified maximum (converged = FALSE", if (isTRUE(x$quadrature_failed))
+                     ": the quadrature check failed at its limit" else "", "); statistic and p.value are NA, as ",
+                   "mofia_wald() refuses tests of such a fit."), call. = FALSE)
+    out$statistic <- NA_real_; out$p.value <- NA_real_
+  }
   if (conf.int) {                                    # confint() has no interval for separated parameters either
     ci <- confint.mofia(x, level = conf.level, se = se, information = information, notes = FALSE)
     i <- match(out$term, rownames(ci))               # by name: a residual correlation's row has no interval
@@ -618,5 +629,5 @@ glance.mofia <- function(x, ...) {
              converged = isTRUE(x$converged), newton_decrement = x$newton_decrement,
              scaling = if (is.null(x$scaling)) NA_real_ else x$scaling[[x$information %||% "exact"]],
              status = x$status %||% NA_character_,
-             link = x$link)
+             link = x$link, separation = !is.null(x$separation))
 }
