@@ -121,8 +121,9 @@ print.mofia <- function(x, digits = 3, ...) {
     cat("    Estimate at the lower bound in the declared direction. The data may support little dependence in this\n",
         "    direction, or the sign may be reversed.\n", sep = "")
   if (r$status == "boundary_unverified")
-    cat("    The residual-factor variance is at its bound 0, but the fit is not a verified maximum (not converged, or\n",
-        "    no positive definite information); the estimate is not interpretable.\n", sep = "")
+    cat("    The residual-factor variance is at its bound 0, but the fit is not a verified maximum (not converged, no\n",
+        "    positive definite information, or fitted with compute_se = FALSE, which skips that check); the estimate\n",
+        "    is not interpretable, and its precision was not assessed.\n", sep = "")
   if (r$status == "unverified")
     cat("    A residual variance of a pair member is practically 0, so the fit is not a verified maximum (see\n",
         "    ?mofia_rescor); the estimate is not interpretable.\n", sep = "")
@@ -547,8 +548,9 @@ anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "
 #'   dependence in the declared direction: there may be little dependence, the
 #'   sign may be reversed, or a small positive dependence may end there by
 #'   sampling variation. `poorly_determined` is `TRUE` when the estimate's
-#'   internal standard error exceeds 0.10, and `NA` when it could not be
-#'   assessed (no standard errors). The internal standard error is attached as
+#'   internal standard error exceeds 0.10, and `NA` when it was not assessed (no
+#'   standard errors, or a point that is not a verified maximum: status
+#'   `"boundary_unverified"` or `"unverified"`). The internal standard error is attached as
 #'   attribute `"se"` (for checks, not for inference).
 #' @seealso [mofia_model()] (section *Residual correlation*)
 #' @examples

@@ -1932,7 +1932,9 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   list(items = rc$items, sign = rc$sign, factor = rc$on, rho = rc$sign * psi / (v + psi), psi = psi,
        status = if (length(fit$pair_heywood)) (if (bound) "boundary_unverified" else "unverified")
                 else if (!bound) "interior" else if (verified) "boundary" else "boundary_unverified",
-       poorly_determined = if (length(fit$pair_heywood)) NA else if (bound) FALSE else if (is.finite(se)) se > .rescor_se_note else NA,
+       # NA when not assessed: no standard error, or a point that is not a verified maximum (code review F8)
+       poorly_determined = if (length(fit$pair_heywood)) NA else if (bound) (if (verified) FALSE else NA)
+                           else if (is.finite(se)) se > .rescor_se_note else NA,
        se = se)
 }
 
