@@ -313,6 +313,12 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
     why <- "they model different residual correlations (both models need the same pair and sign)"
   if (!is.null(why)) stop(sprintf("'%s' and '%s' cannot be compared: %s.", nm[1], nm[2], why), call. = FALSE)
   fits <- list(fit0, fit1)
+  # a continuous member of the residual pair at T = 0: not a verified maximum (see mofia(), code review F1)
+  for (k in 1:2) if (length(fits[[k]]$pair_heywood))
+    .lrt_unavailable(sprintf(paste0("'%s' has the residual variance of %s, a member of the residual pair, practically 0, so ",
+                                    "it is not a verified maximum (see ?mofia_rescor); the likelihood-ratio test is not ",
+                                    "available."), nm[k], paste(sprintf("'%s'", fits[[k]]$pair_heywood), collapse = ", ")),
+                     "pair_heywood")
   # a comparison needs the maximum (or supremum) of both models to be verified; otherwise it is not available, with an
   # error of class "mofia_lrt_unavailable" whose field 'reason' says why
   for (k in 1:2) if (!isTRUE(fits[[k]]$converged))

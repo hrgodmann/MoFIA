@@ -514,6 +514,7 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   if (cont_only) link <- "logit"   # irrelevant for continuous items
   if (!is.null(threads)) { old <- options(mofia.threads = threads); on.exit(options(old), add = TRUE) }
   thr <- .thread_use()
+  nq_arg <- nq                       # as given (for refits from other starts, see .pair_restart)
   if (is.null(nq)) nq <- .default_nq(model$D, continuous = cont_only)
   starts <- max(1L, as.integer(starts))
   call <- match.call()
@@ -650,6 +651,14 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
               starts = if (starts > 1) data.frame(start = seq_len(starts), logLik = lls, dropped = failed) else NULL,
               model = model, call = call)
   class(fit) <- "mofia"
+  # a continuous member of the residual pair whose total residual variance is (nearly) 0: refit from interior starting
+  # values and keep the higher fit (see .pair_restart; code review of 15 Dec 2026, F1)
+  if (!isTRUE(.mofia_state$in_pair_restart) && length(.pair_heywood(fit, .hw_trigger))) {
+    alt <- .pair_restart(fit, model, link, start, list(nq = nq_arg, compute_se = compute_se, control = control,
+                                                       verbose = verbose, threads = threads, accuracy = accuracy))
+    if (!is.null(alt$fit)) return(alt$fit)
+    fit$optimizer$pair_restart <- alt$tried
+  }
   fit$extreme_estimates <- .extreme_estimates(fit)     # before .mofia_se(), whose saddle message refers to it
   if (compute_se) {
     # a residual variance near 0 in a supported model is resolved with the likelihood at the boundary (R/boundary.R);
@@ -700,6 +709,22 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   if (!is.null(quad_failed)) {         # the quadrature check failed where no finer rule may be fitted
     quad_only <- isTRUE(fit$converged); fit$converged <- FALSE; fit$quadrature_failed <- TRUE
     warning(.quad_failed_message(quad_failed, accuracy), call. = FALSE)
+  }
+  # a continuous pair member still at T = 0 (after the refits above): not a verified maximum (F1)
+  ph <- .pair_heywood(fit)
+  if (length(ph)) {
+    fit$converged <- FALSE; fit$pair_heywood <- ph
+    warning(sprintf(paste0("The residual variance of %s, a member of the residual pair, is practically 0. Its loading on ",
+                           "the residual factor, s sqrt(T / (v + psi)), is then practically 0 too, so the fit can stop ",
+                           "where the log-likelihood still rises with T and psi together: the fit is not a verified ",
+                           "maximum (converged = FALSE; see ?mofia_rescor), and likelihood-ratio tests are not ",
+                           "available. %s"),
+                    paste(sprintf("'%s'", ph), collapse = ", "),
+                    if (!is.null(fit$optimizer$pair_restart))
+                      paste0("Refits from interior starting values (see $optimizer$pair_restart) did not reach a higher ",
+                             "log-likelihood; the data may support no residual variance for the item, or no residual ",
+                             "correlation in the declared direction.")
+                    else "Refitting from interior starting values was not attempted within a refit."), call. = FALSE)
   }
   if (!is.null(model$rescor)) fit$rescor <- .rescor_result(fit)
   sep <- model$separation                              # established by the data (see mofia_model())
@@ -1279,7 +1304,7 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
 # parameters at the boundary, by item: all of the item's for all cases; for a group, the group's contrast
 # omega[item, z], and the baseline omega0[item] unless the other group is coded 0 (then the baseline is that group's
 # log variance, estimated from its cases alone).
-.heywood_items <- function(fit) {
+.heywood_items <- function(fit, thr = 1e-6) {
   m <- fit$model; out <- character(0); where <- character(0); pars <- list(); groups <- list()
   none <- structure(out, where = where, pars = pars, groups = groups)
   if (!any(m$cont)) return(none)
@@ -1295,7 +1320,7 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
     # the item's total residual variance (TV) over its total variance: for a continuous member of a residual pair the
     # conditional variance RV = T v / (v + psi) can be tiny at a large psi while T is not (code review 15 Dec 2026, F2);
     # common + RV = (common part of the substantive factors) + TV, as the pair's part a^2 psi is in 'common'
-    tiny <- ei$TV[, j] / (common + ei$RV[, j]) < 1e-6
+    tiny <- ei$TV[, j] / (common + ei$RV[, j]) < thr
     if (!all(is.finite(tiny))) next
     rv <- pt$block %in% c("omega0", "omega") & pt$item %in% j
     gr <- NULL
@@ -1317,6 +1342,54 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
     }
   }
   structure(out, where = stats::setNames(where, out), pars = pars, groups = groups)
+}
+
+# Continuous members of the residual pair whose total residual variance is practically 0 (.heywood_items with
+# threshold 'thr'): there the member's loading on the residual factor, s sqrt(T / (v + psi)), is practically 0 too, so
+# psi has (nearly) no effect and the likelihood can still rise with T and psi together while every check that holds one
+# of them passes (code review of 15 Dec 2026, F1). character(0) without such a member.
+.pair_heywood <- function(fit, thr = 1e-6) {
+  rc <- fit$model$rescor
+  if (is.null(rc) || !any(fit$model$cont[rc$idx])) return(character(0))
+  intersect(as.vector(.heywood_items(fit, thr)), rc$items[fit$model$cont[rc$idx]])
+}
+
+# Refits for a fit with such a member (below .hw_trigger): from MoFIA's default start (if the fit came from a given
+# start), and from the fit's estimates with the member's log total residual variance (and its moderation) at the
+# default start and psi at its default start (0.02 v). The refits run with these checks switched off; their warnings are
+# held back. Returns list(fit, tried): 'fit' the refit with the highest log-likelihood if it is higher than the fit's
+# (by more than 1e-6; its warnings are then given, with a message), else NULL; 'tried' a data frame of the refits.
+.pair_restart <- function(fit, model, link, start, args) {
+  old <- .mofia_state$in_pair_restart; .mofia_state$in_pair_restart <- TRUE
+  on.exit(.mofia_state$in_pair_restart <- old)
+  members <- .pair_heywood(fit, .hw_trigger); st0 <- .mofia_start(model, link); pt <- model$par
+  s2 <- fit$coefficients
+  for (j in members) {
+    k <- pt$item %in% match(j, model$items)
+    s2[k & pt$block == "omega0"] <- st0[k & pt$block == "omega0"]; s2[k & pt$block == "omega"] <- 0
+  }
+  s2[pt$block == "psi"] <- st0[pt$block == "psi"]
+  starts <- c(if (!is.null(start)) list("default start" = NULL),
+              list("estimates with T of the member(s) and psi at their default starts" = s2))
+  tried <- NULL; best <- NULL; best_w <- character(0)
+  for (nm in names(starts)) {
+    w <- character(0)
+    f <- withCallingHandlers(tryCatch(do.call(mofia, c(list(model = model, link = link, start = starts[[nm]]), args)),
+                                      error = function(e) NULL),
+                             warning = function(c) { w <<- c(w, conditionMessage(c)); invokeRestart("muffleWarning") })
+    tried <- rbind(tried, data.frame(start = nm, loglik = if (is.null(f)) NA_real_ else f$loglik,
+                                     converged = if (is.null(f)) NA else isTRUE(f$converged),
+                                     member_at_zero = if (is.null(f)) NA else length(.pair_heywood(f)) > 0))
+    if (!is.null(f) && is.finite(f$loglik) && (is.null(best) || f$loglik > best$loglik)) { best <- f; best_w <- w }
+  }
+  if (is.null(best) || !(best$loglik > fit$loglik + 1e-6)) return(list(fit = NULL, tried = tried))
+  best$call <- fit$call; best$optimizer$pair_restart <- tried
+  for (w in best_w) warning(w, call. = FALSE)
+  message(sprintf(paste0("The residual variance of %s, a member of the residual pair, was practically 0 at the solution ",
+                         "reached (log-likelihood %.4f); a refit from the %s reached %.4f, which is returned (see ",
+                         "$optimizer$pair_restart)."), paste(sprintf("'%s'", members), collapse = ", "), fit$loglik,
+                  tried$start[which.max(tried$loglik)], best$loglik))
+  list(fit = best, tried = tried)
 }
 
 # The Heywood cases of a fit as a data frame, one row per residual-variance parameter at the boundary: parameter,
@@ -1849,8 +1922,10 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   # definite information matrix of the free parameters); otherwise the bound is merely where the optimizer stopped
   verified <- isTRUE(fit$converged) && identical(fit$status, "ok")
   list(items = rc$items, sign = rc$sign, factor = rc$on, rho = rc$sign * psi / (v + psi), psi = psi,
-       status = if (!bound) "interior" else if (verified) "boundary" else "boundary_unverified",
-       poorly_determined = if (bound) FALSE else if (is.finite(se)) se > .rescor_se_note else NA, se = se)
+       status = if (length(fit$pair_heywood)) (if (bound) "boundary_unverified" else "unverified")
+                else if (!bound) "interior" else if (verified) "boundary" else "boundary_unverified",
+       poorly_determined = if (length(fit$pair_heywood)) NA else if (bound) FALSE else if (is.finite(se)) se > .rescor_se_note else NA,
+       se = se)
 }
 
 # ---- reparameterisation (ordered thresholds) -------------------------------------

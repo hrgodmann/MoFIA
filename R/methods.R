@@ -123,6 +123,9 @@ print.mofia <- function(x, digits = 3, ...) {
   if (r$status == "boundary_unverified")
     cat("    The residual-factor variance is at its bound 0, but the fit is not a verified maximum (not converged, or\n",
         "    no positive definite information); the estimate is not interpretable.\n", sep = "")
+  if (r$status == "unverified")
+    cat("    A residual variance of a pair member is practically 0, so the fit is not a verified maximum (see\n",
+        "    ?mofia_rescor); the estimate is not interpretable.\n", sep = "")
   if (isTRUE(r$poorly_determined))
     cat(sprintf("    rho is poorly determined by these data, for example because the other items on %s relate weakly to it.\n", r$factor))
   if (r$status == "interior" && is.na(r$poorly_determined))
@@ -528,10 +531,19 @@ anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "
 #' @return A one-row data frame with `item1`, `item2`, `factor`, `sign`, `rho`,
 #'   `status` and `poorly_determined`. `status` is `"interior"`, `"boundary"`
 #'   (the variance of the residual factor is at its bound 0, so that
-#'   \eqn{\hat\rho = 0}, at a verified constrained maximum) or
+#'   \eqn{\hat\rho = 0}, at a verified constrained maximum),
 #'   `"boundary_unverified"` (at the bound, but the fit has not converged, was
 #'   fitted with `compute_se = FALSE`, or has no positive definite information; such a
-#'   point can be a saddle, and [mofia_lrt()] and [anova()] refuse it). At the bound the data show no
+#'   point can be a saddle, and [mofia_lrt()] and [anova()] refuse it) or
+#'   `"unverified"` (inside the bound, but the total residual variance of a
+#'   continuous member of the pair is practically 0). At such a variance the
+#'   member's loading on the residual factor is practically 0 too, so the fit
+#'   can stop where the log-likelihood still rises with that variance and
+#'   \eqn{\psi} together; [mofia()] then refits from interior starting values
+#'   and keeps the higher fit, and if the member is still there, the fit is not
+#'   a verified maximum (`converged = FALSE`; status `"unverified"`, or
+#'   `"boundary_unverified"` at the bound) and [mofia_lrt()] and [anova()]
+#'   refuse it. At a verified bound the data show no
 #'   dependence in the declared direction: there may be little dependence, the
 #'   sign may be reversed, or a small positive dependence may end there by
 #'   sampling variation. `poorly_determined` is `TRUE` when the estimate's
