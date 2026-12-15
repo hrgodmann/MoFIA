@@ -433,11 +433,14 @@ mofia_scores <- function(object, method = c("EAP", "WLE")) {
 #'   original scale). Default: the fitted data. Data-dependent transformations
 #'   in the moderator formula (`scale()`, `poly()`) keep their training values;
 #'   nested inside another function (e.g. `I(scale(x)^2)`), they are recomputed
-#'   from `newdata` (as in [stats::predict.lm()]). R also passes the stored
-#'   centering and scaling values back into a function of your own named
-#'   `scale()`, which can give an error or change the predictions even for the
-#'   fitted cases. Compute such terms in the data instead, with the training
-#'   constants.
+#'   from `newdata` (as in [stats::predict.lm()]). The same holds for any
+#'   data-dependent expression inside `I()`, e.g. `I(x - mean(x))`: `mean(x)`
+#'   is the mean of `newdata`, so a case's prediction depends on the other
+#'   rows given with it. R also passes the stored centering and scaling values
+#'   back into a function of your own named `scale()`, which can give an error
+#'   or change the predictions even for the fitted cases. Compute such columns
+#'   in the data instead, with the training constants (e.g.
+#'   `d$xc <- d$x - mean(train$x)`), and use them as moderators.
 #' @param type `"expected"` (expected item scores, in the items' original
 #'   coding), `"prob"` (category probabilities) or `"scores"` (factor scores
 #'   for the fitted data; see [mofia_scores()]).

@@ -38,6 +38,11 @@
 * `tidy()` of a fit that is not a verified maximum (e.g. a quadrature check
   that failed at its limit) gives `NA` for `statistic` and `p.value`, with a
   warning, as `mofia_wald()` refuses such a fit.
+* Documentation (`?predict.mofia`, `?mofia_simulate`, `?mofia_model`):
+  data-dependent expressions inside `I()` in the moderator formula, e.g.
+  `I(x - mean(x))`, are evaluated on `newdata`, as in base R, so a case's
+  prediction depends on the other rows given with it; compute such columns
+  with the training constants.
 
 ## Ordinal threshold spacing
 

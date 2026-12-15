@@ -54,7 +54,10 @@ interactions and transformations are allowed; the resulting
 model-matrix columns are the moderators (a comma in a column name, as in
 \verb{poly(age, 2)1}, becomes a semicolon). Data-dependent transformations such
 as \code{scale()} or \code{poly()} keep the values learned from the fitted data when
-new data are predicted. Cases with missing moderator values are removed
+new data are predicted; expressions inside \code{I()}, e.g. \code{I(x - mean(x))},
+are evaluated on the new data, as in base R (see \code{\link[=predict.mofia]{predict.mofia()}}):
+compute such columns in the data with the training constants. Cases with
+missing moderator values are removed
 with a warning; moderators must be finite, non-constant and not linearly
 dependent.}
 

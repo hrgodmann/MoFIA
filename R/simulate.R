@@ -12,7 +12,9 @@
 #' @param newdata Optional data frame with the moderator *variables* on their
 #'   original scale (as for [predict.mofia()]). The returned data contain these
 #'   variables, so they can be refitted with the same model specification
-#'   (formula, standardization).
+#'   (formula, standardization). As there, data-dependent expressions inside
+#'   `I()` (e.g. `I(x - mean(x))`) are evaluated on `newdata`; compute such
+#'   columns with the training constants instead.
 #' @param X Alternatively, moderator values on the model's *design* scale: a
 #'   matrix or data frame with the model's moderator columns (`m$moderators`;
 #'   dummy codes, interactions, standardized values). The returned data then

@@ -227,7 +227,10 @@
 #'   model-matrix columns are the moderators (a comma in a column name, as in
 #'   `poly(age, 2)1`, becomes a semicolon). Data-dependent transformations such
 #'   as `scale()` or `poly()` keep the values learned from the fitted data when
-#'   new data are predicted. Cases with missing moderator values are removed
+#'   new data are predicted; expressions inside `I()`, e.g. `I(x - mean(x))`,
+#'   are evaluated on the new data, as in base R (see [predict.mofia()]):
+#'   compute such columns in the data with the training constants. Cases with
+#'   missing moderator values are removed
 #'   with a warning; moderators must be finite, non-constant and not linearly
 #'   dependent.
 #' @param loadings Which items load on which factors: a named list mapping
