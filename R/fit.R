@@ -662,7 +662,9 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   sus <- if (isTRUE(.mofia_state$in_pair_restart)) NULL else .pair_suspect(fit)
   if (isTRUE(sus$suspect)) {
     alt <- .pair_restart(fit, model, link, start, list(nq = nq_arg, compute_se = compute_se, control = control,
-                                                       verbose = verbose, threads = threads, accuracy = accuracy), sus)
+                                                       verbose = verbose, threads = threads, accuracy = accuracy), sus,
+                         orig_failed = if (!is.null(quad_failed)) "quadrature check failed at the cap"
+                                       else if (!is.null(incomplete)) "optimization of psi unfinished")
     if (!is.null(alt$fit)) return(alt$fit)
     fit$optimizer$pair_restart <- alt$tried
   }
@@ -1452,7 +1454,7 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
 # default start and psi at its default start (0.02 v). The refits run with these checks switched off; their warnings are
 # held back. Returns list(fit, tried): 'fit' the refit with the highest log-likelihood if it is higher than the fit's
 # (by more than 1e-6; its warnings are then given, with a message), else NULL; 'tried' a data frame of the refits.
-.pair_restart <- function(fit, model, link, start, args, sus) {
+.pair_restart <- function(fit, model, link, start, args, sus, orig_failed = NULL) {
   old <- .mofia_state$in_pair_restart; .mofia_state$in_pair_restart <- TRUE
   on.exit(.mofia_state$in_pair_restart <- old)
   members <- sus$members; st0 <- .mofia_start(model, link); pt <- model$par
@@ -1465,24 +1467,65 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   starts <- c(if (!is.null(start)) list("default start" = NULL),
               list("estimates with T of the member(s) and psi at their default starts" = s2),
               if (sus$probe$gain > .pair_probe_tol) list("the joint step of the probe (psi and T raised together)" = sus$probe$theta))
-  tried <- NULL; best <- NULL; best_w <- character(0)
+  # every candidate is finalized (a complete fit, with its quadrature check) before the ranking (re-review R2); the
+  # original is the fit being checked, with its own check's outcome ('orig_failed')
+  cand <- list(fit); ws <- list(character(0))
+  tried <- data.frame(run = "original", start = if (is.null(start)) "default start" else "supplied start",
+                      nq = fit$nq, loglik = fit$loglik, converged = NA, quadrature_failed = !is.null(orig_failed),
+                      member_at_zero = TRUE, failure = orig_failed %||% NA_character_)
   for (nm in names(starts)) {
-    w <- character(0)
+    w <- character(0); err <- NULL
     f <- withCallingHandlers(tryCatch(do.call(mofia, c(list(model = model, link = link, start = starts[[nm]]), args)),
-                                      error = function(e) NULL),
+                                      error = function(e) { err <<- conditionMessage(e); NULL }),
                              warning = function(c) { w <<- c(w, conditionMessage(c)); invokeRestart("muffleWarning") })
-    tried <- rbind(tried, data.frame(start = nm, loglik = if (is.null(f)) NA_real_ else f$loglik,
-                                     converged = if (is.null(f)) NA else isTRUE(f$converged),
-                                     member_at_zero = if (is.null(f)) NA else length(.pair_heywood(f)) > 0))
-    if (!is.null(f) && is.finite(f$loglik) && (is.null(best) || f$loglik > best$loglik)) { best <- f; best_w <- w }
+    cand <- c(cand, list(f)); ws <- c(ws, list(w))
+    qf <- !is.null(f) && isTRUE(f$quadrature_failed)
+    tried <- rbind(tried, data.frame(run = "retry", start = nm, nq = if (is.null(f)) NA_integer_ else f$nq,
+                                     loglik = if (is.null(f)) NA_real_ else f$loglik,
+                                     converged = if (is.null(f)) NA else isTRUE(f$converged), quadrature_failed = qf,
+                                     member_at_zero = if (is.null(f)) NA else length(f$pair_heywood) > 0,
+                                     failure = if (!is.null(err)) substr(err, 1, 200) else if (qf) "quadrature check failed at the cap"
+                                               else if (!is.null(f) && !is.null(f$optimizer$incomplete)) "optimization of psi unfinished"
+                                               else NA_character_))
   }
-  if (is.null(best) || !(best$loglik > fit$loglik + 1e-6)) return(list(fit = NULL, tried = tried))
+  # ranking: only candidates with a finite log-likelihood and no failed numerical evaluation (a failed quadrature check
+  # or an unfinished psi optimization) take part; their log-likelihoods are accurate to 'accuracy' on their own rules,
+  # so two within that distance on different rules are re-evaluated at the finer rule before they are ranked
+  valid <- is.finite(tried$loglik) & is.na(tried$failure)
+  tried$compared_loglik <- ifelse(valid, tried$loglik, NA_real_); tried$selected <- FALSE
+  if (!any(valid)) {
+    tried$selected[1] <- TRUE
+    attr(tried, "note") <- "no reliable comparison: every candidate failed a numerical check; the original is kept"
+    warning(paste0("The residual pair's refits from interior starting values (see $optimizer$pair_restart) could not ",
+                   "be compared reliably: every candidate failed a numerical check. The original fit is kept; it is not ",
+                   "a verified maximum."), call. = FALSE)
+    return(list(fit = NULL, tried = tried))
+  }
+  o <- order(-tried$compared_loglik); top <- o[valid[o]]
+  acc <- args$accuracy %||% 0
+  if (length(top) >= 2 && abs(tried$loglik[top[1]] - tried$loglik[top[2]]) <= acc && tried$nq[top[1]] != tried$nq[top[2]]) {
+    nqf <- max(tried$nq[top[1:2]]); nodes <- .mofia_nodes(nqf, model$D)
+    for (i in top[1:2]) {
+      f <- cand[[i]]; ad <- tryCatch(.mofia_adapt(f$coefficients, model, link, nodes, f$adapt), error = function(e) NULL)
+      tried$compared_loglik[i] <- if (is.null(ad)) NA_real_
+                                  else as.numeric(.mofia_ll(f$coefficients, model, link, nodes, adapt = ad))
+    }
+    attr(tried, "note") <- sprintf("the two best candidates were compared at %d nodes", nqf)
+    o <- order(-tried$compared_loglik); top <- o[valid[o] & is.finite(tried$compared_loglik[o])]
+  }
+  win <- top[1]
+  # a retry replaces a valid original only if it is higher by more than 1e-6
+  if (valid[1] && win != 1 && !(tried$compared_loglik[win] > tried$compared_loglik[1] + 1e-6)) win <- 1
+  tried$selected[win] <- TRUE
+  if (win == 1) return(list(fit = NULL, tried = tried))
+  best <- cand[[win]]
   best$call <- fit$call; best$optimizer$pair_restart <- tried
-  for (w in best_w) warning(w, call. = FALSE)
+  for (w in ws[[win]]) warning(w, call. = FALSE)
   message(sprintf(paste0("The residual variance of %s, a member of the residual pair, was practically 0 at the solution ",
-                         "reached (log-likelihood %.4f); a refit from the %s reached %.4f, which is returned (see ",
+                         "reached (log-likelihood %.4f%s); a refit from the %s reached %.4f, which is returned (see ",
                          "$optimizer$pair_restart)."), paste(sprintf("'%s'", members), collapse = ", "), fit$loglik,
-                  tried$start[which.max(tried$loglik)], best$loglik))
+                  if (!is.null(orig_failed)) paste0("; ", orig_failed, ", so not comparable") else "",
+                  tried$start[win], best$loglik))
   list(fit = best, tried = tried)
 }
 
@@ -1893,6 +1936,9 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
             else if (fit$status == "saddle" && !is.null(fit$extreme_estimates))
               "Other starting values are unlikely to help: some estimates are extreme (see $extreme_estimates)."
             else if (fit$status == "saddle") "Try other starting values (starts > 1)."
+            else if (length(hw) && length(intersect(hw, model$rescor$items[model$cont[model$rescor$idx]])))
+              paste0("For a member of the residual pair other starting values can reach a better solution; mofia() ",
+                     "refits such fits from interior starting values (see $optimizer$pair_restart).")
             else if (length(hw)) paste0("More starting values cannot help; the data may support no residual variance ",
                                         "for that item, or the model may be misspecified.")
             else if (any(sep_tau))
