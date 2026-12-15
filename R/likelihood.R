@@ -710,7 +710,21 @@
 # 53 -> 91 with two dimensions); beyond the cap, the next rule (a check only)
 .nq_finer <- function(nq, D) {
   nf <- .nq_next(nq, D); cap <- .nq_cap(D)
-  if (nq < cap && (nf > cap || .nq_next(nf, D) > cap)) as.integer(cap) else nf
+  out <- if (nq < cap && (nf > cap || .nq_next(nf, D) > cap)) as.integer(cap) else nf
+  max(out, as.integer(nq) + 1L)        # always a finer rule: a rule is never checked against itself (audit A3)
+}
+
+# A quadrature rule needs at least 3 nodes per dimension (statistical audit, A3). With 1 node the next rule (2 nq - 1)
+# is the rule itself, so the quadrature check passed by construction (an ordinal fit 5300 log-likelihood units off);
+# 2 nodes integrate the fourth moment of the normal as 1 instead of 3, which the information at fixed adapted nodes
+# needs (a continuous-model robust standard error was 53% too small). 3 nodes integrate polynomials up to degree 5
+# exactly. Used wherever a public argument sets the rule of a fit, its information or a log-likelihood.
+.check_nq <- function(nq) {
+  if (is.null(nq)) return(invisible(NULL))
+  if (!is.numeric(nq) || length(nq) != 1 || !is.finite(nq) || nq != round(nq) || nq < 3)
+    stop("'nq' must be a single whole number of at least 3 (quadrature nodes per factor dimension): with fewer ",
+         "nodes the quadrature check has no finer rule, and the standard errors are inaccurate.", call. = FALSE)
+  invisible(nq)
 }
 
 
@@ -724,7 +738,8 @@
 #'   fitted object, defaults to its estimates.
 #' @param link `"logit"` or `"probit"` (taken from a fitted object by default).
 #' @param nq Quadrature nodes per factor dimension (default: the fit's, or the
-#'   default of [mofia()]). Recompute with a larger `nq` to check accuracy.
+#'   default of [mofia()]); a whole number of at least 3. Recompute with a
+#'   larger `nq` to check accuracy.
 #' @return The log-likelihood (a number). A warning is given if the adaptive
 #'   quadrature does not settle.
 #' @examples
@@ -739,6 +754,7 @@ mofia_loglik <- function(object, theta = NULL, link = NULL, nq = NULL) {
   if (is.null(theta)) { if (!inherits(object, "mofia")) stop("Give 'theta'."); theta <- object$coefficients }
   if (is.null(link)) link <- if (inherits(object, "mofia")) object$link else "logit"
   link <- match.arg(link, c("logit", "probit"))      # as in mofia() and mofia_simulate() (code review F10)
+  .check_nq(nq)
   if (is.null(nq)) nq <- if (inherits(object, "mofia")) object$nq else .default_nq(model$D, continuous = all(model$cont))
   if (is.null(names(theta))) stop("'theta' must be named.")
   miss <- setdiff(model$par$name, names(theta)); if (length(miss)) stop("Missing parameter(s): ", paste(miss, collapse = ", "))

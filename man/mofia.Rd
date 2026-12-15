@@ -27,7 +27,9 @@ for a normal-ogive model); not used for continuous items.}
 \item{nq}{Quadrature nodes per factor dimension (default 31, 15, 9, 7, 5, 4
 for 1 to 6 factors; 7, 7, 5, 5, 4, 3 for models with only continuous items,
 whose adaptive rule is exact). Increase it when the quadrature check
-warns; see \emph{Quadrature}.}
+warns; see \emph{Quadrature}. A whole number of at least 3: with fewer nodes
+the check cannot use a finer rule, and the information matrix (standard
+errors) is inaccurate even where the log-likelihood is exact.}
 
 \item{start}{Optional named vector of starting values, e.g. the estimates of
 a simpler model (\code{coef(simpler_fit)}); names that are not parameters of

@@ -19,6 +19,11 @@
   before (an audit example gave p = 9e-24 for a non-nested pair); it is now
   refused (or, with `check_nested = FALSE`, compared with a warning and
   without the Satorra-Bentler (2010) test, which needs this mapping).
+* `nq` in `mofia()` and `mofia_loglik()` must be a whole number of at least
+  3. With `nq = 1` the quadrature check compared the rule with itself and
+  passed (an audit fit was 5,300 log-likelihood units off); with `nq = 2` a
+  continuous model's robust standard error was 53% too small. The check rule
+  is now always finer than the fitted one.
 
 ## Ordinal threshold spacing
 
