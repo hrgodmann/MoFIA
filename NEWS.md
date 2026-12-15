@@ -525,7 +525,8 @@
 * `mofia_rescor()` reports the residual correlation `rho = sign * psi / (v + psi)`
   (conditional on the substantive factors and moderators), whether it is at
   the bound, and whether it is poorly determined (`NA` when that was not
-  assessed: no standard errors, or a point that is not a verified maximum). No standard error, test or
+  assessed: no standard errors, or a fit that is not a verified maximum,
+  including an unfinished fit inside the bound). No standard error, test or
   interval is reported for it. `summary()` and `tidy()` report it as one row
   `rho[item1,item2]` without standard error; `confint()` and `mofia_wald()`
   give none for `psi[.rc1]`.

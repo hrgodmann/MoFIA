@@ -29,9 +29,11 @@ refuse it. At a verified bound the data show no
 dependence in the declared direction: there may be little dependence, the
 sign may be reversed, or a small positive dependence may end there by
 sampling variation. \code{poorly_determined} is \code{TRUE} when the estimate's
-internal standard error exceeds 0.10, and \code{NA} when it was not assessed (no
-standard errors, or a point that is not a verified maximum: status
-\code{"boundary_unverified"} or \code{"unverified"}). The internal standard error is attached as
+internal standard error exceeds 0.10, and \code{NA} when it was not assessed: no
+standard errors, or a fit that is not a verified maximum (not converged,
+no positive definite information, or \code{compute_se = FALSE}; this includes
+the statuses \code{"boundary_unverified"} and \code{"unverified"}, and an unfinished
+fit with status \code{"interior"}). The internal standard error is attached as
 attribute \code{"se"} (for checks, not for inference).
 }
 \description{

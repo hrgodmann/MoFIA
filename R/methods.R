@@ -130,7 +130,10 @@ print.mofia <- function(x, digits = 3, ...) {
   if (isTRUE(r$poorly_determined))
     cat(sprintf("    rho is poorly determined by these data, for example because the other items on %s relate weakly to it.\n", r$factor))
   if (r$status == "interior" && is.na(r$poorly_determined))
-    cat("    Its precision was not assessed (no standard errors).\n")
+    cat(if (isFALSE(r$verified))
+          paste0("    Its precision was not assessed: the fit is not a verified maximum (not converged, no positive\n",
+                 "    definite information, or fitted with compute_se = FALSE).\n")
+        else "    Its precision was not assessed (no standard errors).\n")
 }
 
 #' Summarize a fitted moderated factor model
@@ -548,9 +551,11 @@ anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "
 #'   dependence in the declared direction: there may be little dependence, the
 #'   sign may be reversed, or a small positive dependence may end there by
 #'   sampling variation. `poorly_determined` is `TRUE` when the estimate's
-#'   internal standard error exceeds 0.10, and `NA` when it was not assessed (no
-#'   standard errors, or a point that is not a verified maximum: status
-#'   `"boundary_unverified"` or `"unverified"`). The internal standard error is attached as
+#'   internal standard error exceeds 0.10, and `NA` when it was not assessed: no
+#'   standard errors, or a fit that is not a verified maximum (not converged,
+#'   no positive definite information, or `compute_se = FALSE`; this includes
+#'   the statuses `"boundary_unverified"` and `"unverified"`, and an unfinished
+#'   fit with status `"interior"`). The internal standard error is attached as
 #'   attribute `"se"` (for checks, not for inference).
 #' @seealso [mofia_model()] (section *Residual correlation*)
 #' @examples
