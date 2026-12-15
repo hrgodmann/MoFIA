@@ -245,7 +245,7 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
   L0 <- lmat(m0); L1 <- lmat(m1)
   extra <- which(L0 & !L1, arr.ind = TRUE)
   if (nrow(extra))
-    return(sprintf("%s in the smaller model but fixed at 0 in the larger one",
+    return(sprintf("%s: in the smaller model, but fixed at 0 in the larger one",
                    paste(sprintf("the loading of %s on %s", it[extra[, 1]], fa[extra[, 2]]), collapse = ", ")))
   if (identical(m1$identification, "marker")) {
     mk <- function(m) stats::setNames(m$items[m$markers], names(m$markers) %||% m$factors[seq_along(m$markers)])
