@@ -204,6 +204,9 @@ otherwise \code{"boundary_unverified"}, which likelihood-ratio tests refuse). At
 \eqn{\psi = 0} the score is computed as its
 exact limit (half the expected second derivative in the residual
 direction), where the chain rule through \eqn{\sqrt{\psi}} would be 0/0.
+With a strong dependence declared with the wrong sign, the model without
+the pair can be degenerate, and such a fit can be slow and end unverified
+(see \emph{Residual correlation} in \code{\link[=mofia_model]{mofia_model()}}).
 
 Estimation fails, and \code{mofia()} stops with an error of class
 \code{"mofia_estimation_error"} (message "Estimation failed: ..."), when the

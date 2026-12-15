@@ -195,6 +195,9 @@
 #' \eqn{\psi = 0} the score is computed as its
 #' exact limit (half the expected second derivative in the residual
 #' direction), where the chain rule through \eqn{\sqrt{\psi}} would be 0/0.
+#' With a strong dependence declared with the wrong sign, the model without
+#' the pair can be degenerate, and such a fit can be slow and end unverified
+#' (see *Residual correlation* in [mofia_model()]).
 #'
 #' Estimation fails, and `mofia()` stops with an error of class
 #' `"mofia_estimation_error"` (message "Estimation failed: ..."), when the
@@ -449,7 +452,9 @@ NULL
 #'   `extreme_estimates`, if some estimates are extreme in a way that may be a
 #'   divergence: an item that is practically a step function of a factor, a
 #'   factor or residual variance that varies by more than a factor of e^10
-#'   across the cases, a factor correlation above 0.999 in absolute value, or,
+#'   across the cases, a factor correlation above 0.999 in absolute value, a
+#'   residual correlation (see [mofia_rescor()]) above 0.99 in absolute value
+#'   (`"residual_correlation"`), or,
 #'   in a fit that is not converged or not `"ok"`, a factor variance below
 #'   `1e-2` of the other group's in a group of a two-valued moderator
 #'   (`"zero_factor_variance"`; a boundary that MoFIA does not decide for factor
@@ -882,6 +887,16 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
       add("correlation", sprintf("the correlation of factors '%s' and '%s' reaches %.4f", m$factors[m$pairs[p, 1]],
                                  m$factors[m$pairs[p, 2]], r), pt$name[pt$block %in% c("r0", "r1") & pt$pair %in% p])
   }
+  # a residual correlation near its limit: rho = s psi / (v + psi) above .99 in absolute value (psi above 99 v). The
+  # likelihood is then nearly flat in psi, and the maximum may lie at |rho| -> 1 or the fit may not have reached it.
+  if (!is.null(m$rescor)) {
+    k <- which(pt$block == "psi"); psi <- unname(fit$coefficients[k])
+    v <- tryCatch(.rescor_v(m, fit$link), error = function(e) NA_real_)
+    if (length(k) == 1 && is.finite(psi) && is.finite(v) && psi / (v + psi) > 0.99)
+      add("residual_correlation", sprintf("the residual correlation of items '%s' and '%s' reaches %.4f",
+                                          m$rescor$items[1], m$rescor$items[2], m$rescor$sign * psi / (v + psi)),
+          pt$name[k])
+  }
   out
 }
 
@@ -1268,7 +1283,7 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   m <- fit$model; out <- character(0); where <- character(0); pars <- list(); groups <- list()
   none <- structure(out, where = where, pars = pars, groups = groups)
   if (!any(m$cont)) return(none)
-  ei <- .engine_inputs(fit$coefficients, m); if (is.null(ei)) return(none)
+  ei <- .engine_inputs(fit$coefficients, m, fit$link); if (is.null(ei)) return(none)
   P <- m$P; D <- m$D; pt <- m$par
   for (j in which(m$cont)) {
     common <- numeric(m$N)
@@ -1823,7 +1838,7 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
 # the residual correlation of a fit: estimate, boundary status and the poorly-determined flag
 .rescor_result <- function(fit) {
   rc <- fit$model$rescor; k <- which(fit$model$par$block == "psi")
-  psi <- unname(fit$coefficients[k]); v <- if (fit$link == "logit") pi^2 / 3 else 1
+  psi <- unname(fit$coefficients[k]); v <- .rescor_v(fit$model, fit$link)
   bound <- psi <= 0; se <- NA_real_
   V <- fit$vcov$exact$ML
   if (!bound && !is.null(V) && is.finite(V[k, k]) && V[k, k] > 0) se <- sqrt(V[k, k]) * v / (v + psi)^2
@@ -1926,6 +1941,11 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
     theta[pt$block == "lambda0" & pt$item %in% j] <- sqrt(v / 2)
   }
   if (spec$D >= 2) theta[pt$block == "r0"] <- 0.3
-  if (!is.null(spec$rescor)) theta[pt$block == "psi"] <- 0.2 * (if (link == "logit") pi^2 / 3 else 1)
+  # psi: 0.02 v for every pair (rho about .02), so that the fit grows the pair from near the model without it. From
+  # 0.2 v, the first outer iteration's frozen rule overstated the likelihood at large psi for strong continuous pairs,
+  # and the fit ended far out at |rho| -> 1, not converged (start study and review of 15 Dec 2026). Categorical pairs
+  # reach the same optimum from either start.
+  if (!is.null(spec$rescor))
+    theta[pt$block == "psi"] <- 0.02 * .rescor_v(spec, link)
   theta
 }

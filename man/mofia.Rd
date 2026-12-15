@@ -94,7 +94,9 @@ fit has no standard errors at all (see \code{\link[=mofia_model]{mofia_model()}}
 \code{extreme_estimates}, if some estimates are extreme in a way that may be a
 divergence: an item that is practically a step function of a factor, a
 factor or residual variance that varies by more than a factor of e^10
-across the cases, a factor correlation above 0.999 in absolute value, or,
+across the cases, a factor correlation above 0.999 in absolute value, a
+residual correlation (see \code{\link[=mofia_rescor]{mofia_rescor()}}) above 0.99 in absolute value
+(\code{"residual_correlation"}), or,
 in a fit that is not converged or not \code{"ok"}, a factor variance below
 \code{1e-2} of the other group's in a group of a two-valued moderator
 (\code{"zero_factor_variance"}; a boundary that MoFIA does not decide for factor

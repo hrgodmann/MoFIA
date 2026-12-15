@@ -154,7 +154,7 @@ mofia_scores <- function(object, method = c("EAP", "WLE")) {
   if (length(multi))
     stop(sprintf("WLE scores need each item to load on one factor (%s %s on several); use method = \"EAP\".",
                  paste(multi, collapse = ", "), if (length(multi) == 1) "loads" else "load"), call. = FALSE)
-  ei <- .engine_inputs(object$coefficients, model)
+  ei <- .engine_inputs(object$coefficients, model, object$link)
   if (is.null(ei))
     stop("The parameters are not valid at these estimates; factor scores are not available.", call. = FALSE)
   link <- object$link; Y <- model$Y
@@ -353,9 +353,9 @@ mofia_scores <- function(object, method = c("EAP", "WLE")) {
 # Marginal (over the factors) moments of each item's linear predictor given the
 # moderators: a_ij = nu_ij + lambda_ij' eta_i with eta_i ~ N(mu_i, Sigma_i), so
 # a_ij ~ N(m_ij, s_ij^2), m = nu + lambda' mu, s^2 = lambda' Sigma lambda = |C' lambda|^2.
-.marginal_lp <- function(theta, model, X) {
+.marginal_lp <- function(theta, model, X, link = NULL) {
   sp <- model; sp$X <- X; sp$N <- nrow(X)
-  ei <- .engine_inputs(theta, sp)
+  ei <- .engine_inputs(theta, sp, link)
   if (is.null(ei)) stop("The parameters imply an invalid factor correlation for some moderator values.")
   N <- nrow(X); P <- model$P; D <- model$D
   Cf <- function(d, e) if (e > d) 0 else ei$CL[, .lt_index(d, e)]
@@ -494,7 +494,7 @@ predict.mofia <- function(object, newdata = NULL, type = c("expected", "prob", "
     X <- .design_X(model, newdata); ids <- list(index = seq_len(nrow(newdata)), names = rownames(newdata))
   }
   cutpoints <- .varying_cutpoints(object$coefficients, model, X)
-  ml <- .marginal_lp(object$coefficients, model, X); pr <- ml$pr
+  ml <- .marginal_lp(object$coefficients, model, X, object$link); pr <- ml$pr
   probs <- list(); expd <- matrix(NA_real_, nrow(X), model$P, dimnames = list(ids$names, model$items))
   for (j in seq_len(model$P)) {
     if (model$cont[j]) { expd[, j] <- ml$m[, j]; next }

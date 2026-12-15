@@ -507,9 +507,13 @@ anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "
 #' Residual correlation of a fitted model
 #'
 #' The residual correlation between two items modelled with `rescor` in
-#' [mofia_model()]: the correlation of the items' latent-response residuals,
-#' conditional on the substantive factors and moderators, with the residual
-#' factor integrated out, \eqn{\rho = s\,\psi/(v + \psi)}.
+#' [mofia_model()]: the correlation of the items' residuals (latent-response
+#' residuals for categorical items), conditional on the substantive factors and
+#' moderators, with the residual factor integrated out,
+#' \eqn{\rho = s\,\psi/(v + \psi)} (\eqn{v = 1} for two continuous items,
+#' otherwise the variance of the link's error). For a continuous item it does
+#' not depend on the item's units, and it is constant across moderator values
+#' also when the item's residual variance is moderated.
 #'
 #' Only the estimate is reported, without a standard error, test or interval:
 #' near 0 a Wald standard error is misleading (an interval on the log-variance

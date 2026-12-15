@@ -84,15 +84,18 @@
 
   logLq <- matrix(0, N, M); keep <- vector("list", P)
   iscont <- if (is.null(spec$cont)) rep(FALSE, P) else spec$cont
+  rcc <- .rescor_cont(spec, pr, link)                          # continuous members of a residual pair
   for (j in seq_len(P)) {
     a <- drop(X %*% pr$B[j, ]) + pr$nu0[j]
     lam <- vector("list", D)
+    th <- if (iscont[j]) exp(pr$Om0[j] + drop(X %*% pr$Om[j, ])) else NULL
+    mb <- if (!is.null(rcc) && j %in% rcc$j) .rescor_member(th, rcc$sg[match(j, rcc$j)], rcc$v, rcc$psi) else NULL
     for (d in seq_len(D)) if (spec$loadings[j, d]) {
-      lam[[d]] <- pr$L0[j, d] + drop(X %*% pr$L1[j, d, ])
+      lam[[d]] <- if (!is.null(mb) && d == rcc$f) mb$a else pr$L0[j, d] + drop(X %*% pr$L1[j, d, ])
       a <- a + lam[[d]] * E[[d]]
     }
     if (iscont[j]) {
-      th <- exp(pr$Om0[j] + drop(X %*% pr$Om[j, ]))
+      if (!is.null(mb)) th <- mb$rv
       y <- Y[, j]; obs <- !is.na(y); r <- ifelse(obs, y, 0) - a
       lp <- -0.5 * log(2 * pi * th) - r^2 / (2 * th); lp[!obs, ] <- 0
       logLq <- logLq + lp
@@ -139,6 +142,7 @@
       g <- k$r / k$th; g[!k$obs, ] <- 0
       h <- -0.5 + k$r^2 / (2 * k$th); h[!k$obs, ] <- 0
       pg <- rowSums(post * g); PH[, j] <- rowSums(post * h)
+      if (!is.null(rcc) && j %in% rcc$j) PH[, j] <- .rescor_chain(PH[, j], rowSums(post * g * E[[rcc$f]]), k$lam[[rcc$f]])
       for (d in seq_len(D)) if (spec$loadings[j, d]) {
         pge <- rowSums(post * g * E[[d]])
         S[, pt$block == "lambda0" & pt$item == j & pt$factor %in% d] <- pge
@@ -207,6 +211,7 @@
     QZ <- rowSums(post * Z[[rc]]^2 * (A[[rc]]^2 + H))
     for (c in which(pt$block == "psi")) S[, c] <- .psi_score(ds[, rc], st$s[, rc], QZ)
     }
+    if (!is.null(rcc)) for (c in which(pt$block == "psi")) S[, c] <- S[, c] - rowSums(PH[, rcc$j, drop = FALSE]) / (rcc$v + rcc$psi)
   }
   # derivatives w.r.t. the person-specific factor (residual) variances and the
   # factor covariance, each holding the others fixed (the model's person-level parameters):
@@ -230,11 +235,43 @@
   out
 }
 
+# ---- residual correlation: effective loadings and conditional variances ----------------
+# The variance v in rho = s psi / (v + psi): 1 for a pair of two continuous items, otherwise the variance of the
+# link's error (pi^2 / 3 logit, 1 probit). It is taken from the link of the evaluation (the model does not store a
+# link), so a mixed pair needs it: NULL is an error there, never a silent default.
+.rescor_v <- function(spec, link) {
+  rc <- spec$rescor; cont <- spec$cont %||% rep(FALSE, spec$P)
+  if (all(cont[rc$idx])) return(1)
+  if (is.null(link)) stop("Internal error: the link is needed for a residual correlation with a categorical item.")
+  if (link == "logit") pi^2 / 3 else 1
+}
+# The continuous members of the pair: item indices, their signs on the residual factor, v, psi and the residual factor
+# (NULL without a pair or without a continuous member). A continuous member j keeps its total residual variance
+# T_j = exp(omega0_j + x'omega_j) as its parameter; it loads on the residual factor with s_j sqrt(T_j / (v + psi)) and
+# has the conditional residual variance T_j v / (v + psi) (.rescor_member). Then Var(y_j | eta, x) = T_j, the
+# correlation with its partner (residual, or latent-response residual) is s psi / (v + psi) for every kind of pair and
+# every x, it does not depend on the item's units, and psi = 0 is the model without the pair.
+.rescor_cont <- function(spec, pr, link) {
+  rc <- spec$rescor; if (is.null(rc)) return(NULL)
+  cont <- spec$cont %||% rep(FALSE, spec$P); m <- cont[rc$idx]
+  if (!any(m)) return(NULL)
+  list(j = rc$idx[m], sg = c(1, rc$sign)[m], v = .rescor_v(spec, link), psi = pr$psi, f = rc$factor)
+}
+# loading on the residual factor and conditional residual variance of a continuous member with total residual variance T
+.rescor_member <- function(T, sg, v, psi) list(a = sg * sqrt(T / (v + psi)), rv = T * v / (v + psi))
+# d l / d log T_j of the continuous members: the engine's d l / d log(conditional variance) PH plus the path through
+# the loading a on the residual factor (d a / d log T = a / 2; PGEr = d l / d a). The psi score then gains
+# -sum_j (d l / d log T_j) / (v + psi), since d log(variance) / d psi = -1 / (v + psi) and d a / d psi = -a / (2 (v + psi))
+# at fixed T (also at psi = 0, where the residual factor's own part is QZ / 2, see .psi_score).
+.rescor_chain <- function(PH, PGEr, a) PH + PGEr * a / 2
+
 # ---- person-level inputs of the engine ------------------------------------------
 # NU (N x P) item shifts incl. intercepts of continuous items; LAM (N x P*D) loadings;
-# RV (N x P) residual variances of continuous items; CL (N x D(D+1)/2) Cholesky factor
-# of the factor covariance matrix (row-wise lower triangle); NULL if invalid.
-.engine_inputs <- function(theta, spec) {
+# RV (N x P) residual variances of continuous items (conditional on the residual factor for a continuous member of a
+# residual pair; TV the total residual variances); CL (N x D(D+1)/2) Cholesky factor
+# of the factor covariance matrix (row-wise lower triangle); NULL if invalid. 'link' is needed for a mixed residual
+# pair (see .rescor_v).
+.engine_inputs <- function(theta, spec, link = NULL) {
   pr <- .unpack(theta, spec); X <- spec$X; N <- spec$N; P <- spec$P; D <- spec$D; Tn <- D * (D + 1) / 2
   for (j in seq_len(P)) if (is.unsorted(pr$tau[[j]], strictly = TRUE)) return(NULL)
   st <- .structural(pr, spec); if (!st$ok) return(NULL)
@@ -245,10 +282,15 @@
   LAM <- matrix(0, N, P * D)
   for (d in seq_len(D)) for (j in seq_len(P)) if (spec$loadings[j, d])
     LAM[, j + P * (d - 1)] <- pr$L0[j, d] + drop(X %*% pr$L1[j, d, ])
+  TV <- RV; rcc <- .rescor_cont(spec, pr, link)
+  if (!is.null(rcc)) for (k in seq_along(rcc$j)) {      # continuous members of a residual pair
+    j <- rcc$j[k]; mb <- .rescor_member(TV[, j], rcc$sg[k], rcc$v, rcc$psi)
+    LAM[, j + P * (rcc$f - 1)] <- mb$a; RV[, j] <- mb$rv
+  }
   Lr <- function(d, e) if (D == 1) rep(1, N) else st$Lr[[d]][[e]]
   CL <- matrix(0, N, Tn)                                 # Cholesky of Sigma_i = diag(s) R diag(s)
   for (d in seq_len(D)) for (e in seq_len(d)) CL[, .lt_index(d, e)] <- st$s[, d] * Lr(d, e)
-  list(pr = pr, st = st, NU = NU, LAM = LAM, RV = RV, CL = CL, cont = cont, Lr = Lr)
+  list(pr = pr, st = st, NU = NU, LAM = LAM, RV = RV, TV = TV, CL = CL, cont = cont, Lr = Lr, rcc = rcc)
 }
 
 # Exact posterior of the standardized factors z (eta = mu + C z, z ~ N(0, I)) given the
@@ -265,7 +307,7 @@
 # make the rule far too wide). Such persons are computed in square-root form
 # (.cont_posterior_sqrt).
 .cont_qmax <- 1e8
-.cont_posterior <- function(theta, spec, ei = .engine_inputs(theta, spec)) {
+.cont_posterior <- function(theta, spec, link = NULL, ei = .engine_inputs(theta, spec, link)) {
   if (is.null(ei)) return(NULL)
   N <- spec$N; P <- spec$P; D <- spec$D; cont <- which(ei$cont)
   Cf <- function(d, e) if (e > d) 0 else ei$CL[, .lt_index(d, e)]
@@ -312,7 +354,7 @@
     for (e in seq_len(d)) S[, .lt_index(d, e)] <- Sfull[, d, e]
   }
   out <- list(m = m, Lc = .chol_cov_batch(S, D), nobs = nobs)
-  if (any(sq)) { r <- .cont_posterior_sqrt(theta, spec, ei); out$m[sq, ] <- r$m[sq, ]; out$Lc[sq, ] <- r$Lc[sq, ] }
+  if (any(sq)) { r <- .cont_posterior_sqrt(theta, spec, ei = ei); out$m[sq, ] <- r$m[sq, ]; out$Lc[sq, ] <- r$Lc[sq, ] }
   out
 }
 
@@ -324,7 +366,7 @@
 # Lc Lc' = Q^-1, and m = G^-1 G'^-1 A' Theta^-1 r comes by back substitution. No explicit
 # inverse, no refactorisation, no floor; the diagonal of G is at least 1, so Lc is finite
 # whenever the inputs are.
-.cont_posterior_sqrt <- function(theta, spec, ei = .engine_inputs(theta, spec)) {
+.cont_posterior_sqrt <- function(theta, spec, link = NULL, ei = .engine_inputs(theta, spec, link)) {
   if (is.null(ei)) return(NULL)
   N <- spec$N; P <- spec$P; D <- spec$D; cont <- which(ei$cont); rv <- D:1
   Cf <- function(d, e) if (e > d) 0 else ei$CL[, .lt_index(d, e)]
@@ -373,7 +415,7 @@
 # cases of a group at the boundary (a value the log-linear parameterization cannot express).
 .cont_loglik <- function(theta, spec, per_person = FALSE, rv = NULL) {
   if (!all(spec$cont)) stop("The closed-form log-likelihood needs a model with only continuous items.")
-  ei <- .engine_inputs(theta, spec); if (is.null(ei)) return(-Inf)
+  ei <- .engine_inputs(theta, spec); if (is.null(ei)) return(-Inf)       # all continuous: v = 1 for a pair
   if (!is.null(rv)) { k <- !is.na(rv); ei$RV[k] <- rv[k] }
   N <- spec$N; P <- spec$P; D <- spec$D; o <- !is.na(spec$Y)
   lam <- function(j) matrix(vapply(seq_len(D), function(d) ei$LAM[, j + P * (d - 1)], numeric(N)), N, D)
@@ -400,7 +442,7 @@
 # ---- C++ engine ---------------------------------------------------------------
 .mofia_ll_cpp <- function(theta, spec, link = "logit", nodes = .mofia_nodes(31, spec$D),
                               scores = FALSE, per_person = FALSE, adapt = NULL, return_post = FALSE) {
-  ei <- .engine_inputs(theta, spec); if (is.null(ei)) return(-Inf)
+  ei <- .engine_inputs(theta, spec, link); if (is.null(ei)) return(-Inf)
   pr <- ei$pr; st <- ei$st; X <- spec$X; N <- spec$N; P <- spec$P; D <- spec$D; Tn <- D * (D + 1) / 2
   NU <- ei$NU; RV <- ei$RV; LAM <- ei$LAM; CL <- ei$CL; cont <- ei$cont; Lr <- ei$Lr
   YC <- matrix(NaN, N, P)
@@ -428,6 +470,8 @@
   if (return_post) attr(out, "adapt") <- .adapt_compat(list(m = res$PM, Lc = .chol_cov_batch(res$PC, D)), D)
   if (!scores) return(out)
 
+  rcc <- ei$rcc; PH <- res$PH                             # d l / d log T (see .rescor_chain)
+  if (!is.null(rcc)) for (j in rcc$j) { col <- j + P * (rcc$f - 1); PH[, j] <- .rescor_chain(PH[, j], res$PGE[, col], LAM[, col]) }
   pt <- spec$par; S <- matrix(0, N, nrow(pt), dimnames = list(NULL, pt$name))
   for (j in seq_len(P)) {
     for (d in seq_len(D)) if (spec$loadings[j, d]) {
@@ -438,8 +482,8 @@
     for (c in which(pt$block == "beta" & pt$item == j)) S[, c] <- X[, pt$mod[c]] * res$PG[, j]
     if (cont[j]) {
       S[, pt$block == "nu0" & pt$item == j] <- res$PG[, j]
-      S[, pt$block == "omega0" & pt$item == j] <- res$PH[, j]
-      for (c in which(pt$block == "omega" & pt$item == j)) S[, c] <- X[, pt$mod[c]] * res$PH[, j]
+      S[, pt$block == "omega0" & pt$item == j] <- PH[, j]
+      for (c in which(pt$block == "omega" & pt$item == j)) S[, c] <- X[, pt$mod[c]] * PH[, j]
       next
     }
     obs <- !is.na(spec$Y[, j]); yy <- ifelse(obs, spec$Y[, j], 0L)
@@ -480,14 +524,17 @@
   } else { W[, 1] <- ds[, 1] * st$s[, 1] / 2; colnames(W) <- "logvf1" }
   for (c in which(pt$block == "delta")) { d <- pt$factor[c]; S[, c] <- X[, pt$mod[c]] * ds[, d] * st$s[, d] / 2 }
   for (c in which(pt$block == "delta0")) { d <- pt$factor[c]; S[, c] <- ds[, d] * st$s[, d] / 2 }
-  for (c in which(pt$block == "psi")) S[, c] <- .psi_score(ds[, pt$factor[c]], st$s[, pt$factor[c]], res$QZ)
+  for (c in which(pt$block == "psi")) {
+    S[, c] <- .psi_score(ds[, pt$factor[c]], st$s[, pt$factor[c]], res$QZ)
+    if (!is.null(rcc)) S[, c] <- S[, c] - rowSums(PH[, rcc$j, drop = FALSE]) / (rcc$v + rcc$psi)
+  }
   if (length(gaps)) {
     chain <- .gap_chain(S, W, gaps, X)
     S <- chain$S; W <- chain$W
   }
   attr(out, "scores") <- S
   attr(out, "phi_scores") <- W
-  attr(out, "resvar_scores") <- res$PH
+  attr(out, "resvar_scores") <- PH
   out
 }
 
@@ -622,7 +669,7 @@
                         adapt = NULL, maxit = 100, tol = 1e-8) {
   cont <- if (is.null(spec$cont)) rep(FALSE, spec$P) else spec$cont
   if (all(cont)) {
-    cp <- .cont_posterior(theta, spec)
+    cp <- .cont_posterior(theta, spec, link)
     if (!is.null(cp) && all(is.finite(cp$m)) && all(is.finite(cp$Lc))) {
       out <- .adapt_compat(list(m = cp$m, Lc = cp$Lc), spec$D); attr(out, "converged") <- TRUE
       return(out)
@@ -632,7 +679,7 @@
     pilot <- .mofia_nodes(c(101, 41, 13, 7, 5, 4)[min(spec$D, 6)], spec$D)
     adapt <- attr(.mofia_ll(theta, spec, link, pilot, return_post = TRUE), "adapt")
     if (any(cont)) {      # better start where continuous items are observed
-      cp <- .cont_posterior(theta, spec)
+      cp <- .cont_posterior(theta, spec, link)
       if (!is.null(adapt) && !is.null(cp) && all(is.finite(cp$Lc))) {
         use <- cp$nobs > 0
         adapt <- .adapt_compat(adapt, spec$D)

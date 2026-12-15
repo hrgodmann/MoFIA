@@ -30,8 +30,9 @@ test_that("the support of a residual correlation is checked (typed errors)", {
   expect_rescor_error(mofia_model(d, items = items, rescor = list(items = c("y1", "y2"), sign = 0.5)), "sign")
   expect_rescor_error(mofia_model(d, items = items, identification = "marker", rescor = list(items = c("y1", "y2"))),
                       "identification")
-  expect_rescor_error(mofia_model(d, items = items, continuous = "y2", rescor = list(items = c("y1", "y2"))),
-                      "not_categorical")
+  # a continuous item may be a member of the pair (see test-rescor-continuous.R)
+  expect_identical(mofia_model(d, items = items, continuous = "y2", rescor = list(items = c("y1", "y2")))$rescor$items,
+                   c("y1", "y2"))
   # a pair item that cross-loads; pair items on different factors
   expect_rescor_error(mofia_model(d, loadings = list(f = items, g = c("y1", "y4", "y5")), rescor = list(items = c("y1", "y2"))),
                       "cross_loading")
@@ -225,7 +226,9 @@ test_that("psi is free above a temporary floor or held at 0, where the rule is t
     f <- withCallingHandlers(mofia(...), message = function(e) { msg <<- c(msg, conditionMessage(e)); invokeRestart("muffleMessage") })
     list(fit = f, msg = msg) }
   m <- mofia_model(d, items = s$items, rescor = list(items = c("y1", "y2"), sign = -1))
-  r <- fit_msg(m, nq = 7, accuracy = NULL, verbose = TRUE)
+  # from the earlier default start 0.2 v, so that psi is pushed to its floor (the default 0.02 v reaches the
+  # maximum without it)
+  r <- fit_msg(m, nq = 7, accuracy = NULL, verbose = TRUE, start = c("psi[.rc1]" = 0.2 * pi^2 / 3))
   expect_true(any(grepl("trying psi = 0", r$msg))); expect_true(any(grepl("psi stays free", r$msg)))
   expect_true(r$fit$converged); expect_gt(r$fit$coefficients[["psi[.rc1]"]], 0)
   # started at the bound with ascent into psi > 0: psi leaves it and reaches the maximum of the default start

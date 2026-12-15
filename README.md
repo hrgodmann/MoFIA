@@ -92,9 +92,10 @@ skips the vignette by default; to get it, install with
   covariance). By default a moderator shifts all thresholds of an item
   together. It can also change the distance between successive ordinal
   thresholds, on a linear or log scale.
-* A residual correlation between two categorical items, e.g. items with shared
-  wording (`rescor = list(items = c("y1", "y2"))`; not moderated), reported by
-  `mofia_rescor()`. At its bound 0 the model is the model without the pair.
+* A residual correlation between two items (binary, ordinal or continuous),
+  e.g. items with shared wording (`rescor = list(items = c("y1", "y2"))`; not
+  moderated), reported by `mofia_rescor()`. At its bound 0 the model is the
+  model without the pair.
 * One or more factors (the cost of the quadrature grows exponentially with the
   number of factors; accuracy has been checked for up to three); variance or
   marker-item identification; missing item responses (full information,
@@ -209,7 +210,7 @@ the model is correctly specified (see `?mofia_details`).
 
 MoFIA adds, without a commercial program: several factors with moderated
 correlations, mixed binary, ordinal and continuous items, moderated spacing of
-ordinal thresholds, residual correlations between categorical items, adaptive
+ordinal thresholds, residual correlations between items, adaptive
 quadrature with an accuracy check, robust (MLR) standard errors and tests, and
 score tests.
 Regularized DIF detection, which selects DIF effects and anchor items in one

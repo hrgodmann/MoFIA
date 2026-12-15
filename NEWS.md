@@ -441,11 +441,30 @@
 ## Residual correlations
 
 * `mofia_model()` gains `rescor = list(items = c("i", "j"), sign = 1)`: a
-  residual correlation between two categorical items as part of the model
-  definition. It is a residual factor `.rc1` with loadings fixed at 1 and the
-  sign, correlations 0 with the other factors, no moderation, and variance
-  `psi[.rc1]` ≥ 0 estimated on its natural scale; `psi = 0` is the model
-  without the pair.
+  residual correlation between two items, binary, ordinal or continuous in
+  any combination, as part of the model definition. It is a residual factor
+  `.rc1` with correlations 0 with the other factors, no moderation, and
+  variance `psi[.rc1]` ≥ 0 estimated on its natural scale; `psi = 0` is the
+  model without the pair. A categorical item loads on it with 1 or the sign. A
+  continuous item j loads with the sign times `sqrt(T_j / (v + psi))` and keeps
+  the conditional residual variance `T_j v / (v + psi)`, where `T_j` is its
+  total residual variance (the parameter, possibly moderated, reported as
+  without a pair) and `v` is 1 for a pair of continuous items and the variance
+  of the link's error otherwise. The residual correlation is then
+  `sign * psi / (v + psi)` for every kind of pair and at every value of the
+  moderators, and it does not depend on the items' units; in a mixed pair it
+  refers to the categorical item's latent response.
+* `psi` starts at `0.02 v` (a residual correlation of about .02) for every
+  pair. From larger starts, strong pairs of continuous items could end far out
+  at |rho| near 1, not converged: the first outer iteration followed the error
+  of its fixed quadrature rule. A residual correlation above .99 in absolute
+  value is flagged in `extreme_estimates` (`"residual_correlation"`).
+* Known limitation: a strong dependence declared with the wrong sign ends at
+  the model without the pair, which can then be degenerate (a diverging
+  loading of a categorical pair item, or a continuous pair item's residual
+  variance at 0). Such fits, and fits started at `psi = 0`, can take very long
+  and end not converged or `"boundary_unverified"` (see *Residual correlation*
+  in `?mofia_model`). A faster stop with a pointer to the sign is planned.
 * Identification is guaranteed under a checked support: both items load on
   the same factor only, that factor has at least two further items that load
   on it only, and some cases observe both items and two such items together.

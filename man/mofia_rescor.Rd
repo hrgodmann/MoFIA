@@ -26,9 +26,13 @@ attribute \code{"se"} (for checks, not for inference).
 }
 \description{
 The residual correlation between two items modelled with \code{rescor} in
-\code{\link[=mofia_model]{mofia_model()}}: the correlation of the items' latent-response residuals,
-conditional on the substantive factors and moderators, with the residual
-factor integrated out, \eqn{\rho = s\,\psi/(v + \psi)}.
+\code{\link[=mofia_model]{mofia_model()}}: the correlation of the items' residuals (latent-response
+residuals for categorical items), conditional on the substantive factors and
+moderators, with the residual factor integrated out,
+\eqn{\rho = s\,\psi/(v + \psi)} (\eqn{v = 1} for two continuous items,
+otherwise the variance of the link's error). For a continuous item it does
+not depend on the item's units, and it is constant across moderator values
+also when the item's residual variance is moderated.
 }
 \details{
 Only the estimate is reported, without a standard error, test or interval:

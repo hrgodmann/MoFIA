@@ -197,7 +197,7 @@ plot.mofia <- function(x, type = c("factors", "loadings", "items"), moderator = 
     graphics::matplot(eta, E, type = "l", lty = 1, lwd = 2, col = cols[seq_along(grid)],
                       xlab = paste0("Factor ", model$factors[d], if (pn$multi) " (other factors at 0)" else ""),
                       ylab = "Expected score",
-                      main = if (it %in% model$rescor$items) paste(it, "(given the residual factor)") else it, ...)
+                      main = if (it %in% model$rescor$items && !model$cont[j]) paste(it, "(given the residual factor)") else it, ...)
     lab <- if (cont) format(signif(grid, 3)) else as.character(grid)
     graphics::legend("topleft", paste(moderator, "=", lab), col = cols[seq_along(grid)], lwd = 2, bty = "n", cex = 0.8)
     out[[length(out) + 1]] <- data.frame(item = it, factor = model$factors[d], eta = rep(eta, length(grid)),
