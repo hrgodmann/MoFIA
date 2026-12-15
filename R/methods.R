@@ -512,7 +512,7 @@ anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "
   }
   if (!scaled) out$Scaling <- NULL
   bnd <- nm[vapply(fits, function(f) length(f$at_bound) > 0, TRUE)]
-  structure(out, heading = c(if (scaled) sprintf("Scaled likelihood-ratio tests (Satorra-Bentler 2001%s, MLR)\n",
+  structure(out, heading = c(if (scaled) sprintf("Scaled likelihood-ratio tests (Satorra-Bentler 2001, MLR%s)\n",
                                                  if (used10) "; 2010 where noted" else "")
                              else "Likelihood-ratio tests\n", notes,
                              if (length(bnd)) paste0("Residual-correlation variance at its bound 0 in: ", paste(bnd, collapse = ", "),
