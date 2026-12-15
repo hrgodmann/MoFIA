@@ -462,8 +462,8 @@
   at |rho| near 1, not converged: the first outer iteration followed the error
   of its fixed quadrature rule. A residual correlation above .99 in absolute
   value is flagged in `extreme_estimates` (`"residual_correlation"`).
-* Known limitation: a strong dependence declared with the wrong sign ends at
-  the model without the pair, which can then be degenerate (a diverging
+* Known limitation: a strong dependence declared with the wrong sign is pulled
+  to the model without the pair and can end there; that model can be degenerate (a diverging
   loading of a categorical pair item, or a continuous pair item's residual
   variance at 0). Such fits, and fits started at `psi = 0`, can take very long
   (in checks at a residual correlation of .85, fits of pairs with a categorical
@@ -472,7 +472,8 @@
   correlation* in `?mofia_model`). A faster stop with a pointer to the sign is
   planned.
 * A continuous pair item whose total residual variance reaches (nearly) 0 has
-  a loading of 0 on `.rc1`, so `psi` has no effect there and the convergence
+  a loading of 0 on `.rc1`, so the pair's covariance vanishes there (a
+  categorical partner's latent variance `v + psi` still changes) and the convergence
   checks could pass below the maximum (in a review, a start at `psi = 0` gave a
   likelihood-ratio test of 13.0 for an effect that is exactly 0, and a
   "boundary" 12.7 below the maximum). `mofia()` now refits such a fit from
@@ -480,8 +481,18 @@
   residual variance and `psi` at their default starts) and keeps the higher
   fit (`$optimizer$pair_restart`). If the item is still at 0, the fit is not
   converged, `mofia_rescor()` reports `"unverified"` (or
-  `"boundary_unverified"`), and `mofia_lrt()` and `anova()` refuse it. The
-  check of residual variances near 0 uses an item's total residual variance.
+  `"boundary_unverified"`), and `mofia_lrt()` and `anova()` refuse it (reason
+  `"pair_heywood"`). The check of residual variances near 0 uses an item's
+  total residual variance, case by case over the cases that observe both
+  items (a log-variance moderated by a continuous moderator can put the item
+  near 0 for some cases only; in a re-review this gave a verified "boundary"
+  and a likelihood-ratio test of 28 for an exactly zero effect). Where such
+  cases exist, a small joint step of `psi` and that variance is evaluated: if
+  it raises the log-likelihood by more than `1e-6`, the fit is refitted (also
+  from that step), and if it still does, the fit is not verified. Refits are
+  ranked only among candidates that passed their numerical checks (a failed
+  quadrature check no longer wins), and the returned fit keeps the original
+  call and random-start table.
 * Identification is guaranteed under a checked support: both items load on
   the same factor only, that factor has at least two further items that load
   on it only, and some cases observe both items and two such items together.
@@ -534,8 +545,8 @@
   likelihood-ratio comparisons handle the residual factor: it is integrated
   over but not reported, rebuilt models keep the pair, and models with
   different pairs are not compared. Item curves (`plot(type = "items")`) hold
-  `.rc1` at 0: for a categorical pair item they are conditional curves, unlike
-  the marginal predictions of `predict()`.
+  `.rc1` at 0: for a categorical pair item they are conditional curves (steeper
+  near the thresholds), unlike the marginal predictions of `predict()`.
 * `mofia_lrt()` and `anova()` take the free parameters' traces for the
   Satorra-Bentler scaling, so comparing two fits at the bound equals comparing
   the models without the pair. For models with a pair, `mofia_lrt()` reports

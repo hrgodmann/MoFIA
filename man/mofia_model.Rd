@@ -381,8 +381,9 @@ of one item reverses it (a correlation of 0 stays 0), reversing both keeps
 it. The sign is part of the specification: the estimate is 0 if the data show
 no dependence in the declared direction.
 
-A wrong sign can be costly when the dependence is strong. The fit then ends
-at the bound \eqn{\psi = 0}, the model without the pair, and with a strong
+A wrong sign can be costly when the dependence is strong. The fit is then
+pulled to the bound \eqn{\psi = 0}, the model without the pair, and can end
+there; with a strong
 dependence that model can be degenerate: a categorical pair item's loading
 can diverge (the item absorbs the dependence), or a continuous pair item's
 residual variance can go to 0. The other parameters then do not settle at
@@ -398,9 +399,13 @@ a residual correlation of .5, ended at the bound within seconds. A start at
 fits from the default start (\eqn{\psi = 0.02 v}) with the right sign did not.
 With a continuous item in the pair, a start at \eqn{\psi = 0} can also end
 at a misleading interior estimate, with that item's residual variance at 0
-(where its loading on \code{.rc1} is 0 too, so \eqn{\psi} has no effect): \code{\link[=mofia]{mofia()}}
-then refits from interior starting values and keeps the higher fit, and if
-the item is still there the fit is not a verified maximum (see
+(where its loading on \code{.rc1} is 0 too, so the pair's covariance vanishes; a
+categorical partner's latent variance \eqn{v + \psi} still changes): \code{\link[=mofia]{mofia()}}
+then refits from interior starting values and keeps the higher fit. This is
+checked case by case (a log-variance moderated by a continuous moderator can
+put the item near 0 for some cases only) with a small joint step of
+\eqn{\psi} and that variance; if the item is still there, or the step still
+raises the likelihood, the fit is not a verified maximum (see
 \code{\link[=mofia_rescor]{mofia_rescor()}}). If a fit with a pair is slow or ends unverified, check the
 declared sign against the items' coding.
 

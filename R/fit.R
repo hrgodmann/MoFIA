@@ -1447,7 +1447,8 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
 
 # Continuous members of the residual pair whose total residual variance is practically 0 (.heywood_items with
 # threshold 'thr'): there the member's loading on the residual factor, s sqrt(T / (v + psi)), is practically 0 too, so
-# psi has (nearly) no effect and the likelihood can still rise with T and psi together while every check that holds one
+# the pair's covariance vanishes (a categorical partner's latent variance v + psi still changes) and the likelihood can
+# still rise with T and psi together while every check that holds one
 # of them passes (code review of 15 Dec 2026, F1). character(0) without such a member.
 .pair_heywood <- function(fit, thr = 1e-6) {
   rc <- fit$model$rescor
