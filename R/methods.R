@@ -544,7 +544,10 @@ anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "
 #'   member's loading on the residual factor is practically 0 too, so the fit
 #'   can stop where the log-likelihood still rises with that variance and
 #'   \eqn{\psi} together; [mofia()] then refits from interior starting values
-#'   and keeps the higher fit, and if the member is still there, the fit is not
+#'   and keeps the higher fit (when the variance is practically 0 for all cases
+#'   or a group, or a small joint step of it and \eqn{\psi} raises the
+#'   likelihood; isolated cases near 0 where the step does not trigger no
+#'   refit), and if the member is still there, the fit is not
 #'   a verified maximum (`converged = FALSE`; status `"unverified"`, or
 #'   `"boundary_unverified"` at the bound) and [mofia_lrt()] and [anova()]
 #'   refuse it. At a verified bound the data show no

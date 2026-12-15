@@ -22,7 +22,10 @@ continuous member of the pair is practically 0). At such a variance the
 member's loading on the residual factor is practically 0 too, so the fit
 can stop where the log-likelihood still rises with that variance and
 \eqn{\psi} together; \code{\link[=mofia]{mofia()}} then refits from interior starting values
-and keeps the higher fit, and if the member is still there, the fit is not
+and keeps the higher fit (when the variance is practically 0 for all cases
+or a group, or a small joint step of it and \eqn{\psi} raises the
+likelihood; isolated cases near 0 where the step does not trigger no
+refit), and if the member is still there, the fit is not
 a verified maximum (\code{converged = FALSE}; status \code{"unverified"}, or
 \code{"boundary_unverified"} at the bound) and \code{\link[=mofia_lrt]{mofia_lrt()}} and \code{\link[=anova]{anova()}}
 refuse it. At a verified bound the data show no

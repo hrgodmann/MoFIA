@@ -312,7 +312,10 @@ NULL
 #'   \item{Warning "Extreme estimates"}{Some estimates are so extreme that they
 #'     may be diverging (`$extreme_estimates`), e.g. a loading at which an item
 #'     is practically a step function of its factor. Other starting values are
-#'     unlikely to help; check the data where the estimate is extreme.}
+#'     unlikely to help; check the data where the estimate is extreme. (For the
+#'     residual variance of a continuous member of a residual pair, or a
+#'     residual correlation near \eqn{\pm 1}, a fit from the default start can
+#'     reach a higher maximum; the warning then says so.)}
 #'   \item{Error "Estimation failed"}{The estimates reached the edge of the
 #'     region where the likelihood can be computed, typically because the model
 #'     is not identified. The message names the parameters concerned; simplify
@@ -796,6 +799,7 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
                       paste0(ee$description[match(p[1], ee$parameters)], " (", paste(p, collapse = ", "), ")"), ""),
                       collapse = "; "),
                     if ("residual_correlation" %in% ee$kind) .rescor_retry_advice(model, link)
+                    else if (.pair_member_extreme(ee, model)) .pair_member_advice
                     else "other starting values are unlikely to help."), call. = FALSE)
   }
   if (any(model$par$block == "gap"))
@@ -2002,12 +2006,16 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
     warning("Standard errors and tests are not available: ", fit$se_note, ". ",
             if (fit$status == "saddle" && "residual_correlation" %in% fit$extreme_estimates$kind)
               sub("^for", "For", .rescor_retry_advice(model, link))
+            else if (fit$status == "saddle" && .pair_member_extreme(fit$extreme_estimates, model))
+              sub("^for", "For", .pair_member_advice)
             else if (fit$status == "saddle" && !is.null(fit$extreme_estimates))
               "Other starting values are unlikely to help: some estimates are extreme (see $extreme_estimates)."
             else if (fit$status == "saddle") "Try other starting values (starts > 1)."
             else if (length(hw) && length(intersect(hw, model$rescor$items[model$cont[model$rescor$idx]])))
               paste0("For a member of the residual pair other starting values can reach a better solution; mofia() ",
-                     "refits such fits from interior starting values (see $optimizer$pair_restart).")
+                     "refits such fits from interior starting values when that variance is practically 0 for all ",
+                     "cases or a group, or a small joint step of it and psi raises the likelihood (see ",
+                     "$optimizer$pair_restart).")
             else if (length(hw)) paste0("More starting values cannot help; the data may support no residual variance ",
                                         "for that item, or the model may be misspecified.")
             else if (any(sep_tau))
@@ -2133,6 +2141,17 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   sprintf(paste0("for a residual correlation near +-1, a refit from a small positive start, e.g. start = ",
                  "c(\"psi[.rc1]\" = %.3g) (the default), can reach a higher maximum and is worth trying before ",
                  "concluding."), 0.02 * .rescor_v(model, link))
+
+# Extreme estimates of a continuous pair member's residual variance (second re-review, S6): a start can end where that
+# variance runs to 0 while the default start reaches a higher maximum (S1), so the advice that other starting values
+# are unlikely to help is not given for them.
+.pair_member_extreme <- function(ee, model) {
+  rc <- model$rescor; if (is.null(rc) || is.null(ee)) return(FALSE)
+  pt <- model$par
+  any(ee$parameters %in% pt$name[pt$block %in% c("omega0", "omega") & pt$item %in% rc$idx[model$cont[rc$idx]]])
+}
+.pair_member_advice <- paste0("for the residual variance of a member of the residual pair, a fit from the default start ",
+                              "(start = NULL) can reach a higher maximum and is worth trying before concluding.")
 
 # the residual correlation of a fit: estimate, boundary status and the poorly-determined flag
 .rescor_result <- function(fit) {

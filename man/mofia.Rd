@@ -187,7 +187,10 @@ it, coding the moderator so that the separated group is 1 and the other
 \item{Warning "Extreme estimates"}{Some estimates are so extreme that they
 may be diverging (\verb{$extreme_estimates}), e.g. a loading at which an item
 is practically a step function of its factor. Other starting values are
-unlikely to help; check the data where the estimate is extreme.}
+unlikely to help; check the data where the estimate is extreme. (For the
+residual variance of a continuous member of a residual pair, or a
+residual correlation near \eqn{\pm 1}, a fit from the default start can
+reach a higher maximum; the warning then says so.)}
 \item{Error "Estimation failed"}{The estimates reached the edge of the
 region where the likelihood can be computed, typically because the model
 is not identified. The message names the parameters concerned; simplify

@@ -75,7 +75,8 @@ represent the same positive spacings. A comparison also needs the maximum of bot
 verified: it is not available if a fit has not converged, was fitted with
 \code{compute_se = FALSE}, has its residual correlation at an unverified bound,
 has a continuous member of its residual pair with a residual variance at 0
-(\verb{$pair_heywood}; see \code{\link[=mofia_rescor]{mofia_rescor()}}, status \code{"unverified"}), or has
+(\verb{$pair_heywood}; see \code{\link[=mofia_rescor]{mofia_rescor()}}, status \code{"unverified"}, or
+\code{"boundary_unverified"} at the bound), or has
 separation (\verb{$separation}: the likelihood has no finite maximum, and
 that the fit reached its supremum is not verified). These stop with an
 error of class \code{"mofia_lrt_unavailable"} whose field \code{reason} is

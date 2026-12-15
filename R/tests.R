@@ -44,7 +44,8 @@
 #'   verified: it is not available if a fit has not converged, was fitted with
 #'   `compute_se = FALSE`, has its residual correlation at an unverified bound,
 #'   has a continuous member of its residual pair with a residual variance at 0
-#'   (`$pair_heywood`; see [mofia_rescor()], status `"unverified"`), or has
+#'   (`$pair_heywood`; see [mofia_rescor()], status `"unverified"`, or
+#'   `"boundary_unverified"` at the bound), or has
 #'   separation (`$separation`: the likelihood has no finite maximum, and
 #'   that the fit reached its supremum is not verified). These stop with an
 #'   error of class `"mofia_lrt_unavailable"` whose field `reason` is

@@ -489,7 +489,8 @@
   and a likelihood-ratio test of 28 for an exactly zero effect). Where such
   cases exist, a small joint step of `psi` and that variance is evaluated: if
   it raises the log-likelihood by more than `1e-6`, the fit is refitted (also
-  from that step), and if it still does, the fit is not verified. Refits are
+  from that step), and if it still does, the fit is not verified; isolated
+  cases near 0 where the step does not raise it trigger no refit. Refits are
   ranked only among candidates that passed their numerical checks (a failed
   quadrature check no longer wins), and the returned fit keeps the original
   call and random-start table.

@@ -175,13 +175,18 @@
 #' at a misleading interior estimate, with that item's residual variance at 0
 #' (where its loading on `.rc1` is 0 too, so the pair's covariance vanishes; a
 #' categorical partner's latent variance \eqn{v + \psi} still changes): [mofia()]
-#' then refits from interior starting values and keeps the higher fit. This is
-#' checked case by case (a log-variance moderated by a continuous moderator can
-#' put the item near 0 for some cases only) with a small joint step of
-#' \eqn{\psi} and that variance; if the item is still there, or the step still
-#' raises the likelihood, the fit is not a verified maximum (see
-#' [mofia_rescor()]). If a fit with a pair is slow or ends unverified, check the
-#' declared sign against the items' coding.
+#' then refits from interior starting values and keeps the higher fit, when that
+#' variance is practically 0 for all cases (or a group), or, checked case by case
+#' (a log-variance moderated by a continuous moderator can put the item near 0
+#' for some cases only), when a small joint step of \eqn{\psi} and that variance
+#' raises the likelihood. Isolated cases near 0 where the step does not raise it
+#' (e.g. at a maximum) trigger no refit. If the item is still at 0, or the step
+#' still raises the likelihood, the fit is not a verified maximum (status
+#' `"unverified"`, or `"boundary_unverified"` at the bound; see
+#' [mofia_rescor()]). A fit from a supplied `start` that ends at or near
+#' \eqn{\psi = 0} is also compared once with a fit from the default start (see
+#' `start` in [mofia()]). If a fit with a pair is slow or ends unverified, check
+#' the declared sign against the items' coding.
 #'
 #' `mofia_model()` checks a support under which the residual correlation is
 #' identified (given an identified model without the pair and anchors that are
