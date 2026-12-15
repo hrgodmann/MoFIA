@@ -1520,24 +1520,32 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   # so two within that distance on different rules are re-evaluated at the finer rule before they are ranked
   valid <- is.finite(tried$loglik) & is.na(tried$failure)
   tried$compared_loglik <- ifelse(valid, tried$loglik, NA_real_); tried$selected <- FALSE
-  if (!any(valid)) {
+  # no reliable comparison (every candidate failed a numerical check, or the re-evaluation below failed): the original
+  # is kept, with a warning
+  unreliable <- function(why) {
     tried$selected[1] <- TRUE
-    attr(tried, "note") <- "no reliable comparison: every candidate failed a numerical check; the original is kept"
+    attr(tried, "note") <- paste0("no reliable comparison: ", why, "; the original is kept")
     warning(paste0("The residual pair's refits from interior starting values (see $optimizer$pair_restart) could not ",
-                   "be compared reliably: every candidate failed a numerical check. The original fit is kept; it is not ",
-                   "a verified maximum."), call. = FALSE)
-    return(list(fit = NULL, tried = tried))
+                   "be compared reliably: ", why, ". The original fit is kept",
+                   if (!valid[1]) "; it is not a verified maximum." else "."), call. = FALSE)
+    list(fit = NULL, tried = tried)
   }
+  if (!any(valid)) return(unreliable("every candidate failed a numerical check"))
   o <- order(-tried$compared_loglik); top <- o[valid[o]]
   acc <- args$accuracy %||% 0
   if (length(top) >= 2 && abs(tried$loglik[top[1]] - tried$loglik[top[2]]) <= acc && tried$nq[top[1]] != tried$nq[top[2]]) {
     nqf <- max(tried$nq[top[1:2]]); nodes <- .mofia_nodes(nqf, model$D)
-    for (i in top[1:2]) {
+    for (i in top[1:2]) {             # adaptation and evaluation can fail (second re-review, S2): NA then
       f <- cand[[i]]; ad <- tryCatch(.mofia_adapt(f$coefficients, model, link, nodes, f$adapt), error = function(e) NULL)
-      tried$compared_loglik[i] <- if (is.null(ad)) NA_real_
-                                  else as.numeric(.mofia_ll(f$coefficients, model, link, nodes, adapt = ad))
+      ll <- if (is.null(ad) || !isTRUE(attr(ad, "converged"))) NA_real_     # unsettled: may be inaccurate
+            else tryCatch(as.numeric(.mofia_ll(f$coefficients, model, link, nodes, adapt = ad)), error = function(e) NA_real_)
+      tried$compared_loglik[i] <- if (isTRUE(is.finite(ll))) ll else NA_real_
     }
     attr(tried, "note") <- sprintf("the two best candidates were compared at %d nodes", nqf)
+    # eligibility checked again: both need a value on the common rule (their own-rule values are not comparable)
+    if (!all(is.finite(tried$compared_loglik[top[1:2]])))
+      return(unreliable(sprintf(paste0("the two best candidates, within the quadrature accuracy of each other, could ",
+                                       "not both be evaluated with %d nodes"), nqf)))
     o <- order(-tried$compared_loglik); top <- o[valid[o] & is.finite(tried$compared_loglik[o])]
   }
   win <- top[1]
