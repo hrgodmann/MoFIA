@@ -72,6 +72,7 @@ test_that("R2: a candidate whose quadrature check failed does not win the restar
   pr <- f$optimizer$pair_restart
   expect_true(all(c("nq", "quadrature_failed", "selected") %in% names(pr)))
   expect_true(any(pr$quadrature_failed %in% TRUE & pr$run == "original"))
+  expect_identical(pr$failure[pr$run == "original"], "quadrature check failed at the cap")   # not unfinished psi (S4)
   expect_false(pr$quadrature_failed[pr$selected])
 })
 
