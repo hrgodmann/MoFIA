@@ -755,12 +755,13 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   if (!is.null(fit$extreme_estimates)) {
     ee <- fit$extreme_estimates
     warning(sprintf(paste0("Extreme estimates: %s. Such an estimate may diverge (the likelihood may have no finite ",
-                           "maximum), and its standard error and tests may not be valid; other starting values are ",
-                           "unlikely to help. Check the data where the estimate is extreme (e.g. an item that a group ",
-                           "answers in one category only)."),
+                           "maximum), and its standard error and tests may not be valid; %s Check the data where the ",
+                           "estimate is extreme (e.g. an item that a group answers in one category only)."),
                     paste(vapply(split(ee$parameters, factor(ee$description, unique(ee$description))), function(p)
                       paste0(ee$description[match(p[1], ee$parameters)], " (", paste(p, collapse = ", "), ")"), ""),
-                      collapse = "; ")), call. = FALSE)
+                      collapse = "; "),
+                    if ("residual_correlation" %in% ee$kind) .rescor_retry_advice(model, link)
+                    else "other starting values are unlikely to help."), call. = FALSE)
   }
   if (any(model$par$block == "gap"))
     fit$spacing_range <- .spacing_range(fit$coefficients, model)
@@ -1797,7 +1798,9 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
                  ex$eigen[["min"]], ex$eigen[["max"]],
                  if (flat) "; the log-likelihood does not rise along the direction of negative curvature" else "")
     warning("Standard errors and tests are not available: ", fit$se_note, ". ",
-            if (fit$status == "saddle" && !is.null(fit$extreme_estimates))
+            if (fit$status == "saddle" && "residual_correlation" %in% fit$extreme_estimates$kind)
+              sub("^for", "For", .rescor_retry_advice(model, link))
+            else if (fit$status == "saddle" && !is.null(fit$extreme_estimates))
               "Other starting values are unlikely to help: some estimates are extreme (see $extreme_estimates)."
             else if (fit$status == "saddle") "Try other starting values (starts > 1)."
             else if (length(hw)) paste0("More starting values cannot help; the data may support no residual variance ",
@@ -1918,6 +1921,13 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
 # Above this internal standard error of the residual correlation (exact ML information), the estimate is
 # flagged as poorly determined (plan D20; threshold fixed in validation E3).
 .rescor_se_note <- 0.10
+
+# Advice for a residual correlation near +-1 (an extreme estimate, or a saddle there): a start too far out can end
+# there (start study, code review F7), so a refit from a small positive psi is worth trying before concluding.
+.rescor_retry_advice <- function(model, link)
+  sprintf(paste0("for a residual correlation near +-1, a refit from a small positive start, e.g. start = ",
+                 "c(\"psi[.rc1]\" = %.3g) (the default), can reach a higher maximum and is worth trying before ",
+                 "concluding."), 0.02 * .rescor_v(model, link))
 
 # the residual correlation of a fit: estimate, boundary status and the poorly-determined flag
 .rescor_result <- function(fit) {
@@ -2052,7 +2062,9 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   # psi: 0.02 v for every pair (rho about .02), so that the fit grows the pair from near the model without it. From
   # 0.2 v, the first outer iteration's frozen rule overstated the likelihood at large psi for strong continuous pairs,
   # and the fit ended far out at |rho| -> 1, not converged (start study and review of 15 Dec 2026). Categorical pairs
-  # reach the same optimum from either start.
+  # reached the same optimum from either start in the start study (60 data sets at rho 0, .5 and .85) and in the
+  # review's matched fits, but not always: in one ordinal case of the review (N = 125, 15 nodes without the
+  # quadrature check) 0.2 v ended singular at rho .9999997 and 0.02 v converged.
   if (!is.null(spec$rescor))
     theta[pt$block == "psi"] <- 0.02 * .rescor_v(spec, link)
   theta
