@@ -1497,7 +1497,8 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   # original is the fit being checked, with its own check's outcome ('orig_failed')
   cand <- list(fit); ws <- list(character(0))
   tried <- data.frame(run = "original", start = if (is.null(start)) "default start" else "supplied start",
-                      nq = fit$nq, loglik = fit$loglik, converged = NA, quadrature_failed = !is.null(orig_failed),
+                      nq = fit$nq, loglik = fit$loglik, converged = NA,
+                      quadrature_failed = identical(orig_failed, "quadrature check failed at the cap"),   # not psi (S4)
                       member_at_zero = if (default_only) length(.pair_heywood(fit)) > 0 else TRUE,
                       failure = orig_failed %||% NA_character_)
   for (nm in names(starts)) {
