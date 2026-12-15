@@ -447,7 +447,10 @@ print.summary.mofia <- function(x, digits = 3, ...) {
 #'   likelihood-ratio test of that pair (when the scaling is not positive or
 #'   below half of the smaller of the two models' scaling factors, a heuristic
 #'   threshold). [mofia_lrt()] with `sb2010 = TRUE` gives a strictly positive
-#'   scaled alternative (see there for when it is reliable).
+#'   scaled alternative (see there for when it is reliable). With the residual
+#'   correlation at its bound in one of a pair's models only, that pair's row is
+#'   the Satorra-Bentler (2010) test, with a note in the heading (see
+#'   [mofia_lrt()]).
 #' @references
 #' Satorra, A., & Bentler, P. M. (2001). A scaled difference chi-square test
 #' statistic for moment structure analysis. *Psychometrika, 66*, 507--514.
@@ -474,7 +477,7 @@ anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "
                     AIC = vapply(fits, stats::AIC, 1), BIC = vapply(fits, stats::BIC, 1),
                     Chisq = NA_real_, Df = NA_real_, Scaling = NA_real_, `Pr(>Chisq)` = NA_real_,
                     row.names = nm, check.names = FALSE)
-  notes <- character(0)
+  notes <- character(0); used10 <- FALSE
   for (i in seq_len(n)[-1]) {
     .lrt_check(fits[[i - 1]], fits[[i]], nm[c(i - 1, i)], warn_separation = c(i == 2, TRUE))   # once per model
     if (!all(names(fits[[i - 1]]$coefficients) %in% names(fits[[i]]$coefficients))) {
@@ -500,11 +503,18 @@ anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "
       out$Scaling[i] <- tst$cd
       note <- if (is.null(tst$reason)) .cd_note(tst$LR, tst$df, tst$c0, tst$c1, tst$cd)
       if (!is.null(note)) notes <- c(notes, sprintf("Note ('%s' vs '%s'): %s.\n", nm[i - 1], nm[i], note))
+      ro <- attr(tst, "rescor_one")       # residual correlation at its bound in one model only: SB2010 (audit A1)
+      if (!is.null(ro)) {
+        used10 <- TRUE
+        notes <- c(notes, sprintf("Note ('%s' vs '%s'): %s\n", nm[i - 1], nm[i],
+                                  .rescor_one_note(nm[i - 2 + match(ro$at, c("fit0", "fit1"))], ro$available, ro$why)))
+      }
     }
   }
   if (!scaled) out$Scaling <- NULL
   bnd <- nm[vapply(fits, function(f) length(f$at_bound) > 0, TRUE)]
-  structure(out, heading = c(if (scaled) "Scaled likelihood-ratio tests (Satorra-Bentler 2001, MLR)\n"
+  structure(out, heading = c(if (scaled) sprintf("Scaled likelihood-ratio tests (Satorra-Bentler 2001%s, MLR)\n",
+                                                 if (used10) "; 2010 where noted" else "")
                              else "Likelihood-ratio tests\n", notes,
                              if (length(bnd)) paste0("Residual-correlation variance at its bound 0 in: ", paste(bnd, collapse = ", "),
                                                      " (a data-selected event; see ?mofia_lrt)\n")),

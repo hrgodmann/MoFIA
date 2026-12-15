@@ -35,7 +35,9 @@ poorly conditioned, its scaling factor then differs strongly from that of
 the 2001 test, and the 2010 statistic can be very conservative. Use it
 mainly when the 2001 scaling \code{cd} is not positive; a warning is given when
 the two scaling factors of \code{fit1} differ by more than a factor of 1.5 (a
-heuristic threshold).}
+heuristic threshold). With the residual correlation at its bound in
+exactly one of the two models, the 2010 version is reported in place of the
+2001 one whatever \code{sb2010} is (see Details).}
 
 \item{check_nested}{Stop if the parameter names of \code{fit0} are not a subset of
 those of \code{fit1}? Set to \code{FALSE} only for models that are nested in a way
@@ -52,7 +54,11 @@ identification); such a pair is then compared with a warning.}
 A data frame (class \code{mofia_lrt}) with the test statistic, degrees of
 freedom, scaling factors and p-value. For models with a residual correlation, column
 \code{psi_at_bound} names the fits whose residual-factor variance is at its
-bound 0 (\code{"none"}, \code{"fit0"}, \code{"fit1"} or \code{"both"}).
+bound 0 (\code{"none"}, \code{"fit0"}, \code{"fit1"} or \code{"both"}). With \code{"fit0"} or
+\code{"fit1"} (scaled test), the row is the Satorra-Bentler (2010) test (with
+\code{sb2010 = TRUE} also the 2001 row, without p-value, \code{reason}
+\code{"rescor_bound_one"}), attribute \code{note} says so, and \code{reason} is
+\code{"sb2010_unavailable"} when the 2010 test has no p-value.
 }
 \description{
 Compares a restricted model \code{fit0} with a more general model \code{fit1}. With
@@ -116,6 +122,16 @@ while the degrees of freedom stay those of the nested models. Whether the
 residual variance ends at the bound depends on the data, so p-values of
 comparisons with a fit at the bound are conditional on a data-selected
 event; their calibration is checked by simulation, not guaranteed here.
+When the variance is at its bound in one model only, the two 2001 scaling
+factors are traces over different sets of free parameters, and \code{cd} can
+be close to 0 (an inflated statistic) or negative whatever the
+likelihood ratio; the 2001 correction is not valid then. The
+Satorra-Bentler (2010) test, which evaluates the larger model's scaling at
+the restricted estimates, is reported instead (in \code{\link[=anova.mofia]{anova.mofia()}} too),
+with a note. If it is not available (scaling not positive, or the
+information at the restricted estimates singular), there is no p-value
+(\code{reason} \code{"sb2010_unavailable"}). The unscaled test (\code{scaled = FALSE})
+is unchanged.
 }
 \examples{
 data(parabelief)

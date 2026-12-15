@@ -22,7 +22,9 @@
 #'   the 2001 test, and the 2010 statistic can be very conservative. Use it
 #'   mainly when the 2001 scaling `cd` is not positive; a warning is given when
 #'   the two scaling factors of `fit1` differ by more than a factor of 1.5 (a
-#'   heuristic threshold).
+#'   heuristic threshold). With the residual correlation at its bound in
+#'   exactly one of the two models, the 2010 version is reported in place of the
+#'   2001 one whatever `sb2010` is (see Details).
 #' @param check_nested Stop if the parameter names of `fit0` are not a subset of
 #'   those of `fit1`? Set to `FALSE` only for models that are nested in a way
 #'   the names cannot show (e.g. the same model under marker and variance
@@ -30,7 +32,11 @@
 #' @return A data frame (class `mofia_lrt`) with the test statistic, degrees of
 #'   freedom, scaling factors and p-value. For models with a residual correlation, column
 #'   `psi_at_bound` names the fits whose residual-factor variance is at its
-#'   bound 0 (`"none"`, `"fit0"`, `"fit1"` or `"both"`).
+#'   bound 0 (`"none"`, `"fit0"`, `"fit1"` or `"both"`). With `"fit0"` or
+#'   `"fit1"` (scaled test), the row is the Satorra-Bentler (2010) test (with
+#'   `sb2010 = TRUE` also the 2001 row, without p-value, `reason`
+#'   `"rescor_bound_one"`), attribute `note` says so, and `reason` is
+#'   `"sb2010_unavailable"` when the 2010 test has no p-value.
 #' @details Both models must be fitted to the same cases and item responses,
 #'   use the same link for categorical items, and have converged (positive
 #'   definite information, see [mofia()]); every moderator of `fit0` must be a
@@ -85,6 +91,16 @@
 #'   residual variance ends at the bound depends on the data, so p-values of
 #'   comparisons with a fit at the bound are conditional on a data-selected
 #'   event; their calibration is checked by simulation, not guaranteed here.
+#'   When the variance is at its bound in one model only, the two 2001 scaling
+#'   factors are traces over different sets of free parameters, and `cd` can
+#'   be close to 0 (an inflated statistic) or negative whatever the
+#'   likelihood ratio; the 2001 correction is not valid then. The
+#'   Satorra-Bentler (2010) test, which evaluates the larger model's scaling at
+#'   the restricted estimates, is reported instead (in [anova.mofia()] too),
+#'   with a note. If it is not available (scaling not positive, or the
+#'   information at the restricted estimates singular), there is no p-value
+#'   (`reason` `"sb2010_unavailable"`). The unscaled test (`scaled = FALSE`)
+#'   is unchanged.
 #' @references
 #' Satorra, A., & Bentler, P. M. (2001). A scaled difference chi-square test
 #' statistic for moment structure analysis. *Psychometrika, 66*, 507--514.
@@ -136,46 +152,82 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
   cd <- (f0 * c0 - f1 * c1) / (p0 - p1)
   out <- data.frame(test = "Satorra-Bentler (2001)", LR = LR, df = df, c0 = c0, c1 = c1, cd = cd,
                     statistic = LR / cd)
-  sb_reason <- NA_character_
-  if (sb2010 && (!is.null(fit0$boundary) || !is.null(fit1$boundary))) {
+  sb_reason <- NA_character_; why10 <- NULL
+  # the residual correlation at its bound 0 in exactly one of the fits (statistical audit, A1): the 2001 scaling factors
+  # are then traces over different sets of free parameters (the variance at the bound is free in one model only), and
+  # cd can be near 0 (or near 2) whatever the LR. The 2010 version evaluates the larger model's scaling at the
+  # restricted estimates, so it is reported instead, also with sb2010 = FALSE (Henrik, 12 Dec 2026, as in jaspSem, E7b)
+  one_bound <- !is.null(fit1$model$rescor) && .bound_label(fit0, fit1) %in% c("fit0", "fit1")
+  want10 <- sb2010 || one_bound
+  if (want10 && (!is.null(fit0$boundary) || !is.null(fit1$boundary))) {
     # it evaluates the information of fit1 at fit0's estimates, which a boundary fit holds only as a convention
     warning(paste0("The Satorra-Bentler (2010) test is not available for a fit with a residual variance at a verified ",
                    "boundary (see $heywood_parameters)."), call. = FALSE)
     out <- rbind(out, data.frame(test = "Satorra-Bentler (2010)", LR = LR, df = df, c0 = c0, c1 = NA_real_,
                                  cd = NA_real_, statistic = NA_real_))
-    sb_reason <- "boundary"; sb2010 <- FALSE
+    sb_reason <- "boundary"; want10 <- FALSE; why10 <- "a fit has a residual variance at a verified boundary"
   }
-  if (sb2010) {
-    if (!all(names(fit0$coefficients) %in% names(fit1$coefficients)))
+  if (want10) {
+    mapped <- all(names(fit0$coefficients) %in% names(fit1$coefficients))
+    if (!mapped && !one_bound)
       stop("The Satorra-Bentler (2010) test needs the restricted estimates in the larger model's parameterization; ",
            "this is only implemented for models nested by parameter names. Refit both models with the same ",
            "identification (the test statistic does not depend on it).", call. = FALSE)
-    th10 <- stats::setNames(numeric(p1), names(fit1$coefficients))
-    th10[names(fit0$coefficients)] <- fit0$coefficients
-    s10 <- .scaling_at(fit1, th10)
-    c10 <- s10[["scaling"]][[info]] %||% NA_real_
-    cd10 <- (f0 * c0 - s10$df * c10) / (p0 - p1)
-    if (!is.finite(c10))
-      warning(sprintf(paste0("The Satorra-Bentler (2010) test is not available: the information of the larger model ",
-                             "at the restricted estimates is %s."), s10$status %||% "not available"), call. = FALSE)
-    else if (is.finite(c1) && c1 > 0 && (c10 / c1 > 1.5 || c10 / c1 < 1 / 1.5))
-      warning(sprintf(paste0("The scaling factor of the larger model at the restricted estimates (%.3g, ",
-                             "Satorra-Bentler 2010) differs strongly from that at its own estimates (%.3g, 2001). ",
-                             "This happens when the restricted model fits much worse; the 2010 statistic is then ",
-                             "unreliable and can be very conservative. Prefer the 2001 statistic when its scaling cd ",
-                             "is positive (here %.3g)."), c10, c1, cd), call. = FALSE)
-    out <- rbind(out, data.frame(test = "Satorra-Bentler (2010)", LR = LR, df = df, c0 = c0, c1 = c10,
-                                 cd = cd10, statistic = LR / cd10))
+    if (mapped) {
+      th10 <- stats::setNames(numeric(p1), names(fit1$coefficients))
+      th10[names(fit0$coefficients)] <- fit0$coefficients
+      s10 <- .scaling_at(fit1, th10)
+      c10 <- s10[["scaling"]][[info]] %||% NA_real_
+      cd10 <- (f0 * c0 - s10$df * c10) / (p0 - p1)
+      if (!is.finite(c10)) {
+        why10 <- sprintf("the information of the larger model at the restricted estimates is not usable (status \"%s\")",
+                         s10$status %||% "not available")
+        warning(sprintf("The Satorra-Bentler (2010) test is not available: %s.", why10), call. = FALSE)
+      } else if (!(is.finite(cd10) && cd10 > 0)) why10 <- "its scaling is not positive"
+      else if (is.finite(c1) && c1 > 0 && (c10 / c1 > 1.5 || c10 / c1 < 1 / 1.5))
+        warning(sprintf(paste0("The scaling factor of the larger model at the restricted estimates (%.3g, ",
+                               "Satorra-Bentler 2010) differs strongly from that at its own estimates (%.3g, 2001). ",
+                               "This happens when the restricted model fits much worse; the 2010 statistic is then ",
+                               "unreliable and can be very conservative. Prefer the 2001 statistic when its scaling cd ",
+                               "is positive (here %.3g)."), c10, c1, cd), call. = FALSE)
+      out <- rbind(out, data.frame(test = "Satorra-Bentler (2010)", LR = LR, df = df, c0 = c0, c1 = c10,
+                                   cd = cd10, statistic = LR / cd10))
+    } else {                           # one model at the bound, models not nested by parameter names
+      why10 <- "the restricted estimates have no verified mapping into the larger model"
+      out <- rbind(out, data.frame(test = "Satorra-Bentler (2010)", LR = LR, df = df, c0 = c0, c1 = NA_real_,
+                                   cd = NA_real_, statistic = NA_real_))
+    }
   }
   out$p_value <- ifelse(is.finite(out$cd) & out$cd > 0, stats::pchisq(out$statistic, out$df, lower.tail = FALSE), NA)
   if (!is.null(fit1$model$rescor)) out$psi_at_bound <- .bound_label(fit0, fit1)
-  if (!is.na(breason) || !is.na(sb_reason)) {
-    out$reason <- NA_character_
-    if (!is.na(sb_reason)) out$reason[out$test == "Satorra-Bentler (2010)"] <- sb_reason
-    if (!is.na(breason)) { out$p_value <- NA_real_; out$reason[is.na(out$reason)] <- breason }
+  k01 <- out$test == "Satorra-Bentler (2001)"; k10 <- out$test == "Satorra-Bentler (2010)"
+  rs <- rep(NA_character_, nrow(out))
+  if (!is.na(sb_reason)) rs[k10] <- sb_reason
+  if (one_bound) {                     # the 2001 p-value is withheld; an unavailable 2010 test says why
+    out$p_value[k01] <- NA_real_; rs[k01] <- "rescor_bound_one"
+    rs[k10 & is.na(rs) & !is.finite(out$p_value)] <- "sb2010_unavailable"
   }
-  structure(out, class = c("mofia_lrt", "data.frame"), boundary = .boundary_text(fit0, fit1))
+  if (!is.na(breason)) { out$p_value <- NA_real_; rs[is.na(rs)] <- breason }
+  if (any(!is.na(rs))) out$reason <- rs
+  note <- NULL
+  if (one_bound) {
+    at <- .bound_label(fit0, fit1); avail10 <- any(k10 & is.finite(out$p_value))
+    note <- .rescor_one_note(at, available = avail10, why = why10)
+    if (!sb2010) out <- out[k10, , drop = FALSE]        # the 2010 test instead of the 2001 one
+    rownames(out) <- NULL
+  }
+  structure(out, class = c("mofia_lrt", "data.frame"), boundary = .boundary_text(fit0, fit1), note = note,
+            rescor_one = if (one_bound) list(at = at, available = avail10, why = why10))
 }
+
+# The note of a scaled comparison with the residual correlation at its bound in one model only (statistical audit, A1):
+# 'at' names that model ("fit0", "fit1", or a model name in anova()), 'available' whether the SB2010 test has a
+# p-value, 'why' the reason if not
+.rescor_one_note <- function(at, available, why = NULL)
+  sprintf(paste0("The residual correlation is at its bound (0) in one model only ('%s'); the Satorra-Bentler (2001) ",
+                 "correction is not valid then, so the Satorra-Bentler (2010) test is reported%s."), at,
+          if (available) "" else sprintf(", but it is not available here (%s): no p-value",
+                                        why %||% "its scaling is not positive"))
 
 # The cases whose residual variance is at a verified boundary, by item ("item: case indices"), for comparing fits
 .boundary_cases <- function(fit) {
@@ -246,6 +298,8 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
   }
   bt <- attr(x, "boundary")
   if (!is.null(bt)) cat(bt, "\n", sep = "")
+  nt <- attr(x, "note")                # e.g. the residual correlation at its bound in one model only (audit A1)
+  if (!is.null(nt)) cat(nt, "\n", sep = "")
   if (scaled && any(!is.finite(x$cd) | x$cd <= 0) && !any(x$test == "Satorra-Bentler (2010)") &&
       !any(c("boundary_differs", "boundary_tested") %in% x$reason))
     cat("The strictly positive Satorra-Bentler (2010) version is available with sb2010 = TRUE (see ?mofia_lrt).\n")

@@ -50,7 +50,10 @@ is negative with a p-value of \code{NA}. The heading then gives the unscaled
 likelihood-ratio test of that pair (when the scaling is not positive or
 below half of the smaller of the two models' scaling factors, a heuristic
 threshold). \code{\link[=mofia_lrt]{mofia_lrt()}} with \code{sb2010 = TRUE} gives a strictly positive
-scaled alternative (see there for when it is reliable).
+scaled alternative (see there for when it is reliable). With the residual
+correlation at its bound in one of a pair's models only, that pair's row is
+the Satorra-Bentler (2010) test, with a note in the heading (see
+\code{\link[=mofia_lrt]{mofia_lrt()}}).
 }
 \examples{
 data(parabelief)

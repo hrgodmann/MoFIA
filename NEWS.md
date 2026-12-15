@@ -1,5 +1,18 @@
 # MoFIA (development version)
 
+## Statistical audit fixes (pre-CRAN)
+
+* `mofia_lrt()` and `anova()`: when the residual correlation is at its bound
+  (0) in exactly one of the two models, the Satorra-Bentler (2001) correction
+  is not valid (its two traces cover different free parameters, and its
+  scaling can approach 0: an audit example turned LR = 2.68 into p = 4.8e-7).
+  The Satorra-Bentler (2010) test is then reported instead, also with
+  `sb2010 = FALSE`, with a note in the printed output (attribute `note`; in
+  `anova()` the heading). With `sb2010 = TRUE` the 2001 row stays, without a
+  p-value (`reason` `"rescor_bound_one"`). If the 2010 test is not available,
+  there is no p-value (`reason` `"sb2010_unavailable"`). The unscaled test is
+  unchanged.
+
 ## Ordinal threshold spacing
 
 * The new `threshold_spacing` argument of `mofia_model()` and
