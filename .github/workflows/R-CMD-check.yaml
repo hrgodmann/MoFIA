@@ -1,5 +1,6 @@
 # R CMD check --as-cran on Linux, macOS and Windows (r-lib/actions, standard setup).
-# The tests run as on CRAN (NOT_CRAN unset); the slow, platform-sensitive tests are skipped there.
+# The tests run as on CRAN (NOT_CRAN unset); the slow, platform-sensitive tests are skipped there. The extended
+# tests (review and audit regression tests, skipped on CRAN for time) do run here: MOFIA_EXTENDED_TESTS=true.
 on:
   push:
     branches: [main]
@@ -25,6 +26,7 @@ jobs:
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
       R_KEEP_PKG_SOURCE: yes
+      MOFIA_EXTENDED_TESTS: 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: r-lib/actions/setup-pandoc@v2
