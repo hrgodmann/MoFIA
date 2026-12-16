@@ -539,7 +539,12 @@ test_that("SB2010 that cannot be computed leaves SB2001, with and without a pair
     f0 <- mk(FALSE); f1 <- mk(TRUE)
     t <- suppressWarnings(mofia_lrt(f0, f1, sb2010 = TRUE))
     expect_identical(t$test, c("Satorra-Bentler (2001)", "Satorra-Bentler (2010)"))
-    expect_true(is.finite(t$p_value[1])); expect_true(is.na(t$c1[2])); expect_true(is.na(t$p_value[2]))
+    expect_true(is.na(t$c1[2])); expect_true(is.na(t$p_value[2]))
+    # with the pair, its variance is at the bound in the larger model only: the 2001 test has no valid correction
+    # and the 2010 test is not available, so there is no p-value (statistical audit A1)
+    if (pair) { expect_identical(t$psi_at_bound[1], "fit1"); expect_true(is.na(t$p_value[1]))
+                expect_identical(t$reason, c("rescor_bound_one", "sb2010_unavailable")) }
+    else expect_true(is.finite(t$p_value[1]))
     # as on main (d9713f6), up to the optimizer's precision: 244.8235 with the continuity-corrected start thresholds
     if (!pair) expect_equal(t$statistic[1], 244.8227, tolerance = 1e-5)
   }
