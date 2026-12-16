@@ -16,10 +16,10 @@ moderators such as age or gender.
   without refitting the model. They compare each item with the others, so
   treat flags as hypotheses (see `?mofia_score_test`); scaled likelihood-ratio
   and Wald tests compare the models you specify.
-* **Open source, compared with established software (Mplus)** on 12 models: log-likelihoods within
-  0.022 and estimates within 0.0021; with MoFIA's reduced information for
-  ordinal and exact information for continuous items, standard errors within
-  2%
+* **Open source, compared with established software (Mplus)** on 12 models:
+  log-likelihoods within 0.022 and estimates within 0.0021; with MoFIA's
+  reduced information for ordinal and exact information for continuous items,
+  standard errors within 2%
   ([details](https://github.com/hrgodmann/MoFIA/tree/main/inst/examples/comparisons)).
 
 ## Installation
