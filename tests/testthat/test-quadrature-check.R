@@ -5,6 +5,8 @@
 # provenance.txt). Reference maxima on fine rules (N = 400): without a pair -1347.5567636; with the negative pair
 # (o1, o2), whose maximum is at its bound (the model without the pair), -1347.556641.
 
+skip_extended_on_cran()                 # see helper-extended.R
+
 steep_model <- function(...) {
   d <- utils::read.csv(test_path("fixtures", "ordinal_steep.csv"))
   suppressWarnings(mofia_model(d, items = paste0("o", 1:5), moderators = "Age", standardize = TRUE, ...))  # o3 recoded

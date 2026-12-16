@@ -1,6 +1,8 @@
 # Regression tests for the second re-review of 15 Dec 2026 of residual correlations with continuous members
 # (findings S1, S2, S4 and S5; tempAI/code-rereview2-continuous-rescor-20261215/REVIEW.md).
 
+skip_extended_on_cran()                 # see helper-extended.R
+
 quiet3 <- function(expr) suppressMessages(suppressWarnings(expr))
 exact_rows3 <- function(n, V) {
   X <- scale(matrix(stats::rnorm(n * nrow(V)), n), scale = FALSE)

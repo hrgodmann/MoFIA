@@ -1,6 +1,8 @@
 # Regression tests for the code review of 15 Dec 2026 of residual correlations with continuous members
 # (findings F1-F4, F7, F8 and F10; tempAI/code-review-continuous-rescor-20261215/REVIEW.md).
 
+skip_extended_on_cran()                 # see helper-extended.R
+
 # continuous items y1..yp with an exact sample covariance V = diag(T) + l l' + a pair (y1, y2) of residual correlation
 # rho, and centred means (the unrestricted Gaussian maximum is known)
 exact_cov <- function(n, seed, l, Tv, rho12) {
