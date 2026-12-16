@@ -1,9 +1,10 @@
 Results of compare_edge_cases.R (18 models: see README.md in this folder)
 
-MoFIA:  edge_cases_mofia.rds, from simulate_and_fit.R (branch edge-case-comparison). Refitted on 2026-12-12 with
-        MoFIA 0.1.1.9000, commit ea4fdbd (branch usability-labels-anchors), in R 4.5.3 (2026-03-11),
-        aarch64-apple-darwin20: data, Mplus inputs and maps identical; log-likelihoods within 3e-8, estimates
-        within 2e-5, standard errors within 3e-6, scaled statistics within 5e-6.
+MoFIA:  edge_cases_mofia.rds, from simulate_and_fit.R, refitted on 2026-12-16 with MoFIA 0.2.0 (the package code
+        of commit f179dc7 on main, run from a build of commit d041854 with identical package code), in R 4.5.3
+        (2026-03-11), aarch64-apple-darwin20; data, Mplus inputs and maps identical to those of the first fit
+        (branch edge-case-comparison). MoFIA's quadrature check raises E1 configural from 15 to 29 nodes, so
+        mofia_lrt() warns that E1 metric and configural use different numbers of nodes.
 Mplus:  VERSION 8 (Mac), outputs in MPLUS/ (run on 2026-12-12); ESTIMATOR = MLR, INFORMATION = OBSERVED,
         ALGORITHM = INTEGRATION, INTEGRATION = 15, LINK = LOGIT.
 Standard errors: MLR in both programs; MoFIA with the reduced information (every model has ordinal items;
@@ -16,7 +17,7 @@ Mplus prints 3 decimals, so differences of about 0.0005 in estimates and SE rati
  case      model N_MoFIA N_Mplus npar_MoFIA npar_Mplus logLik_MoFIA logLik_Mplus max_abs_estimate_difference se_ratio_min se_ratio_max information_MoFIA reflected
    E1     scalar     300     300         16         16    -1066.822    -1066.823                      0.0012        0.995        1.002           reduced          
    E1     metric     300     300         26         26    -1050.711    -1050.711                      0.0013        0.995        1.001           reduced          
-   E1 configural     300     300         36         36    -1042.636    -1042.632                      0.0155        0.967        1.018           reduced          
+   E1 configural     300     300         36         36    -1042.632    -1042.632                      0.0079        0.970        1.011           reduced          
    E2     scalar     250     250         34         34    -1670.085    -1670.086                      0.0026        0.996        1.002           reduced          
    E2     metric     250     250         44         44    -1661.441    -1661.443                      0.0017        0.997        1.002           reduced          
    E2 configural     250     250         54         54    -1657.126    -1657.128                      0.0061        0.981        1.002           reduced          
@@ -33,7 +34,7 @@ Mplus prints 3 decimals, so differences of about 0.0005 in estimates and SE rati
    E6     metric     500     500         59         59    -4894.559    -4894.560                      0.0021        0.989        1.010           reduced          
    E6 configural     500     500         71         71    -4891.420    -4891.421                      0.0017        0.990        1.007           reduced          
  case                 test df chisq_MoFIA chisq_Mplus
-   E1 metric vs configural 10      15.946      15.979
+   E1 metric vs configural 10      15.937      15.979
    E1     scalar vs metric 10      32.515      32.530
    E2 metric vs configural 10       7.836       7.861
    E2     scalar vs metric 10      18.543      18.542

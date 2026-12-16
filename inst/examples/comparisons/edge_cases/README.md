@@ -23,8 +23,9 @@ factors only, because MoFIA does not allow them with three.
 ## Files
 
 * `simulate_and_fit.R` simulates the data, fits the 18 models with
-  `mofia_invariance()` (15 quadrature points per factor, as in Mplus) and
-  writes everything below. It takes about 11 minutes, almost all of it E4.
+  `mofia_invariance()` (15 quadrature points per factor, as in Mplus; MoFIA's
+  quadrature check raises this to 29 in E1 configural) and writes everything
+  below. It takes about 11 minutes, almost all of it E4.
 * `mplus_input.R` writes an Mplus input for a fitted MoFIA model (used by
   `simulate_and_fit.R`).
 * `data/<case>.dat`: the data as Mplus reads them (missing = -99); the
@@ -56,13 +57,13 @@ without an output file are skipped, so the comparison can be run case by case.
 ## Results
 
 In `comparison_results.txt`: all 18 models have the same number of parameters
-in both programs, and their log-likelihoods differ by at most 0.004. The
+in both programs, and their log-likelihoods differ by at most 0.003. The
 largest difference between the estimates of a model is 0.0007 to 0.0061, except
-in E1 configural (binary items, N = 300): 0.0155, for the Male effect on the
-loading of y3, whose standard error is 1.23 (0.013 standard errors). With
+in E1 configural (binary items, N = 300): 0.0079, for the Male effect on the
+loading of y3, whose standard error is 1.24 (0.006 standard errors). With
 MoFIA's reduced information, the ratios of the standard errors (Mplus/MoFIA)
-are 0.967 to 1.018 and the scaled likelihood-ratio statistics differ by at most
-0.036. The exception is E3 configural, where the reduced information is not
+are 0.970 to 1.016 and the scaled likelihood-ratio statistics differ by at most
+0.042. The exception is E3 configural, where the reduced information is not
 positive definite (below).
 
 ## What to look out for

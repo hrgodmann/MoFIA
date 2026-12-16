@@ -16,7 +16,7 @@ moderators such as age or gender.
   without refitting the model. They compare each item with the others, so
   treat flags as hypotheses (see `?mofia_score_test`); scaled likelihood-ratio
   and Wald tests compare the models you specify.
-* **Open source, compared with Mplus** on 12 models: log-likelihoods within
+* **Open source, compared with established software (Mplus)** on 12 models: log-likelihoods within
   0.022 and estimates within 0.0021; with MoFIA's reduced information for
   ordinal and exact information for continuous items, standard errors within
   2%
@@ -25,13 +25,20 @@ moderators such as age or gender.
 ## Installation
 
 ```r
+install.packages("MoFIA")
+```
+
+The development version is on GitHub:
+
+```r
 # install.packages("remotes")
 remotes::install_github("hrgodmann/MoFIA")
 ```
 
-A C++ compiler is needed (Rtools on Windows, the Xcode command line tools on
-macOS). See [Installation details](#installation-details) for reproducible
-installs and multithreading.
+Installing from GitHub or from source needs a C++ compiler (Rtools on
+Windows, the Xcode command line tools on macOS). See
+[Installation details](#installation-details) for reproducible installs and
+multithreading.
 
 ## Example
 
@@ -81,8 +88,8 @@ ordinal item with many thresholds. The header of `summary()` and `print()` shows
 the items were treated (`6 item(s) (6 categorical)`).
 
 See `vignette("MoFIA")` for a walk-through of this example. `install_github()`
-skips the vignette by default; to get it, install with
-`remotes::install_github("hrgodmann/MoFIA", build_vignettes = TRUE)`.
+skips the vignette by default; to get it with the development version, install
+with `remotes::install_github("hrgodmann/MoFIA", build_vignettes = TRUE)`.
 
 ## Features in detail
 
@@ -158,9 +165,11 @@ together, which multigroup models in Mplus and lavaan do not. See
 
 ## Installation details
 
-For reproducible results, install a fixed version:
+For reproducible results, install a fixed version, a CRAN release or a GitHub
+commit or tag:
 
 ```r
+remotes::install_version("MoFIA", version = "0.2.0")
 remotes::install_github("hrgodmann/MoFIA", ref = "<commit or tag>")
 ```
 
@@ -184,7 +193,7 @@ prints, and those of the ordinal models differ by at most 0.022. The largest
 difference between estimates is 0.0005 to 0.0021 per model. For the standard
 errors and scaled likelihood-ratio tests, the comparison uses MoFIA's exact
 information for continuous items and its reduced information for ordinal items,
-which reproduces Mplus: the ratios of the standard errors are then 0.986 to
+which reproduces Mplus: the ratios of the standard errors are then 0.987 to
 1.018, and the scaled statistics differ by at most 0.25 (776.41 vs 776.16 on
 24 df). With MoFIA's default (exact) information, the robust standard errors of
 the ordinal models differ more (Mplus/MoFIA ratios 0.90 to 1.54), and so do the
@@ -246,14 +255,14 @@ If you use MoFIA in published work, please cite it. `citation("MoFIA")` gives
 the reference for the installed version:
 
 Godmann, H., & Pfadt, J. M. (2026). MoFIA: Moderated Factor and Item Analysis.
-R package version 0.1.1. <https://github.com/hrgodmann/MoFIA>
+R package version 0.2.0. <https://github.com/hrgodmann/MoFIA>
 
 ```bibtex
 @Manual{MoFIA,
   title = {{MoFIA}: Moderated Factor and Item Analysis},
   author = {Henrik Godmann and Julius M. Pfadt},
   year = {2026},
-  note = {R package version 0.1.1},
+  note = {R package version 0.2.0},
   url = {https://github.com/hrgodmann/MoFIA},
 }
 ```

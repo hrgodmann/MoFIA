@@ -1,0 +1,90 @@
+Results of score_test_pair.R
+Run on 2026-12-13 with MoFIA 0.1.1.9000 built from the threshold-spacing branch, R version 4.5.3 (2026-03-11),
+aarch64-apple-darwin20 (1000 replications per cell). A seeded subset (60 replications of cell A, 120 of cell B,
+2026-12-16) was rerun with the code of MoFIA 0.2.0: the same bound status in every replication, rho-hat within
+2e-5 and p-values within 3e-5. Errors (failed or nonconverged fits): 0 in both cells.
+
+Cell A (rho = .3): 1000 replications, 0 errors; pair status: interior 1000; mean rho-hat 0.301 (MC SE 0.002)
+Cell B (rho = 0): 1000 replications, 0 errors; pair status: boundary 519, interior 481; mean rho-hat 0.022 (MC SE 0.001)
+
+Rates of rejection at .05 and .01 (single tests); below_05_m: rate below .05/m; fwer_*: familywise error rate (any
+ rejection among the m tests), unadjusted, Holm and BH. MC SE of a single-test rate near .05: about 0.0014 (param, 1000 x 24 tests, ignoring dependence).
+
+ cell     fit    split reps    by statistic  m  rej05   rej01 below_05_m
+    A    pair      all 1000 param       mlr 24 0.0491 0.00804    0.00121
+    A    pair      all 1000 param        ml 24 0.0560 0.01179    0.00267
+    A    pair      all 1000  item       mlr 12 0.0456 0.00675    0.00242
+    A    pair      all 1000  item        ml 12 0.0583 0.01275    0.00575
+    B    pair      all 1000 param       mlr 24 0.0465 0.00900    0.00142
+    B no pair      all 1000 param       mlr 24 0.0467 0.00900    0.00142
+    B    pair      all 1000 param        ml 24 0.0530 0.01188    0.00263
+    B no pair      all 1000 param        ml 24 0.0532 0.01175    0.00263
+    B    pair      all 1000  item       mlr 12 0.0454 0.00775    0.00308
+    B no pair      all 1000  item       mlr 12 0.0459 0.00783    0.00317
+    B    pair      all 1000  item        ml 12 0.0574 0.01325    0.00592
+    B no pair      all 1000  item        ml 12 0.0572 0.01317    0.00608
+    B    pair interior  481 param       mlr 24 0.0460 0.00849    0.00104
+    B no pair interior  481 param       mlr 24 0.0464 0.00849    0.00104
+    B    pair interior  481 param        ml 24 0.0521 0.01187    0.00217
+    B no pair interior  481 param        ml 24 0.0523 0.01161    0.00217
+    B    pair interior  481  item       mlr 12 0.0449 0.00728    0.00225
+    B no pair interior  481  item       mlr 12 0.0459 0.00745    0.00243
+    B    pair interior  481  item        ml 12 0.0580 0.01317    0.00554
+    B no pair interior  481  item        ml 12 0.0575 0.01299    0.00589
+    B    pair boundary  519 param       mlr 24 0.0470 0.00947    0.00177
+    B no pair boundary  519 param       mlr 24 0.0470 0.00947    0.00177
+    B    pair boundary  519 param        ml 24 0.0539 0.01188    0.00305
+    B no pair boundary  519 param        ml 24 0.0539 0.01188    0.00305
+    B    pair boundary  519  item       mlr 12 0.0459 0.00819    0.00385
+    B no pair boundary  519  item       mlr 12 0.0459 0.00819    0.00385
+    B    pair boundary  519  item        ml 12 0.0568 0.01333    0.00626
+    B no pair boundary  519  item        ml 12 0.0568 0.01333    0.00626
+ fwer_none fwer_holm fwer_bh
+     0.691    0.0290  0.0290
+     0.736    0.0600  0.0630
+     0.409    0.0280  0.0290
+     0.495    0.0640  0.0650
+     0.668    0.0330  0.0340
+     0.674    0.0330  0.0340
+     0.715    0.0600  0.0600
+     0.714    0.0600  0.0600
+     0.431    0.0350  0.0350
+     0.433    0.0360  0.0360
+     0.498    0.0670  0.0680
+     0.497    0.0700  0.0710
+     0.661    0.0249  0.0249
+     0.674    0.0249  0.0249
+     0.694    0.0499  0.0499
+     0.692    0.0499  0.0499
+     0.432    0.0249  0.0249
+     0.437    0.0270  0.0270
+     0.497    0.0624  0.0624
+     0.495    0.0686  0.0686
+     0.674    0.0405  0.0424
+     0.674    0.0405  0.0424
+     0.734    0.0694  0.0694
+     0.734    0.0694  0.0694
+     0.430    0.0443  0.0443
+     0.430    0.0443  0.0443
+     0.499    0.0713  0.0732
+     0.499    0.0713  0.0732
+
+By parameter type and whether the item belongs to the pair (by parameter, pair fits):
+
+ cell statistic    type       items tests  rej05   rej01
+    A       mlr lambda1  pair items  4000 0.0470 0.00700
+    A       mlr lambda1 other items  8000 0.0456 0.00737
+    A       mlr    beta  pair items  4000 0.0535 0.00850
+    A       mlr    beta other items  8000 0.0514 0.00900
+    A        ml lambda1  pair items  4000 0.0590 0.01250
+    A        ml lambda1 other items  8000 0.0580 0.01312
+    A        ml    beta  pair items  4000 0.0540 0.00925
+    A        ml    beta other items  8000 0.0536 0.01137
+    B       mlr    beta  pair items  4000 0.0480 0.01050
+    B       mlr    beta other items  8000 0.0491 0.00925
+    B       mlr lambda1  pair items  4000 0.0435 0.00850
+    B       mlr lambda1 other items  8000 0.0446 0.00825
+    B        ml    beta  pair items  4000 0.0488 0.01225
+    B        ml    beta other items  8000 0.0501 0.01025
+    B        ml lambda1  pair items  4000 0.0563 0.01250
+    B        ml lambda1 other items  8000 0.0565 0.01300

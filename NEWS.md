@@ -1,4 +1,4 @@
-# MoFIA (development version)
+# MoFIA 0.2.0
 
 ## Statistical audit fixes (pre-CRAN)
 
@@ -460,7 +460,9 @@
   from them is post-selection inference), the multiple-testing family (set by
   `candidates` and `by`; Holm vs `"BH"`/`"BY"`), and the robust vs model-based
   statistic, with a simulation of their error rates without DIF (code and
-  results in `inst/examples/score_test_calibration`).
+  results in `inst/examples/score_test_calibration`). A second simulation
+  adds a residual correlation between two ordinal items, interior or at its
+  bound (`score_test_pair.R`, `results_pair.txt`).
 * The comparison with Mplus now ships its results with provenance
   (`inst/examples/comparisons/comparison_results.txt`), and the README quotes
   them. A new README section describes related software (Mplus, OpenMx, mnlfa,

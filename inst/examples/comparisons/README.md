@@ -52,7 +52,7 @@ rounding of the Mplus output (3 decimals); for the ordinal models it is larger.
 The standard errors and scaled likelihood-ratio tests use MoFIA's exact
 information for continuous items and its reduced information for ordinal items
 (column `information_MoFIA`; `compare_MoFIA_Mplus.R` chooses it), which
-reproduces Mplus: the ratios of the standard errors (Mplus/MoFIA) are 0.986 to
+reproduces Mplus: the ratios of the standard errors (Mplus/MoFIA) are 0.987 to
 1.018, and the scaled statistics differ by at most 0.25 (Model1 scalar vs
 metric: 776.41 in MoFIA, 776.16 in Mplus, 24 df). With MoFIA's default exact
 information, the ordinal models' ratios are 0.90 to 1.54 and the scaled
@@ -66,7 +66,7 @@ binary items, sparse categories with small N, missing responses, three
 factors, a moderator formula with an interaction and a factor, and mixed
 continuous and ordinal items. It contains the data, the Mplus inputs and
 outputs, and the MoFIA results. The two programs agree closely in 17 of the 18
-models (standard-error ratios 0.967 to 1.018, scaled statistics within 0.036).
+models (standard-error ratios 0.970 to 1.016, scaled statistics within 0.042).
 In E3 configural the reduced information is not positive definite: MoFIA then
 gives no standard errors with it, while Mplus warns, adjusts the information
 matrix and reports standard errors a median 1.88 times MoFIA's exact ones. A

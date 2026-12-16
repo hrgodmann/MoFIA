@@ -84,7 +84,12 @@
 #' model-based statistic was liberal for loading moderation of ordinal items up
 #' to N = 500 (.059 to .072), more than the likelihood-ratio test (.059 at
 #' N = 250), with familywise error rates up to .090. Use `se = "ML"` only with a
-#' reason. The simulation code and results are in
+#' reason. With a residual correlation between two ordinal items in the model
+#' (N = 500; \eqn{\rho} = .3, or \eqn{\rho} = 0 with its variance at the bound
+#' in about half of the fits; 1000 replications each), the robust statistic's
+#' rejection rates at .05 were .045 to .049, as without the pair, and the
+#' Holm-adjusted familywise error rates .028 to .035. The simulation code and
+#' results are in
 #' `system.file("examples", "score_test_calibration", package = "MoFIA")`.
 #'
 #' @param fit A fitted `mofia` object (the restricted model).
