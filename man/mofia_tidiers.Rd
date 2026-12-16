@@ -38,7 +38,12 @@ separation, \code{std.error}, \code{statistic}, \code{p.value} and the interval 
 With a residual variance at a verified boundary, the rows are those of
 \code{\link[=summary.mofia]{summary.mofia()}}: limits (\code{-Inf}, \code{Inf}) without inference for the
 parameters at the boundary, and possibly a group's log variance (type
-\code{"lv_group"}, with its Wald interval).
+\code{"lv_group"}, with its Wald interval). For a fit that is not a verified
+maximum (\code{converged = FALSE}, e.g. a quadrature check that failed at its
+limit), \code{statistic} and \code{p.value} are \code{NA}, with a warning, as
+\code{\link[=mofia_wald]{mofia_wald()}} refuses tests of such a fit; estimates and standard errors
+are kept. For \code{glance()}, \code{separation} is \code{TRUE} when the fit has
+separation (\verb{$separation}).
 }
 \description{
 Parameter table and one-row model summary in the format of the broom

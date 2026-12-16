@@ -22,15 +22,27 @@
 #'   the 2001 test, and the 2010 statistic can be very conservative. Use it
 #'   mainly when the 2001 scaling `cd` is not positive; a warning is given when
 #'   the two scaling factors of `fit1` differ by more than a factor of 1.5 (a
-#'   heuristic threshold).
-#' @param check_nested Stop if the parameter names of `fit0` are not a subset of
-#'   those of `fit1`? Set to `FALSE` only for models that are nested in a way
-#'   the names cannot show (e.g. the same model under marker and variance
-#'   identification); such a pair is then compared with a warning.
+#'   heuristic threshold). With the residual correlation at its bound in
+#'   exactly one of the two models, the 2010 version is reported in place of the
+#'   2001 one whatever `sb2010` is (see Details).
+#' @param check_nested Stop if `fit0` is not verified as nested in `fit1`? The
+#'   check aligns items and factors by name and needs the parameter names of
+#'   `fit0` among those of `fit1`, the same identification and factors, the
+#'   same markers (loadings fixed at 1), and every loading of `fit0` also a
+#'   loading of `fit1`: parameter names alone cannot show a change of a fixed
+#'   loading or of a loading's place, which can change a testable restriction.
+#'   Set to `FALSE` only for models that are nested in a way the check cannot
+#'   show (e.g. the same model under marker and variance identification); such
+#'   a pair is then compared with a warning, without the Satorra-Bentler
+#'   (2010) test.
 #' @return A data frame (class `mofia_lrt`) with the test statistic, degrees of
 #'   freedom, scaling factors and p-value. For models with a residual correlation, column
 #'   `psi_at_bound` names the fits whose residual-factor variance is at its
-#'   bound 0 (`"none"`, `"fit0"`, `"fit1"` or `"both"`).
+#'   bound 0 (`"none"`, `"fit0"`, `"fit1"` or `"both"`). With `"fit0"` or
+#'   `"fit1"` (scaled test), the row is the Satorra-Bentler (2010) test (with
+#'   `sb2010 = TRUE` also the 2001 row, without p-value, `reason`
+#'   `"rescor_bound_one"`), attribute `note` says so, and `reason` is
+#'   `"sb2010_unavailable"` when the 2010 test has no p-value.
 #' @details Both models must be fitted to the same cases and item responses,
 #'   use the same link for categorical items, and have converged (positive
 #'   definite information, see [mofia()]); every moderator of `fit0` must be a
@@ -43,11 +55,15 @@
 #'   represent the same positive spacings. A comparison also needs the maximum of both models to be
 #'   verified: it is not available if a fit has not converged, was fitted with
 #'   `compute_se = FALSE`, has its residual correlation at an unverified bound,
-#'   or has separation (`$separation`: the likelihood has no finite maximum, and
+#'   has a continuous member of its residual pair with a residual variance at 0
+#'   (`$pair_heywood`; see [mofia_rescor()], status `"unverified"`, or
+#'   `"boundary_unverified"` at the bound), or has
+#'   separation (`$separation`: the likelihood has no finite maximum, and
 #'   that the fit reached its supremum is not verified). These stop with an
 #'   error of class `"mofia_lrt_unavailable"` whose field `reason` is
-#'   `"not_converged"`, `"not_verified"`, `"boundary_unverified"` or
-#'   `"separation"`. A fit with a residual variance at a verified boundary
+#'   `"pair_heywood"`, `"not_converged"`, `"boundary_unverified"`,
+#'   `"not_verified"` or `"separation"` (the first that applies, in this
+#'   order); [anova.mofia()] gives the same errors. A fit with a residual variance at a verified boundary
 #'   (see [mofia()], *Residual variances at zero*) is a verified maximum: when
 #'   both models have the same residual variances at 0 (the same cases), the
 #'   test is as usual (the variances at 0 held in both; the degrees of freedom
@@ -81,6 +97,16 @@
 #'   residual variance ends at the bound depends on the data, so p-values of
 #'   comparisons with a fit at the bound are conditional on a data-selected
 #'   event; their calibration is checked by simulation, not guaranteed here.
+#'   When the variance is at its bound in one model only, the two 2001 scaling
+#'   factors are traces over different sets of free parameters, and `cd` can
+#'   be close to 0 (an inflated statistic) or negative whatever the
+#'   likelihood ratio; the 2001 correction is not valid then. The
+#'   Satorra-Bentler (2010) test, which evaluates the larger model's scaling at
+#'   the restricted estimates, is reported instead (in [anova.mofia()] too),
+#'   with a note. If it is not available (scaling not positive, or the
+#'   information at the restricted estimates singular), there is no p-value
+#'   (`reason` `"sb2010_unavailable"`). The unscaled test (`scaled = FALSE`)
+#'   is unchanged.
 #' @references
 #' Satorra, A., & Bentler, P. M. (2001). A scaled difference chi-square test
 #' statistic for moment structure analysis. *Psychometrika, 66*, 507--514.
@@ -102,10 +128,8 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
   if (!inherits(fit0, "mofia") || !inherits(fit1, "mofia")) stop("Both models must be fitted 'mofia' objects.")
   if (fit0$npar >= fit1$npar) stop("'fit0' must have fewer parameters than 'fit1'.")
   .lrt_check(fit0, fit1)
-  if (!all(names(fit0$coefficients) %in% names(fit1$coefficients))) {
-    if (check_nested) stop("'fit0' is not nested in 'fit1' (parameter names); use check_nested = FALSE to override.")
-    warning("'fit0' is not nested in 'fit1' by parameter names; the test is only valid for nested models.", call. = FALSE)
-  }
+  nest_why <- .nest_why(fit0, fit1)
+  .nest_stop(nest_why, c("fit0", "fit1"), check_nested)
   p0 <- fit0$npar; p1 <- fit1$npar; L0 <- fit0$loglik; L1 <- fit1$loglik
   LR <- -2 * (L0 - L1); df <- p1 - p0
   if (LR < -0.01)
@@ -132,46 +156,127 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
   cd <- (f0 * c0 - f1 * c1) / (p0 - p1)
   out <- data.frame(test = "Satorra-Bentler (2001)", LR = LR, df = df, c0 = c0, c1 = c1, cd = cd,
                     statistic = LR / cd)
-  sb_reason <- NA_character_
-  if (sb2010 && (!is.null(fit0$boundary) || !is.null(fit1$boundary))) {
+  sb_reason <- NA_character_; why10 <- NULL
+  # the residual correlation at its bound 0 in exactly one of the fits (statistical audit, A1): the 2001 scaling factors
+  # are then traces over different sets of free parameters (the variance at the bound is free in one model only), and
+  # cd can be near 0 (or near 2) whatever the LR. The 2010 version evaluates the larger model's scaling at the
+  # restricted estimates, so it is reported instead, also with sb2010 = FALSE (Henrik, 12 Dec 2026, as in jaspSem, E7b)
+  one_bound <- !is.null(fit1$model$rescor) && .bound_label(fit0, fit1) %in% c("fit0", "fit1")
+  want10 <- sb2010 || one_bound
+  if (want10 && (!is.null(fit0$boundary) || !is.null(fit1$boundary))) {
     # it evaluates the information of fit1 at fit0's estimates, which a boundary fit holds only as a convention
     warning(paste0("The Satorra-Bentler (2010) test is not available for a fit with a residual variance at a verified ",
                    "boundary (see $heywood_parameters)."), call. = FALSE)
     out <- rbind(out, data.frame(test = "Satorra-Bentler (2010)", LR = LR, df = df, c0 = c0, c1 = NA_real_,
                                  cd = NA_real_, statistic = NA_real_))
-    sb_reason <- "boundary"; sb2010 <- FALSE
+    sb_reason <- "boundary"; want10 <- FALSE; why10 <- "a fit has a residual variance at a verified boundary"
   }
-  if (sb2010) {
-    if (!all(names(fit0$coefficients) %in% names(fit1$coefficients)))
+  if (want10) {
+    mapped <- is.null(nest_why)          # a verified mapping of fit0's estimates into fit1 (audit A2)
+    if (!mapped && !one_bound)
       stop("The Satorra-Bentler (2010) test needs the restricted estimates in the larger model's parameterization; ",
-           "this is only implemented for models nested by parameter names. Refit both models with the same ",
-           "identification (the test statistic does not depend on it).", call. = FALSE)
-    th10 <- stats::setNames(numeric(p1), names(fit1$coefficients))
-    th10[names(fit0$coefficients)] <- fit0$coefficients
-    s10 <- .scaling_at(fit1, th10)
-    c10 <- s10[["scaling"]][[info]] %||% NA_real_
-    cd10 <- (f0 * c0 - s10$df * c10) / (p0 - p1)
-    if (!is.finite(c10))
-      warning(sprintf(paste0("The Satorra-Bentler (2010) test is not available: the information of the larger model ",
-                             "at the restricted estimates is %s."), s10$status %||% "not available"), call. = FALSE)
-    else if (is.finite(c1) && c1 > 0 && (c10 / c1 > 1.5 || c10 / c1 < 1 / 1.5))
-      warning(sprintf(paste0("The scaling factor of the larger model at the restricted estimates (%.3g, ",
-                             "Satorra-Bentler 2010) differs strongly from that at its own estimates (%.3g, 2001). ",
-                             "This happens when the restricted model fits much worse; the 2010 statistic is then ",
-                             "unreliable and can be very conservative. Prefer the 2001 statistic when its scaling cd ",
-                             "is positive (here %.3g)."), c10, c1, cd), call. = FALSE)
-    out <- rbind(out, data.frame(test = "Satorra-Bentler (2010)", LR = LR, df = df, c0 = c0, c1 = c10,
-                                 cd = cd10, statistic = LR / cd10))
+           "this is only implemented for models whose nesting is verified (parameter names, identification, markers ",
+           "and loading pattern; see check_nested). Refit both models with the same identification (the test ",
+           "statistic does not depend on it).", call. = FALSE)
+    if (mapped) {
+      th10 <- stats::setNames(numeric(p1), names(fit1$coefficients))
+      th10[names(fit0$coefficients)] <- fit0$coefficients
+      s10 <- .scaling_at(fit1, th10)
+      c10 <- s10[["scaling"]][[info]] %||% NA_real_
+      cd10 <- (f0 * c0 - s10$df * c10) / (p0 - p1)
+      if (!is.finite(c10)) {
+        why10 <- sprintf("the information of the larger model at the restricted estimates is not usable (status \"%s\")",
+                         s10$status %||% "not available")
+        warning(sprintf("The Satorra-Bentler (2010) test is not available: %s.", why10), call. = FALSE)
+      } else if (!(is.finite(cd10) && cd10 > 0)) why10 <- "its scaling is not positive"
+      else if (is.finite(c1) && c1 > 0 && (c10 / c1 > 1.5 || c10 / c1 < 1 / 1.5))
+        warning(sprintf(paste0("The scaling factor of the larger model at the restricted estimates (%.3g, ",
+                               "Satorra-Bentler 2010) differs strongly from that at its own estimates (%.3g, 2001). ",
+                               "This happens when the restricted model fits much worse; the 2010 statistic is then ",
+                               "unreliable and can be very conservative. Prefer the 2001 statistic when its scaling cd ",
+                               "is positive (here %.3g)."), c10, c1, cd), call. = FALSE)
+      out <- rbind(out, data.frame(test = "Satorra-Bentler (2010)", LR = LR, df = df, c0 = c0, c1 = c10,
+                                   cd = cd10, statistic = LR / cd10))
+    } else {                           # one model at the bound, models not nested by parameter names
+      why10 <- "the restricted estimates have no verified mapping into the larger model"
+      out <- rbind(out, data.frame(test = "Satorra-Bentler (2010)", LR = LR, df = df, c0 = c0, c1 = NA_real_,
+                                   cd = NA_real_, statistic = NA_real_))
+    }
   }
   out$p_value <- ifelse(is.finite(out$cd) & out$cd > 0, stats::pchisq(out$statistic, out$df, lower.tail = FALSE), NA)
   if (!is.null(fit1$model$rescor)) out$psi_at_bound <- .bound_label(fit0, fit1)
-  if (!is.na(breason) || !is.na(sb_reason)) {
-    out$reason <- NA_character_
-    if (!is.na(sb_reason)) out$reason[out$test == "Satorra-Bentler (2010)"] <- sb_reason
-    if (!is.na(breason)) { out$p_value <- NA_real_; out$reason[is.na(out$reason)] <- breason }
+  k01 <- out$test == "Satorra-Bentler (2001)"; k10 <- out$test == "Satorra-Bentler (2010)"
+  rs <- rep(NA_character_, nrow(out))
+  if (!is.na(sb_reason)) rs[k10] <- sb_reason
+  if (one_bound) {                     # the 2001 p-value is withheld; an unavailable 2010 test says why
+    out$p_value[k01] <- NA_real_; rs[k01] <- "rescor_bound_one"
+    rs[k10 & is.na(rs) & !is.finite(out$p_value)] <- "sb2010_unavailable"
   }
-  structure(out, class = c("mofia_lrt", "data.frame"), boundary = .boundary_text(fit0, fit1))
+  if (!is.na(breason)) { out$p_value <- NA_real_; rs[is.na(rs)] <- breason }
+  if (any(!is.na(rs))) out$reason <- rs
+  note <- NULL
+  if (one_bound) {
+    at <- .bound_label(fit0, fit1); avail10 <- any(k10 & is.finite(out$p_value))
+    note <- .rescor_one_note(at, available = avail10, why = why10)
+    if (!sb2010) out <- out[k10, , drop = FALSE]        # the 2010 test instead of the 2001 one
+    rownames(out) <- NULL
+  }
+  structure(out, class = c("mofia_lrt", "data.frame"), boundary = .boundary_text(fit0, fit1), note = note,
+            rescor_one = if (one_bound) list(at = at, available = avail10, why = why10))
 }
+
+# Why the model of 'fit0' cannot be represented in that of 'fit1' (statistical audit, A2), or NULL. Parameter names
+# are not enough: fixed loadings (markers) and structural zeros carry no name, so a change of marker or of a loading's
+# place can pass a name check while changing a testable restriction (audit seed 531: p = 9e-24 for a non-nested pair).
+# Items and factors are aligned by name. Required: fit0's parameter names among fit1's ("parameter names"), the same
+# identification and factors, the same markers (loadings fixed at 1), and every loading of fit0 also a loading of fit1
+# (fit1's structural zeros are zeros in fit0), so that fit0's free loadings are among fit1's. fit0's estimates padded
+# with zeros are then a point of fit1's model with the same likelihood: the mapping the SB2010 test uses. The residual
+# pair (its fixed loadings on .rc1) is compared by .lrt_check (the same pair and sign).
+.nest_why <- function(fit0, fit1) {
+  m0 <- fit0$model; m1 <- fit1$model
+  if (!all(names(fit0$coefficients) %in% names(fit1$coefficients))) return("parameter names")
+  if (!identical(m0$identification, m1$identification))
+    return(sprintf("identification: %s vs %s", m0$identification, m1$identification))
+  if (length(m0$factors) != length(m1$factors) || !setequal(m0$factors, m1$factors)) return("the factors differ")
+  rcf <- c(if (!is.null(m0$rescor)) m0$factors[m0$rescor$factor], if (!is.null(m1$rescor)) m1$factors[m1$rescor$factor])
+  fa <- setdiff(m1$factors, rcf); it <- m1$items
+  lmat <- function(m) { L <- m$loadings; dimnames(L) <- list(m$items, m$factors); L[it, fa, drop = FALSE] }
+  L0 <- lmat(m0); L1 <- lmat(m1)
+  extra <- which(L0 & !L1, arr.ind = TRUE)
+  if (nrow(extra))
+    return(sprintf("%s: in the smaller model, but fixed at 0 in the larger one",
+                   paste(sprintf("the loading of %s on %s", it[extra[, 1]], fa[extra[, 2]]), collapse = ", ")))
+  if (identical(m1$identification, "marker")) {
+    mk <- function(m) stats::setNames(m$items[m$markers], names(m$markers) %||% m$factors[seq_along(m$markers)])
+    k0 <- mk(m0); k1 <- mk(m1); bad <- fa[k0[fa] != k1[fa]]
+    if (length(bad))
+      return(sprintf("the marker of %s (a loading fixed at 1) is %s in the smaller model but %s in the larger one",
+                     paste(bad, collapse = ", "), paste(k0[bad], collapse = ", "), paste(k1[bad], collapse = ", ")))
+  }
+  NULL
+}
+# Stops (check_nested = TRUE) or warns about a pair of models that is not verified as nested (see .nest_why)
+.nest_stop <- function(why, nm, check_nested) {
+  if (is.null(why)) return(invisible())
+  names_only <- identical(why, "parameter names")
+  if (check_nested)
+    stop(sprintf("'%s' is not nested in '%s' (%s)%s; use check_nested = FALSE to override.", nm[1], nm[2], why,
+                 if (names_only) "" else ": the larger model cannot represent the restricted one"), call. = FALSE)
+  warning(if (names_only) sprintf("'%s' is not nested in '%s' by parameter names; the test is only valid for nested models.",
+                                  nm[1], nm[2])
+          else sprintf("'%s' is not nested in '%s' (%s); the test is only valid for nested models.", nm[1], nm[2], why),
+          call. = FALSE)
+}
+
+# The note of a scaled comparison with the residual correlation at its bound in one model only (statistical audit, A1):
+# 'at' names that model ("fit0", "fit1", or a model name in anova()), 'available' whether the SB2010 test has a
+# p-value, 'why' the reason if not
+.rescor_one_note <- function(at, available, why = NULL)
+  sprintf(paste0("The residual correlation is at its bound (0) in one model only ('%s'); the Satorra-Bentler (2001) ",
+                 "correction is not valid then, so the Satorra-Bentler (2010) test is reported%s."), at,
+          if (available) "" else sprintf(", but it is not available here (%s): no p-value",
+                                        why %||% "its scaling is not positive"))
 
 # The cases whose residual variance is at a verified boundary, by item ("item: case indices"), for comparing fits
 .boundary_cases <- function(fit) {
@@ -242,6 +347,8 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
   }
   bt <- attr(x, "boundary")
   if (!is.null(bt)) cat(bt, "\n", sep = "")
+  nt <- attr(x, "note")                # e.g. the residual correlation at its bound in one model only (audit A1)
+  if (!is.null(nt)) cat(nt, "\n", sep = "")
   if (scaled && any(!is.finite(x$cd) | x$cd <= 0) && !any(x$test == "Satorra-Bentler (2010)") &&
       !any(c("boundary_differs", "boundary_tested") %in% x$reason))
     cat("The strictly positive Satorra-Bentler (2010) version is available with sb2010 = TRUE (see ?mofia_lrt).\n")
@@ -313,6 +420,12 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
     why <- "they model different residual correlations (both models need the same pair and sign)"
   if (!is.null(why)) stop(sprintf("'%s' and '%s' cannot be compared: %s.", nm[1], nm[2], why), call. = FALSE)
   fits <- list(fit0, fit1)
+  # a continuous member of the residual pair at T = 0: not a verified maximum (see mofia(), code review F1)
+  for (k in 1:2) if (length(fits[[k]]$pair_heywood))
+    .lrt_unavailable(sprintf(paste0("'%s' has the residual variance of %s, a member of the residual pair, practically 0, so ",
+                                    "it is not a verified maximum (see ?mofia_rescor); the likelihood-ratio test is not ",
+                                    "available."), nm[k], paste(sprintf("'%s'", fits[[k]]$pair_heywood), collapse = ", ")),
+                     "pair_heywood")
   # a comparison needs the maximum (or supremum) of both models to be verified; otherwise it is not available, with an
   # error of class "mofia_lrt_unavailable" whose field 'reason' says why
   for (k in 1:2) if (!isTRUE(fits[[k]]$converged))

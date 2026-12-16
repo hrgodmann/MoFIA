@@ -30,8 +30,9 @@ test_that("the support of a residual correlation is checked (typed errors)", {
   expect_rescor_error(mofia_model(d, items = items, rescor = list(items = c("y1", "y2"), sign = 0.5)), "sign")
   expect_rescor_error(mofia_model(d, items = items, identification = "marker", rescor = list(items = c("y1", "y2"))),
                       "identification")
-  expect_rescor_error(mofia_model(d, items = items, continuous = "y2", rescor = list(items = c("y1", "y2"))),
-                      "not_categorical")
+  # a continuous item may be a member of the pair (see test-rescor-continuous.R)
+  expect_identical(mofia_model(d, items = items, continuous = "y2", rescor = list(items = c("y1", "y2")))$rescor$items,
+                   c("y1", "y2"))
   # a pair item that cross-loads; pair items on different factors
   expect_rescor_error(mofia_model(d, loadings = list(f = items, g = c("y1", "y4", "y5")), rescor = list(items = c("y1", "y2"))),
                       "cross_loading")
@@ -199,7 +200,7 @@ test_that("psi is free above a temporary floor or held at 0, where the rule is t
   s <- sim_rescor(N = 120, seed = 7); d <- s$data; d$y1[1:12] <- NA; d$y2[9:20] <- NA
   for (sg in c(-1, 1)) for (nq in c(7, 15)) {
     m <- mofia_model(d, items = s$items, rescor = list(items = c("y1", "y2"), sign = sg))
-    th <- MoFIA:::.mofia_start(m, "logit"); k <- which(names(th) == "psi[.rc1]")      # interior start psi = 0.2 v
+    th <- MoFIA:::.mofia_start(m, "logit"); k <- which(names(th) == "psi[.rc1]")      # interior start (the default, psi = 0.02 v)
     nodes <- MoFIA:::.mofia_nodes(nq, m$D); ad <- MoFIA:::.mofia_adapt(th, m, "logit", nodes, NULL)
     rc <- m$rescor$factor
     expect_gt(max(abs(ad$m[, rc])), 0)                    # the full rule: shifted in the residual coordinate
@@ -225,7 +226,9 @@ test_that("psi is free above a temporary floor or held at 0, where the rule is t
     f <- withCallingHandlers(mofia(...), message = function(e) { msg <<- c(msg, conditionMessage(e)); invokeRestart("muffleMessage") })
     list(fit = f, msg = msg) }
   m <- mofia_model(d, items = s$items, rescor = list(items = c("y1", "y2"), sign = -1))
-  r <- fit_msg(m, nq = 7, accuracy = NULL, verbose = TRUE)
+  # from the earlier default start 0.2 v, so that psi is pushed to its floor (the default 0.02 v reaches the
+  # maximum without it)
+  r <- fit_msg(m, nq = 7, accuracy = NULL, verbose = TRUE, start = c("psi[.rc1]" = 0.2 * pi^2 / 3))
   expect_true(any(grepl("trying psi = 0", r$msg))); expect_true(any(grepl("psi stays free", r$msg)))
   expect_true(r$fit$converged); expect_gt(r$fit$coefficients[["psi[.rc1]"]], 0)
   # started at the bound with ascent into psi > 0: psi leaves it and reaches the maximum of the default start
@@ -536,7 +539,12 @@ test_that("SB2010 that cannot be computed leaves SB2001, with and without a pair
     f0 <- mk(FALSE); f1 <- mk(TRUE)
     t <- suppressWarnings(mofia_lrt(f0, f1, sb2010 = TRUE))
     expect_identical(t$test, c("Satorra-Bentler (2001)", "Satorra-Bentler (2010)"))
-    expect_true(is.finite(t$p_value[1])); expect_true(is.na(t$c1[2])); expect_true(is.na(t$p_value[2]))
+    expect_true(is.na(t$c1[2])); expect_true(is.na(t$p_value[2]))
+    # with the pair, its variance is at the bound in the larger model only: the 2001 test has no valid correction
+    # and the 2010 test is not available, so there is no p-value (statistical audit A1)
+    if (pair) { expect_identical(t$psi_at_bound[1], "fit1"); expect_true(is.na(t$p_value[1]))
+                expect_identical(t$reason, c("rescor_bound_one", "sb2010_unavailable")) }
+    else expect_true(is.finite(t$p_value[1]))
     # as on main (d9713f6), up to the optimizer's precision: 244.8235 with the continuity-corrected start thresholds
     if (!pair) expect_equal(t$statistic[1], 244.8227, tolerance = 1e-5)
   }

@@ -154,7 +154,7 @@ mofia_scores <- function(object, method = c("EAP", "WLE")) {
   if (length(multi))
     stop(sprintf("WLE scores need each item to load on one factor (%s %s on several); use method = \"EAP\".",
                  paste(multi, collapse = ", "), if (length(multi) == 1) "loads" else "load"), call. = FALSE)
-  ei <- .engine_inputs(object$coefficients, model)
+  ei <- .engine_inputs(object$coefficients, model, object$link)
   if (is.null(ei))
     stop("The parameters are not valid at these estimates; factor scores are not available.", call. = FALSE)
   link <- object$link; Y <- model$Y
@@ -353,9 +353,9 @@ mofia_scores <- function(object, method = c("EAP", "WLE")) {
 # Marginal (over the factors) moments of each item's linear predictor given the
 # moderators: a_ij = nu_ij + lambda_ij' eta_i with eta_i ~ N(mu_i, Sigma_i), so
 # a_ij ~ N(m_ij, s_ij^2), m = nu + lambda' mu, s^2 = lambda' Sigma lambda = |C' lambda|^2.
-.marginal_lp <- function(theta, model, X) {
+.marginal_lp <- function(theta, model, X, link = NULL) {
   sp <- model; sp$X <- X; sp$N <- nrow(X)
-  ei <- .engine_inputs(theta, sp)
+  ei <- .engine_inputs(theta, sp, link)
   if (is.null(ei)) stop("The parameters imply an invalid factor correlation for some moderator values.")
   N <- nrow(X); P <- model$P; D <- model$D
   Cf <- function(d, e) if (e > d) 0 else ei$CL[, .lt_index(d, e)]
@@ -433,11 +433,14 @@ mofia_scores <- function(object, method = c("EAP", "WLE")) {
 #'   original scale). Default: the fitted data. Data-dependent transformations
 #'   in the moderator formula (`scale()`, `poly()`) keep their training values;
 #'   nested inside another function (e.g. `I(scale(x)^2)`), they are recomputed
-#'   from `newdata` (as in [stats::predict.lm()]). R also passes the stored
-#'   centering and scaling values back into a function of your own named
-#'   `scale()`, which can give an error or change the predictions even for the
-#'   fitted cases. Compute such terms in the data instead, with the training
-#'   constants.
+#'   from `newdata` (as in [stats::predict.lm()]). The same holds for any
+#'   data-dependent expression inside `I()`, e.g. `I(x - mean(x))`: `mean(x)`
+#'   is the mean of `newdata`, so a case's prediction depends on the other
+#'   rows given with it. R also passes the stored centering and scaling values
+#'   back into a function of your own named `scale()`, which can give an error
+#'   or change the predictions even for the fitted cases. Compute such columns
+#'   in the data instead, with the training constants (e.g.
+#'   `d$xc <- d$x - mean(train$x)`), and use them as moderators.
 #' @param type `"expected"` (expected item scores, in the items' original
 #'   coding), `"prob"` (category probabilities) or `"scores"` (factor scores
 #'   for the fitted data; see [mofia_scores()]).
@@ -494,7 +497,7 @@ predict.mofia <- function(object, newdata = NULL, type = c("expected", "prob", "
     X <- .design_X(model, newdata); ids <- list(index = seq_len(nrow(newdata)), names = rownames(newdata))
   }
   cutpoints <- .varying_cutpoints(object$coefficients, model, X)
-  ml <- .marginal_lp(object$coefficients, model, X); pr <- ml$pr
+  ml <- .marginal_lp(object$coefficients, model, X, object$link); pr <- ml$pr
   probs <- list(); expd <- matrix(NA_real_, nrow(X), model$P, dimnames = list(ids$names, model$items))
   for (j in seq_len(model$P)) {
     if (model$cont[j]) { expd[, j] <- ml$m[, j]; next }
@@ -576,7 +579,12 @@ confint.mofia <- function(object, parm, level = 0.95, se = c("MLR", "ML", "MLF")
 #'   With a residual variance at a verified boundary, the rows are those of
 #'   [summary.mofia()]: limits (`-Inf`, `Inf`) without inference for the
 #'   parameters at the boundary, and possibly a group's log variance (type
-#'   `"lv_group"`, with its Wald interval).
+#'   `"lv_group"`, with its Wald interval). For a fit that is not a verified
+#'   maximum (`converged = FALSE`, e.g. a quadrature check that failed at its
+#'   limit), `statistic` and `p.value` are `NA`, with a warning, as
+#'   [mofia_wald()] refuses tests of such a fit; estimates and standard errors
+#'   are kept. For `glance()`, `separation` is `TRUE` when the fit has
+#'   separation (`$separation`).
 #' @examples
 #' data(parabelief)
 #' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
@@ -599,6 +607,12 @@ tidy.mofia <- function(x, conf.int = FALSE, conf.level = 0.95, se = c("MLR", "ML
   out <- data.frame(term = rownames(s), label = lab, type = s$type,
                     estimate = s$estimate, std.error = s$se, statistic = s$z, p.value = s$p, stringsAsFactors = FALSE)
   .inference_notes(x, out$term, if (conf.int) "statistics, p-values and intervals" else "statistics and p-values")
+  if (!isTRUE(x$converged)) {         # not a verified maximum: no tests, as in mofia_wald() (statistical audit, A5)
+    warning(paste0("The fit is not a verified maximum (converged = FALSE", if (isTRUE(x$quadrature_failed))
+                     ": the quadrature check failed at its limit" else "", "); statistic and p.value are NA, as ",
+                   "mofia_wald() refuses tests of such a fit."), call. = FALSE)
+    out$statistic <- NA_real_; out$p.value <- NA_real_
+  }
   if (conf.int) {                                    # confint() has no interval for separated parameters either
     ci <- confint.mofia(x, level = conf.level, se = se, information = information, notes = FALSE)
     i <- match(out$term, rownames(ci))               # by name: a residual correlation's row has no interval
@@ -618,5 +632,5 @@ glance.mofia <- function(x, ...) {
              converged = isTRUE(x$converged), newton_decrement = x$newton_decrement,
              scaling = if (is.null(x$scaling)) NA_real_ else x$scaling[[x$information %||% "exact"]],
              status = x$status %||% NA_character_,
-             link = x$link)
+             link = x$link, separation = !is.null(x$separation))
 }

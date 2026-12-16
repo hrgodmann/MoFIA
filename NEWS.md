@@ -1,5 +1,49 @@
 # MoFIA (development version)
 
+## Statistical audit fixes (pre-CRAN)
+
+* `mofia_lrt()` and `anova()`: when the residual correlation is at its bound
+  (0) in exactly one of the two models, the Satorra-Bentler (2001) correction
+  is not valid (its two traces cover different free parameters, and its
+  scaling can approach 0: an audit example turned LR = 2.68 into p = 4.8e-7).
+  The Satorra-Bentler (2010) test is then reported instead, also with
+  `sb2010 = FALSE`, with a note in the printed output (attribute `note`; in
+  `anova()` the heading). With `sb2010 = TRUE` the 2001 row stays, without a
+  p-value (`reason` `"rescor_bound_one"`). If the 2010 test is not available,
+  there is no p-value (`reason` `"sb2010_unavailable"`). The unscaled test is
+  unchanged.
+* `mofia_lrt()` and `anova()` check nesting beyond parameter names: items and
+  factors are aligned by name, and both models need the same identification
+  and markers, with every loading of the smaller model also in the larger
+  one. A change of marker or of a cross-loading's place passed the name check
+  before (an audit example gave p = 9e-24 for a non-nested pair); it is now
+  refused (or, with `check_nested = FALSE`, compared with a warning and
+  without the Satorra-Bentler (2010) test, which needs this mapping).
+* `nq` in `mofia()` and `mofia_loglik()` must be a whole number of at least
+  3. With `nq = 1` the quadrature check compared the rule with itself and
+  passed (an audit fit was 5,300 log-likelihood units off); with `nq = 2` a
+  continuous model's robust standard error was 53% too small. The check rule
+  is now always finer than the fitted one.
+* The adaptive quadrature no longer reports convergence when its iterations
+  run out: the last measured change is compared (before, the value with
+  itself), and a non-finite evaluation is told apart. `mofia_loglik()` then
+  warns with that change (an audit example was 0.14 off without a warning),
+  and a fit whose adaptation at the estimates does not settle is not
+  converged (`$adapt_unsettled`).
+* Separation: `vcov()` (ML, MLR, MLF) gives `NA` rows and columns for the
+  parameters with separation, as `summary()` and `confint()` do (before, a
+  diverging threshold shift had a finite variance); `glance()` has a column
+  `separation`; the fit's warning says that Wald tests including those
+  parameters are refused (tests of other parameters are not).
+* `tidy()` of a fit that is not a verified maximum (e.g. a quadrature check
+  that failed at its limit) gives `NA` for `statistic` and `p.value`, with a
+  warning, as `mofia_wald()` refuses such a fit.
+* Documentation (`?predict.mofia`, `?mofia_simulate`, `?mofia_model`):
+  data-dependent expressions inside `I()` in the moderator formula, e.g.
+  `I(x - mean(x))`, are evaluated on `newdata`, as in base R, so a case's
+  prediction depends on the other rows given with it; compute such columns
+  with the training constants.
+
 ## Ordinal threshold spacing
 
 * The new `threshold_spacing` argument of `mofia_model()` and
@@ -441,11 +485,76 @@
 ## Residual correlations
 
 * `mofia_model()` gains `rescor = list(items = c("i", "j"), sign = 1)`: a
-  residual correlation between two categorical items as part of the model
-  definition. It is a residual factor `.rc1` with loadings fixed at 1 and the
-  sign, correlations 0 with the other factors, no moderation, and variance
-  `psi[.rc1]` ≥ 0 estimated on its natural scale; `psi = 0` is the model
-  without the pair.
+  residual correlation between two items, binary, ordinal or continuous in
+  any combination, as part of the model definition. It is a residual factor
+  `.rc1` with correlations 0 with the other factors, no moderation, and
+  variance `psi[.rc1]` ≥ 0 estimated on its natural scale; `psi = 0` is the
+  model without the pair. The two items load on it with the multipliers 1
+  (first item) and `sign` (second item): a categorical item with its multiplier
+  as the loading, a continuous item j with its multiplier times
+  `sqrt(T_j / (v + psi))` (the sign is applied once, to the second item); it keeps
+  the conditional residual variance `T_j v / (v + psi)`, where `T_j` is its
+  total residual variance (the parameter, possibly moderated, reported as
+  without a pair) and `v` is 1 for a pair of continuous items and the variance
+  of the link's error otherwise. The residual correlation is then
+  `sign * psi / (v + psi)` for every kind of pair and at every value of the
+  moderators (the covariance can vary), and it does not depend on the items'
+  units; in a mixed pair it refers to the categorical item's latent response.
+  Reversing the coding of one item reverses its sign.
+* `psi` starts at `0.02 v` (a residual correlation of about .02) for every
+  pair. From larger starts, strong pairs of continuous items could end far out
+  at |rho| near 1, not converged: the first outer iteration followed the error
+  of its fixed quadrature rule. A residual correlation above .99 in absolute
+  value is flagged in `extreme_estimates` (`"residual_correlation"`).
+* Known limitation: a strong dependence declared with the wrong sign is pulled
+  to the model without the pair and can end there; that model can be degenerate (a diverging
+  loading of a categorical pair item, or a continuous pair item's residual
+  variance at 0). Such fits, and fits started at `psi = 0`, can take very long
+  (in checks at a residual correlation of .85, fits of pairs with a categorical
+  item were stopped by a 6-minute limit, so their final status is not known)
+  and can end not converged or `"boundary_unverified"` (see *Residual
+  correlation* in `?mofia_model`). A faster stop with a pointer to the sign is
+  planned.
+* With the logit link, a pair with a categorical item can keep a small
+  estimate of the declared sign even when the data show no dependence in that
+  direction: the normal residual factor also makes the item's logistic latent
+  response slightly less logistic. With the probit link and for two
+  continuous items the estimate is then 0 (see *Residual correlation* in
+  `?mofia_model`).
+* A continuous pair item whose total residual variance reaches (nearly) 0 has
+  a loading of 0 on `.rc1`, so the pair's covariance vanishes there (a
+  categorical partner's latent variance `v + psi` still changes) and the convergence
+  checks could pass below the maximum (in a review, a start at `psi = 0` gave a
+  likelihood-ratio test of 13.0 for an effect that is exactly 0, and a
+  "boundary" 12.7 below the maximum). `mofia()` now refits such a fit from
+  interior starting values (the default start; the estimates with that item's
+  residual variance and `psi` at their default starts) and keeps the higher
+  fit (`$optimizer$pair_restart`). If the item is still at 0, the fit is not
+  converged, `mofia_rescor()` reports `"unverified"` (or
+  `"boundary_unverified"`), and `mofia_lrt()` and `anova()` refuse it (reason
+  `"pair_heywood"`). The check of residual variances near 0 uses an item's
+  total residual variance, case by case over the cases that observe both
+  items (a log-variance moderated by a continuous moderator can put the item
+  near 0 for some cases only; in a re-review this gave a verified "boundary"
+  and a likelihood-ratio test of 28 for an exactly zero effect). Where such
+  cases exist, a small joint step of `psi` and that variance is evaluated: if
+  it raises the log-likelihood by more than `1e-6`, the fit is refitted (also
+  from that step), and if it still does, the fit is not verified; isolated
+  cases near 0 where the step does not raise it trigger no refit. Refits are
+  ranked only among candidates that passed their numerical checks (a failed
+  quadrature check no longer wins), and the returned fit keeps the original
+  call and random-start table.
+* A fit from a supplied `start` (e.g. `coef()` of the model without the pair)
+  with a continuous pair item could end at a verified local solution with the
+  residual correlation at 0, far below the fit from the default start (in a
+  second review, 13.5 and 14.1 log-likelihood units, which changed the result
+  of `anova()`). Such a fit, ending at `psi = 0`, or near 0 (below the default
+  start of `psi`) while the item's residual variance is practically 0 for some
+  cases, is now compared once with a fit from the default start; the better
+  fit (by the same ranking rules) is returned, with a message, and the
+  comparison is in `$optimizer$pair_restart`. Fits from the default start are
+  not affected; a genuine zero costs one extra fit and stays a verified
+  boundary.
 * Identification is guaranteed under a checked support: both items load on
   the same factor only, that factor has at least two further items that load
   on it only, and some cases observe both items and two such items together.
@@ -483,16 +592,23 @@
   maximum appears to lie between 0 and `1e-10` (0 is returned unless lower by
   more than `1e-6`), no step can follow ascent at 0, or the bound cannot be
   verified. A start value with `psi[.rc1] < 0` is an error.
+  With a continuous item in the pair the score of `psi` also contains
+  `-sum_j (d logLik / d log T_j) / (v + psi)` (its loading and conditional
+  variance depend on `psi` at fixed `T_j`), also at `psi = 0`.
 * `mofia_rescor()` reports the residual correlation `rho = sign * psi / (v + psi)`
   (conditional on the substantive factors and moderators), whether it is at
-  the bound, and whether it is poorly determined. No standard error, test or
+  the bound, and whether it is poorly determined (`NA` when that was not
+  assessed: no standard errors, or a fit that is not a verified maximum,
+  including an unfinished fit inside the bound). No standard error, test or
   interval is reported for it. `summary()` and `tidy()` report it as one row
   `rho[item1,item2]` without standard error; `confint()` and `mofia_wald()`
   give none for `psi[.rc1]`.
 * Factor scores, plots, score-test candidates, `mofia_drop()` and
   likelihood-ratio comparisons handle the residual factor: it is integrated
   over but not reported, rebuilt models keep the pair, and models with
-  different pairs are not compared.
+  different pairs are not compared. Item curves (`plot(type = "items")`) hold
+  `.rc1` at 0: for a categorical pair item they are conditional curves (steeper
+  near the thresholds), unlike the marginal predictions of `predict()`.
 * `mofia_lrt()` and `anova()` take the free parameters' traces for the
   Satorra-Bentler scaling, so comparing two fits at the bound equals comparing
   the models without the pair. For models with a pair, `mofia_lrt()` reports
@@ -504,7 +620,20 @@
   without checking.
 * Models without a residual correlation are unchanged, except that the
   quadrature check above no longer warns when the finer rule confirms the
-  accuracy.
+  accuracy, and the corrections below.
+
+## Corrections (code review of 15 Dec 2026)
+
+* Standard errors no longer depend on the units of a continuous item: the
+  finite-difference steps for loadings, their moderation and intercept
+  moderation now scale with the item's SD (before, an item in very small units
+  got larger standard errors, and could even be reported as singular). This
+  also affects models without a residual correlation; items with an SD near 1
+  are practically unchanged, categorical items not at all.
+* `$extreme_estimates` is computed from the final estimates (Newton polishing
+  could leave a flag of an earlier estimate).
+* `mofia_loglik()` checks its `link` as `mofia()` does (any value other than
+  `"logit"` was used as probit).
 
 # MoFIA 0.1.1
 

@@ -21,9 +21,10 @@ likelihood-ratio test is reported.}
 \item{information}{\code{"default"} (exact), \code{"reduced"} or \code{"exact"} information
 for the scaling factors; see \code{\link[=mofia]{mofia()}}.}
 
-\item{check_nested}{Stop if, for a pair of consecutive models, the parameter
-names of the smaller one are not a subset of those of the larger one? Set
-to \code{FALSE} only for models that are nested in a way the names cannot show
+\item{check_nested}{Stop if, for a pair of consecutive models, the smaller
+one is not verified as nested in the larger one (parameter names,
+identification, markers and loading pattern; see \code{\link[=mofia_lrt]{mofia_lrt()}})? Set to
+\code{FALSE} only for models that are nested in a way the check cannot show
 (e.g. marker vs variance identification); such pairs are then compared
 with a warning.}
 }
@@ -38,9 +39,10 @@ Models are sorted by their number of parameters and compared in sequence.
 \details{
 All models must be fitted to the same cases and item responses
 with the same link and must have converged; see \code{\link[=mofia_lrt]{mofia_lrt()}}. Nesting is
-checked by parameter names: every parameter of the smaller model must also
-be in the larger one; otherwise the comparison stops (see
-\code{check_nested}), as in \code{\link[=mofia_lrt]{mofia_lrt()}}. The test is only valid for truly
+checked as in \code{\link[=mofia_lrt]{mofia_lrt()}}: every parameter of the smaller model must also
+be in the larger one, with the same identification, markers and every
+loading of the smaller model also in the larger one; otherwise the
+comparison stops (see \code{check_nested}). The test is only valid for truly
 nested models. A pair whose larger model has a clearly lower
 log-likelihood gets no test and a warning.
 The scaling of the scaled test (column \code{Scaling}, \code{cd} of \code{\link[=mofia_lrt]{mofia_lrt()}})
@@ -50,7 +52,10 @@ is negative with a p-value of \code{NA}. The heading then gives the unscaled
 likelihood-ratio test of that pair (when the scaling is not positive or
 below half of the smaller of the two models' scaling factors, a heuristic
 threshold). \code{\link[=mofia_lrt]{mofia_lrt()}} with \code{sb2010 = TRUE} gives a strictly positive
-scaled alternative (see there for when it is reliable).
+scaled alternative (see there for when it is reliable). With the residual
+correlation at its bound in one of a pair's models only, that pair's row is
+the Satorra-Bentler (2010) test, with a note in the heading (see
+\code{\link[=mofia_lrt]{mofia_lrt()}}).
 }
 \examples{
 data(parabelief)

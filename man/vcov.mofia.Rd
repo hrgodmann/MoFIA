@@ -27,8 +27,10 @@ A covariance matrix. An error is raised when it is not available
 (no standard errors computed, or an information matrix that is not
 positive definite). Rows and columns of parameters without a standard
 error (a residual variance at a verified boundary, or held at its value;
-see \code{\link[=mofia]{mofia()}}, \emph{Residual variances at zero}) are \code{NA}; at a verified
-boundary only the exact information is available.
+see \code{\link[=mofia]{mofia()}}, \emph{Residual variances at zero}) are \code{NA}, and so are those
+of parameters with separation (\verb{$separation}: no finite estimate, or not
+informed by the data), as in \code{\link[=summary.mofia]{summary.mofia()}} and \code{\link[=confint.mofia]{confint.mofia()}}; at
+a verified boundary only the exact information is available.
 }
 \description{
 Covariance matrix of the estimates

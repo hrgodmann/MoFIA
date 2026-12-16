@@ -54,7 +54,10 @@ interactions and transformations are allowed; the resulting
 model-matrix columns are the moderators (a comma in a column name, as in
 \verb{poly(age, 2)1}, becomes a semicolon). Data-dependent transformations such
 as \code{scale()} or \code{poly()} keep the values learned from the fitted data when
-new data are predicted. Cases with missing moderator values are removed
+new data are predicted; expressions inside \code{I()}, e.g. \code{I(x - mean(x))},
+are evaluated on the new data, as in base R (see \code{\link[=predict.mofia]{predict.mofia()}}):
+compute such columns in the data with the training constants. Cases with
+missing moderator values are removed
 with a warning; moderators must be finite, non-constant and not linearly
 dependent.}
 
@@ -111,7 +114,7 @@ factor of \code{rescor} does not count (its correlations are fixed at 0).}
 
 \item{rescor}{A residual correlation between two items:
 \code{list(items = c("i", "j"), sign = 1)} with \code{sign} 1 (positive, default) or
--1 (negative). One pair, categorical items, variance identification; see
+-1 (negative). One pair (categorical or continuous items), variance identification; see
 \emph{Residual correlation}.}
 
 \item{model}{The factors in lavaan-style measurement syntax, e.g.
@@ -356,24 +359,75 @@ residual correlation (see \emph{Residual correlation}).
 \section{Residual correlation}{
 
 \code{rescor = list(items = c("i", "j"), sign = 1)} adds a residual correlation
-between two categorical items as part of the model definition. It is
-represented by a residual factor \code{.rc1} with loadings fixed at 1 (item i) and
-\code{sign} (item j), mean 0, correlations 0 with all other factors, no moderation
-and variance \eqn{\psi \ge 0}, estimated on its natural scale
-(\code{psi[.rc1]}; \eqn{\psi = 0} is the model without the pair). The residual
-correlation of the two items' latent responses, conditional on the substantive
-factors and moderators (with \code{.rc1} integrated out), is
+between two items (categorical, continuous, or one of each) as part of the
+model definition. It is represented by a residual factor \code{.rc1} with mean 0,
+correlations 0 with all other factors, no moderation and variance
+\eqn{\psi \ge 0}, estimated on its natural scale (\code{psi[.rc1]};
+\eqn{\psi = 0} is the model without the pair). A categorical item loads on
+\code{.rc1} with a loading fixed at 1 (item i) or \code{sign} (item j); its loadings
+and thresholds are conditional on \code{.rc1}. A continuous item keeps its total
+residual variance \eqn{T} as its parameter (\code{omega0}, \code{omega}, moderated as
+without the pair) and loads on \code{.rc1} with \eqn{s_k\sqrt{T/(v + \psi)}}
+(\eqn{s_k} = 1 or \code{sign}), its remaining residual variance being
+\eqn{T v/(v + \psi)}. For every kind of pair, the residual correlation,
+conditional on the substantive factors and moderators (with \code{.rc1}
+integrated out), is
 \deqn{\rho = s\,\psi / (v + \psi),}
 with \eqn{s} the declared sign and \eqn{v} the variance of the link's error
-(\eqn{\pi^2/3} for logit, 1 for probit); see \code{\link[=mofia_rescor]{mofia_rescor()}}. The loadings
-and thresholds of i and j are conditional on \code{.rc1}. The sign is part of the
-specification: the estimate is 0 if the data show no dependence in the
-declared direction.
+(\eqn{\pi^2/3} for logit, 1 for probit) if the pair has a categorical item,
+and \eqn{v = 1} for two continuous items; see \code{\link[=mofia_rescor]{mofia_rescor()}}. It is the
+correlation of the items' residuals (latent-response residuals for
+categorical items); with a moderated residual variance the correlation stays
+constant and the covariance can vary. It does not depend on the units of a
+continuous item. Its sign depends on the items' coding: reversing the coding
+of one item reverses it (a correlation of 0 stays 0), reversing both keeps
+it. The sign is part of the specification. With the probit link, and for two
+continuous items, the residual factor changes only the pair's dependence, so
+the estimate is 0 if the data show no dependence in the declared direction.
+With the logit link, adding the normal residual factor to a categorical
+item's logistic error also makes its latent response slightly less logistic
+(a logistic-normal mixture). A pair with a categorical item can therefore keep
+a small estimate of the declared sign even when the data show no dependence in
+that direction: such an estimate can reflect the shape of the latent response
+rather than a residual dependence. Comparing it with the probit link, or with
+the other sign, shows which it is.
+
+A wrong sign can be costly when the dependence is strong. The fit is then
+pulled to the bound \eqn{\psi = 0}, the model without the pair, and can end
+there; with a strong
+dependence that model can be degenerate: a categorical pair item's loading
+can diverge (the item absorbs the dependence), or a continuous pair item's
+residual variance can go to 0. The other parameters then do not settle at
+\eqn{\psi = 0}, and the fit can take very long (refits with ever finer
+quadrature) and end not converged or with status \code{"boundary_unverified"}.
+In checks with a residual correlation of .85, the fits of pairs with a
+categorical item declared with the wrong sign (three mixed and two ordinal
+pairs) were stopped by a time limit of 6 minutes, so their final status is
+not known; with the version before continuous pairs, one such ordinal pair
+was still running after 20 minutes. Pairs of continuous items, and pairs with
+a residual correlation of .5, ended at the bound within seconds. A start at
+\eqn{\psi = 0} (\code{start} in \code{\link[=mofia]{mofia()}}) can do the same with the right sign;
+fits from the default start (\eqn{\psi = 0.02 v}) with the right sign did not.
+With a continuous item in the pair, a start at \eqn{\psi = 0} can also end
+at a misleading interior estimate, with that item's residual variance at 0
+(where its loading on \code{.rc1} is 0 too, so the pair's covariance vanishes; a
+categorical partner's latent variance \eqn{v + \psi} still changes): \code{\link[=mofia]{mofia()}}
+then refits from interior starting values and keeps the higher fit, when that
+variance is practically 0 for all cases (or a group), or, checked case by case
+(a log-variance moderated by a continuous moderator can put the item near 0
+for some cases only), when a small joint step of \eqn{\psi} and that variance
+raises the likelihood. Isolated cases near 0 where the step does not raise it
+(e.g. at a maximum) trigger no refit. If the item is still at 0, or the step
+still raises the likelihood, the fit is not a verified maximum (status
+\code{"unverified"}, or \code{"boundary_unverified"} at the bound; see
+\code{\link[=mofia_rescor]{mofia_rescor()}}). A fit from a supplied \code{start} that ends at or near
+\eqn{\psi = 0} is also compared once with a fit from the default start (see
+\code{start} in \code{\link[=mofia]{mofia()}}). If a fit with a pair is slow or ends unverified, check
+the declared sign against the items' coding.
 
 \code{mofia_model()} checks a support under which the residual correlation is
 identified (given an identified model without the pair and anchors that are
-related to the factor): both items are categorical and load on the same
-factor F only; F has at least two further items that load on F only ("pure
+related to the factor): both items load on the same factor F only; F has at least two further items that load on F only ("pure
 anchors"; other items of F may cross-load); and some cases observe both items
 and the same two pure anchors together (the count reported is the largest
 over pairs of pure anchors). The rule is sufficient, not necessary: some

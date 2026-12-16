@@ -23,11 +23,14 @@
 original scale). Default: the fitted data. Data-dependent transformations
 in the moderator formula (\code{scale()}, \code{poly()}) keep their training values;
 nested inside another function (e.g. \code{I(scale(x)^2)}), they are recomputed
-from \code{newdata} (as in \code{\link[stats:predict.lm]{stats::predict.lm()}}). R also passes the stored
-centering and scaling values back into a function of your own named
-\code{scale()}, which can give an error or change the predictions even for the
-fitted cases. Compute such terms in the data instead, with the training
-constants.}
+from \code{newdata} (as in \code{\link[stats:predict.lm]{stats::predict.lm()}}). The same holds for any
+data-dependent expression inside \code{I()}, e.g. \code{I(x - mean(x))}: \code{mean(x)}
+is the mean of \code{newdata}, so a case's prediction depends on the other
+rows given with it. R also passes the stored centering and scaling values
+back into a function of your own named \code{scale()}, which can give an error
+or change the predictions even for the fitted cases. Compute such columns
+in the data instead, with the training constants (e.g.
+\code{d$xc <- d$x - mean(train$x)}), and use them as moderators.}
 
 \item{type}{\code{"expected"} (expected item scores, in the items' original
 coding), \code{"prob"} (category probabilities) or \code{"scores"} (factor scores

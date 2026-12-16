@@ -27,12 +27,20 @@ for a normal-ogive model); not used for continuous items.}
 \item{nq}{Quadrature nodes per factor dimension (default 31, 15, 9, 7, 5, 4
 for 1 to 6 factors; 7, 7, 5, 5, 4, 3 for models with only continuous items,
 whose adaptive rule is exact). Increase it when the quadrature check
-warns; see \emph{Quadrature}.}
+warns; see \emph{Quadrature}. A whole number of at least 3: with fewer nodes
+the check cannot use a finer rule, and the information matrix (standard
+errors) is inaccurate even where the log-likelihood is exact.}
 
 \item{start}{Optional named vector of starting values, e.g. the estimates of
 a simpler model (\code{coef(simpler_fit)}); names that are not parameters of
 the model are ignored. Use it when a fit does not converge from the
-default starting values.}
+default starting values. With a residual pair that has a continuous
+member, a fit from \code{start} whose residual correlation ends at 0, or near 0
+(\eqn{\psi} below its default start) while that member's residual variance
+is practically 0 for some cases, is compared once with a fit from the
+default start, and the better fit is returned, with a message (see
+\code{pair_restart} in \link{mofia_details}): such a start can end at a local
+solution well below the default fit's.}
 
 \item{compute_se}{Compute the information matrix and standard errors?
 Needed for standard errors, tests and the check that the solution is a
@@ -75,7 +83,9 @@ standard errors are not available, if they are not), \code{information_eigen}
 unit diagonal, which \code{status} is based on), \code{threads}, \code{quadrature} (log-likelihood at the
 estimates for the node counts compared), \code{quadrature_checks} (one row per
 quadrature check), \code{quadrature_failed} (\code{TRUE} when the check failed at its
-limit; absent otherwise), \code{newton_decrement}, \code{vcov} (a list
+limit; absent otherwise), \code{adapt_unsettled} (\code{TRUE} when the adaptive
+quadrature did not settle at the estimates, which are then not a verified
+maximum; absent otherwise), \code{newton_decrement}, \code{vcov} (a list
 of covariance matrices), \code{scaling} (robust scaling correction factors),
 \code{optimizer} (the optimizer's final state; see
 \link{mofia_details}),
@@ -94,7 +104,9 @@ fit has no standard errors at all (see \code{\link[=mofia_model]{mofia_model()}}
 \code{extreme_estimates}, if some estimates are extreme in a way that may be a
 divergence: an item that is practically a step function of a factor, a
 factor or residual variance that varies by more than a factor of e^10
-across the cases, a factor correlation above 0.999 in absolute value, or,
+across the cases, a factor correlation above 0.999 in absolute value, a
+residual correlation (see \code{\link[=mofia_rescor]{mofia_rescor()}}) above 0.99 in absolute value
+(\code{"residual_correlation"}), or,
 in a fit that is not converged or not \code{"ok"}, a factor variance below
 \code{1e-2} of the other group's in a group of a two-valued moderator
 (\code{"zero_factor_variance"}; a boundary that MoFIA does not decide for factor
@@ -179,7 +191,10 @@ it, coding the moderator so that the separated group is 1 and the other
 \item{Warning "Extreme estimates"}{Some estimates are so extreme that they
 may be diverging (\verb{$extreme_estimates}), e.g. a loading at which an item
 is practically a step function of its factor. Other starting values are
-unlikely to help; check the data where the estimate is extreme.}
+unlikely to help; check the data where the estimate is extreme. (For the
+residual variance of a continuous member of a residual pair, or a
+residual correlation near \eqn{\pm 1}, a fit from the default start can
+reach a higher maximum; the warning then says so.)}
 \item{Error "Estimation failed"}{The estimates reached the edge of the
 region where the likelihood can be computed, typically because the model
 is not identified. The message names the parameters concerned; simplify

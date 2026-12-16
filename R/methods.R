@@ -26,8 +26,10 @@
 #'   (no standard errors computed, or an information matrix that is not
 #'   positive definite). Rows and columns of parameters without a standard
 #'   error (a residual variance at a verified boundary, or held at its value;
-#'   see [mofia()], *Residual variances at zero*) are `NA`; at a verified
-#'   boundary only the exact information is available.
+#'   see [mofia()], *Residual variances at zero*) are `NA`, and so are those
+#'   of parameters with separation (`$separation`: no finite estimate, or not
+#'   informed by the data), as in [summary.mofia()] and [confint.mofia()]; at
+#'   a verified boundary only the exact information is available.
 #' @examples
 #' data(parabelief)
 #' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
@@ -47,8 +49,9 @@ vcov.mofia <- function(object, se = c("MLR", "ML", "MLF"), information = c("defa
          "use the exact information.", call. = FALSE)
   if (is.null(V)) stop("The ", if (se == "MLF") "outer product of the scores" else paste(info, "information matrix"),
                        " is not positive definite; these standard errors are not available.", call. = FALSE)
-  # no standard error for a parameter at a verified boundary, or held at its value (see mofia(), Heywood cases)
-  k <- intersect(.no_se_pars(object), rownames(V))
+  # no standard error for a parameter at a verified boundary, or held at its value (see mofia(), Heywood cases), nor for
+  # one with separation (no finite estimate, or not informed), as in summary() and confint() (statistical audit, A5)
+  k <- intersect(c(.no_se_pars(object), .separated_pars(object)), rownames(V))
   if (length(k)) { V[k, ] <- NA_real_; V[, k] <- NA_real_ }
   V
 }
@@ -121,12 +124,19 @@ print.mofia <- function(x, digits = 3, ...) {
     cat("    Estimate at the lower bound in the declared direction. The data may support little dependence in this\n",
         "    direction, or the sign may be reversed.\n", sep = "")
   if (r$status == "boundary_unverified")
-    cat("    The residual-factor variance is at its bound 0, but the fit is not a verified maximum (not converged, or\n",
-        "    no positive definite information); the estimate is not interpretable.\n", sep = "")
+    cat("    The residual-factor variance is at its bound 0, but the fit is not a verified maximum (not converged, no\n",
+        "    positive definite information, or fitted with compute_se = FALSE, which skips that check); the estimate\n",
+        "    is not interpretable, and its precision was not assessed.\n", sep = "")
+  if (r$status == "unverified")
+    cat("    A residual variance of a pair member is practically 0, so the fit is not a verified maximum (see\n",
+        "    ?mofia_rescor); the estimate is not interpretable.\n", sep = "")
   if (isTRUE(r$poorly_determined))
     cat(sprintf("    rho is poorly determined by these data, for example because the other items on %s relate weakly to it.\n", r$factor))
   if (r$status == "interior" && is.na(r$poorly_determined))
-    cat("    Its precision was not assessed (no standard errors).\n")
+    cat(if (isFALSE(r$verified))
+          paste0("    Its precision was not assessed: the fit is not a verified maximum (not converged, no positive\n",
+                 "    definite information, or fitted with compute_se = FALSE).\n")
+        else "    Its precision was not assessed (no standard errors).\n")
 }
 
 #' Summarize a fitted moderated factor model
@@ -420,17 +430,19 @@ print.summary.mofia <- function(x, digits = 3, ...) {
 #'   likelihood-ratio test is reported.
 #' @param information `"default"` (exact), `"reduced"` or `"exact"` information
 #'   for the scaling factors; see [mofia()].
-#' @param check_nested Stop if, for a pair of consecutive models, the parameter
-#'   names of the smaller one are not a subset of those of the larger one? Set
-#'   to `FALSE` only for models that are nested in a way the names cannot show
+#' @param check_nested Stop if, for a pair of consecutive models, the smaller
+#'   one is not verified as nested in the larger one (parameter names,
+#'   identification, markers and loading pattern; see [mofia_lrt()])? Set to
+#'   `FALSE` only for models that are nested in a way the check cannot show
 #'   (e.g. marker vs variance identification); such pairs are then compared
 #'   with a warning.
 #' @return A data frame of class `anova` with one row per model.
 #' @details All models must be fitted to the same cases and item responses
 #'   with the same link and must have converged; see [mofia_lrt()]. Nesting is
-#'   checked by parameter names: every parameter of the smaller model must also
-#'   be in the larger one; otherwise the comparison stops (see
-#'   `check_nested`), as in [mofia_lrt()]. The test is only valid for truly
+#'   checked as in [mofia_lrt()]: every parameter of the smaller model must also
+#'   be in the larger one, with the same identification, markers and every
+#'   loading of the smaller model also in the larger one; otherwise the
+#'   comparison stops (see `check_nested`). The test is only valid for truly
 #'   nested models. A pair whose larger model has a clearly lower
 #'   log-likelihood gets no test and a warning.
 #'   The scaling of the scaled test (column `Scaling`, `cd` of [mofia_lrt()])
@@ -440,7 +452,10 @@ print.summary.mofia <- function(x, digits = 3, ...) {
 #'   likelihood-ratio test of that pair (when the scaling is not positive or
 #'   below half of the smaller of the two models' scaling factors, a heuristic
 #'   threshold). [mofia_lrt()] with `sb2010 = TRUE` gives a strictly positive
-#'   scaled alternative (see there for when it is reliable).
+#'   scaled alternative (see there for when it is reliable). With the residual
+#'   correlation at its bound in one of a pair's models only, that pair's row is
+#'   the Satorra-Bentler (2010) test, with a note in the heading (see
+#'   [mofia_lrt()]).
 #' @references
 #' Satorra, A., & Bentler, P. M. (2001). A scaled difference chi-square test
 #' statistic for moment structure analysis. *Psychometrika, 66*, 507--514.
@@ -467,16 +482,10 @@ anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "
                     AIC = vapply(fits, stats::AIC, 1), BIC = vapply(fits, stats::BIC, 1),
                     Chisq = NA_real_, Df = NA_real_, Scaling = NA_real_, `Pr(>Chisq)` = NA_real_,
                     row.names = nm, check.names = FALSE)
-  notes <- character(0)
+  notes <- character(0); used10 <- FALSE
   for (i in seq_len(n)[-1]) {
     .lrt_check(fits[[i - 1]], fits[[i]], nm[c(i - 1, i)], warn_separation = c(i == 2, TRUE))   # once per model
-    if (!all(names(fits[[i - 1]]$coefficients) %in% names(fits[[i]]$coefficients))) {
-      if (check_nested)
-        stop(sprintf("'%s' is not nested in '%s' (parameter names); use check_nested = FALSE to override.",
-                     nm[i - 1], nm[i]), call. = FALSE)
-      warning(sprintf("'%s' is not nested in '%s' by parameter names; the test is only valid for nested models.",
-                      nm[i - 1], nm[i]), call. = FALSE)
-    }
+    .nest_stop(.nest_why(fits[[i - 1]], fits[[i]]), nm[c(i - 1, i)], check_nested)   # names and structure (audit A2)
     LR <- -2 * (fits[[i - 1]]$loglik - fits[[i]]$loglik)
     if (LR < -0.01) {
       warning(sprintf("'%s' has a lower log-likelihood than the smaller model '%s' (LR = %.3f): not nested, or a fit did not reach its maximum; no test.",
@@ -493,11 +502,18 @@ anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "
       out$Scaling[i] <- tst$cd
       note <- if (is.null(tst$reason)) .cd_note(tst$LR, tst$df, tst$c0, tst$c1, tst$cd)
       if (!is.null(note)) notes <- c(notes, sprintf("Note ('%s' vs '%s'): %s.\n", nm[i - 1], nm[i], note))
+      ro <- attr(tst, "rescor_one")       # residual correlation at its bound in one model only: SB2010 (audit A1)
+      if (!is.null(ro)) {
+        used10 <- TRUE
+        notes <- c(notes, sprintf("Note ('%s' vs '%s'): %s\n", nm[i - 1], nm[i],
+                                  .rescor_one_note(nm[i - 2 + match(ro$at, c("fit0", "fit1"))], ro$available, ro$why)))
+      }
     }
   }
   if (!scaled) out$Scaling <- NULL
   bnd <- nm[vapply(fits, function(f) length(f$at_bound) > 0, TRUE)]
-  structure(out, heading = c(if (scaled) "Scaled likelihood-ratio tests (Satorra-Bentler 2001, MLR)\n"
+  structure(out, heading = c(if (scaled) sprintf("Scaled likelihood-ratio tests (Satorra-Bentler 2001, MLR%s)\n",
+                                                 if (used10) "; 2010 where noted" else "")
                              else "Likelihood-ratio tests\n", notes,
                              if (length(bnd)) paste0("Residual-correlation variance at its bound 0 in: ", paste(bnd, collapse = ", "),
                                                      " (a data-selected event; see ?mofia_lrt)\n")),
@@ -507,9 +523,13 @@ anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "
 #' Residual correlation of a fitted model
 #'
 #' The residual correlation between two items modelled with `rescor` in
-#' [mofia_model()]: the correlation of the items' latent-response residuals,
-#' conditional on the substantive factors and moderators, with the residual
-#' factor integrated out, \eqn{\rho = s\,\psi/(v + \psi)}.
+#' [mofia_model()]: the correlation of the items' residuals (latent-response
+#' residuals for categorical items), conditional on the substantive factors and
+#' moderators, with the residual factor integrated out,
+#' \eqn{\rho = s\,\psi/(v + \psi)} (\eqn{v = 1} for two continuous items,
+#' otherwise the variance of the link's error). For a continuous item it does
+#' not depend on the item's units, and it is constant across moderator values
+#' also when the item's residual variance is moderated.
 #'
 #' Only the estimate is reported, without a standard error, test or interval:
 #' near 0 a Wald standard error is misleading (an interval on the log-variance
@@ -524,15 +544,30 @@ anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "
 #' @return A one-row data frame with `item1`, `item2`, `factor`, `sign`, `rho`,
 #'   `status` and `poorly_determined`. `status` is `"interior"`, `"boundary"`
 #'   (the variance of the residual factor is at its bound 0, so that
-#'   \eqn{\hat\rho = 0}, at a verified constrained maximum) or
+#'   \eqn{\hat\rho = 0}, at a verified constrained maximum),
 #'   `"boundary_unverified"` (at the bound, but the fit has not converged, was
 #'   fitted with `compute_se = FALSE`, or has no positive definite information; such a
-#'   point can be a saddle, and [mofia_lrt()] and [anova()] refuse it). At the bound the data show no
+#'   point can be a saddle, and [mofia_lrt()] and [anova()] refuse it) or
+#'   `"unverified"` (inside the bound, but the total residual variance of a
+#'   continuous member of the pair is practically 0). At such a variance the
+#'   member's loading on the residual factor is practically 0 too, so the fit
+#'   can stop where the log-likelihood still rises with that variance and
+#'   \eqn{\psi} together; [mofia()] then refits from interior starting values
+#'   and keeps the higher fit (when the variance is practically 0 for all cases
+#'   or a group, or a small joint step of it and \eqn{\psi} raises the
+#'   likelihood; isolated cases near 0 where the step does not trigger no
+#'   refit), and if the member is still there, the fit is not
+#'   a verified maximum (`converged = FALSE`; status `"unverified"`, or
+#'   `"boundary_unverified"` at the bound) and [mofia_lrt()] and [anova()]
+#'   refuse it. At a verified bound the data show no
 #'   dependence in the declared direction: there may be little dependence, the
 #'   sign may be reversed, or a small positive dependence may end there by
 #'   sampling variation. `poorly_determined` is `TRUE` when the estimate's
-#'   internal standard error exceeds 0.10, and `NA` when it could not be
-#'   assessed (no standard errors). The internal standard error is attached as
+#'   internal standard error exceeds 0.10, and `NA` when it was not assessed: no
+#'   standard errors, or a fit that is not a verified maximum (not converged,
+#'   no positive definite information, or `compute_se = FALSE`; this includes
+#'   the statuses `"boundary_unverified"` and `"unverified"`, and an unfinished
+#'   fit with status `"interior"`). The internal standard error is attached as
 #'   attribute `"se"` (for checks, not for inference).
 #' @seealso [mofia_model()] (section *Residual correlation*)
 #' @examples

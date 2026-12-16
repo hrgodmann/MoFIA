@@ -22,6 +22,13 @@
 #' cutpoints. Plotting stops if a requested profile gives unordered or
 #' non-finite cutpoints. With linear spacing, choose `values` and `at` within
 #' the range for which the model gives ordered thresholds.
+#' For the items of a residual correlation (`rescor` in [mofia_model()]), the
+#' item curves hold the residual factor `.rc1` at 0: for a categorical item
+#' they are conditional curves (titled "given the residual factor"): near the
+#' thresholds they are steeper than the curves with `.rc1` integrated out,
+#' which [predict.mofia()] uses (far from them they can be flatter); for
+#' a continuous item the two coincide (the expected score does not depend on
+#' `.rc1`'s variance).
 #'
 #' @param x A fitted `mofia` object.
 #' @param type `"factors"`, `"loadings"` or `"items"`.
@@ -197,7 +204,7 @@ plot.mofia <- function(x, type = c("factors", "loadings", "items"), moderator = 
     graphics::matplot(eta, E, type = "l", lty = 1, lwd = 2, col = cols[seq_along(grid)],
                       xlab = paste0("Factor ", model$factors[d], if (pn$multi) " (other factors at 0)" else ""),
                       ylab = "Expected score",
-                      main = if (it %in% model$rescor$items) paste(it, "(given the residual factor)") else it, ...)
+                      main = if (it %in% model$rescor$items && !model$cont[j]) paste(it, "(given the residual factor)") else it, ...)
     lab <- if (cont) format(signif(grid, 3)) else as.character(grid)
     graphics::legend("topleft", paste(moderator, "=", lab), col = cols[seq_along(grid)], lwd = 2, bty = "n", cex = 0.8)
     out[[length(out) + 1]] <- data.frame(item = it, factor = model$factors[d], eta = rep(eta, length(grid)),

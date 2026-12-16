@@ -22,7 +22,9 @@ link are then the defaults).}
 \item{newdata}{Optional data frame with the moderator \emph{variables} on their
 original scale (as for \code{\link[=predict.mofia]{predict.mofia()}}). The returned data contain these
 variables, so they can be refitted with the same model specification
-(formula, standardization).}
+(formula, standardization). As there, data-dependent expressions inside
+\code{I()} (e.g. \code{I(x - mean(x))}) are evaluated on \code{newdata}; compute such
+columns with the training constants instead.}
 
 \item{X}{Alternatively, moderator values on the model's \emph{design} scale: a
 matrix or data frame with the model's moderator columns (\code{m$moderators};

@@ -12,7 +12,9 @@
 #' @param newdata Optional data frame with the moderator *variables* on their
 #'   original scale (as for [predict.mofia()]). The returned data contain these
 #'   variables, so they can be refitted with the same model specification
-#'   (formula, standardization).
+#'   (formula, standardization). As there, data-dependent expressions inside
+#'   `I()` (e.g. `I(x - mean(x))`) are evaluated on `newdata`; compute such
+#'   columns with the training constants instead.
 #' @param X Alternatively, moderator values on the model's *design* scale: a
 #'   matrix or data frame with the model's moderator columns (`m$moderators`;
 #'   dummy codes, interactions, standardized values). The returned data then
@@ -76,12 +78,16 @@ mofia_simulate <- function(object, theta = NULL, newdata = NULL, X = NULL, link 
     eta[, d] <- st$mu[, d] + st$s[, d] * v
   }
   rerr <- if (link == "logit") stats::rlogis else stats::rnorm
+  rcc <- .rescor_cont(sp, pr, link)                # continuous members of a residual pair (see .rescor_member)
   Y <- matrix(NA_real_, N, sp$P, dimnames = list(NULL, sp$items))
   for (j in seq_len(sp$P)) {
     a <- drop(X %*% pr$B[j, ])
-    for (d in seq_len(sp$D)) if (sp$loadings[j, d]) a <- a + (pr$L0[j, d] + drop(X %*% pr$L1[j, d, ])) * eta[, d]
+    tv <- if (isTRUE(sp$cont[j])) exp(pr$Om0[j] + drop(X %*% pr$Om[j, ])) else NULL
+    mb <- if (!is.null(rcc) && j %in% rcc$j) .rescor_member(tv, rcc$sg[match(j, rcc$j)], rcc$v, rcc$psi) else NULL
+    for (d in seq_len(sp$D)) if (sp$loadings[j, d])
+      a <- a + (if (!is.null(mb) && d == rcc$f) mb$a else pr$L0[j, d] + drop(X %*% pr$L1[j, d, ])) * eta[, d]
     if (isTRUE(sp$cont[j])) {
-      Y[, j] <- a + pr$nu0[j] + stats::rnorm(N, 0, sqrt(exp(pr$Om0[j] + drop(X %*% pr$Om[j, ]))))
+      Y[, j] <- a + pr$nu0[j] + stats::rnorm(N, 0, sqrt(if (is.null(mb)) tv else mb$rv))
     } else {
       response <- a + rerr(N)
       # Strict inequalities put observations on a cutpoint in the lower category.

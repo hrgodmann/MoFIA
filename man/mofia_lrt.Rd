@@ -35,12 +35,20 @@ poorly conditioned, its scaling factor then differs strongly from that of
 the 2001 test, and the 2010 statistic can be very conservative. Use it
 mainly when the 2001 scaling \code{cd} is not positive; a warning is given when
 the two scaling factors of \code{fit1} differ by more than a factor of 1.5 (a
-heuristic threshold).}
+heuristic threshold). With the residual correlation at its bound in
+exactly one of the two models, the 2010 version is reported in place of the
+2001 one whatever \code{sb2010} is (see Details).}
 
-\item{check_nested}{Stop if the parameter names of \code{fit0} are not a subset of
-those of \code{fit1}? Set to \code{FALSE} only for models that are nested in a way
-the names cannot show (e.g. the same model under marker and variance
-identification); such a pair is then compared with a warning.}
+\item{check_nested}{Stop if \code{fit0} is not verified as nested in \code{fit1}? The
+check aligns items and factors by name and needs the parameter names of
+\code{fit0} among those of \code{fit1}, the same identification and factors, the
+same markers (loadings fixed at 1), and every loading of \code{fit0} also a
+loading of \code{fit1}: parameter names alone cannot show a change of a fixed
+loading or of a loading's place, which can change a testable restriction.
+Set to \code{FALSE} only for models that are nested in a way the check cannot
+show (e.g. the same model under marker and variance identification); such
+a pair is then compared with a warning, without the Satorra-Bentler
+(2010) test.}
 
 \item{x}{A \code{mofia_lrt} object.}
 
@@ -52,7 +60,11 @@ identification); such a pair is then compared with a warning.}
 A data frame (class \code{mofia_lrt}) with the test statistic, degrees of
 freedom, scaling factors and p-value. For models with a residual correlation, column
 \code{psi_at_bound} names the fits whose residual-factor variance is at its
-bound 0 (\code{"none"}, \code{"fit0"}, \code{"fit1"} or \code{"both"}).
+bound 0 (\code{"none"}, \code{"fit0"}, \code{"fit1"} or \code{"both"}). With \code{"fit0"} or
+\code{"fit1"} (scaled test), the row is the Satorra-Bentler (2010) test (with
+\code{sb2010 = TRUE} also the 2001 row, without p-value, \code{reason}
+\code{"rescor_bound_one"}), attribute \code{note} says so, and \code{reason} is
+\code{"sb2010_unavailable"} when the 2010 test has no p-value.
 }
 \description{
 Compares a restricted model \code{fit0} with a more general model \code{fit1}. With
@@ -74,11 +86,15 @@ The check is conservative even for a two-group design where both forms can
 represent the same positive spacings. A comparison also needs the maximum of both models to be
 verified: it is not available if a fit has not converged, was fitted with
 \code{compute_se = FALSE}, has its residual correlation at an unverified bound,
-or has separation (\verb{$separation}: the likelihood has no finite maximum, and
+has a continuous member of its residual pair with a residual variance at 0
+(\verb{$pair_heywood}; see \code{\link[=mofia_rescor]{mofia_rescor()}}, status \code{"unverified"}, or
+\code{"boundary_unverified"} at the bound), or has
+separation (\verb{$separation}: the likelihood has no finite maximum, and
 that the fit reached its supremum is not verified). These stop with an
 error of class \code{"mofia_lrt_unavailable"} whose field \code{reason} is
-\code{"not_converged"}, \code{"not_verified"}, \code{"boundary_unverified"} or
-\code{"separation"}. A fit with a residual variance at a verified boundary
+\code{"pair_heywood"}, \code{"not_converged"}, \code{"boundary_unverified"},
+\code{"not_verified"} or \code{"separation"} (the first that applies, in this
+order); \code{\link[=anova.mofia]{anova.mofia()}} gives the same errors. A fit with a residual variance at a verified boundary
 (see \code{\link[=mofia]{mofia()}}, \emph{Residual variances at zero}) is a verified maximum: when
 both models have the same residual variances at 0 (the same cases), the
 test is as usual (the variances at 0 held in both; the degrees of freedom
@@ -112,6 +128,16 @@ while the degrees of freedom stay those of the nested models. Whether the
 residual variance ends at the bound depends on the data, so p-values of
 comparisons with a fit at the bound are conditional on a data-selected
 event; their calibration is checked by simulation, not guaranteed here.
+When the variance is at its bound in one model only, the two 2001 scaling
+factors are traces over different sets of free parameters, and \code{cd} can
+be close to 0 (an inflated statistic) or negative whatever the
+likelihood ratio; the 2001 correction is not valid then. The
+Satorra-Bentler (2010) test, which evaluates the larger model's scaling at
+the restricted estimates, is reported instead (in \code{\link[=anova.mofia]{anova.mofia()}} too),
+with a note. If it is not available (scaling not positive, or the
+information at the restricted estimates singular), there is no p-value
+(\code{reason} \code{"sb2010_unavailable"}). The unscaled test (\code{scaled = FALSE})
+is unchanged.
 }
 \examples{
 data(parabelief)
