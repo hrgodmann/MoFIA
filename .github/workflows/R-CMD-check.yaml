@@ -1,6 +1,7 @@
 # R CMD check --as-cran on Linux, macOS and Windows (r-lib/actions, standard setup).
 # The tests run as on CRAN (NOT_CRAN unset); the slow, platform-sensitive tests are skipped there. The extended
-# tests (review and audit regression tests, skipped on CRAN for time) do run here: MOFIA_EXTENDED_TESTS=true.
+# tests (review and audit regression tests and the slowest test files, skipped on CRAN for time) do run here:
+# MOFIA_EXTENDED_TESTS=true.
 on:
   push:
     branches: [main]

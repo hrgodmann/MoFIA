@@ -2,6 +2,8 @@
 # item's design on the informative rows, tests that involve flagged parameters, likelihood-ratio and score tests of a
 # separated fit, and the diagnostics of extreme estimates and small groups (S4).
 
+skip_extended_on_cran()                 # see helper-extended.R
+
 sep_data <- function(seed = 1, N = 600) {
   ord <- function(a, tau) findInterval(a + stats::rlogis(length(a)), tau)
   set.seed(seed); z <- rep(0:1, each = N / 2); eta <- stats::rnorm(N, .3 * z)

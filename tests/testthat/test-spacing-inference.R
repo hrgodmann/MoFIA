@@ -1,4 +1,7 @@
 # Inference for ordinal spacing DIF. Generate from cutpoints directly.
+
+skip_extended_on_cran()                 # see helper-extended.R
+
 spacing_example <- function(n = 500) {
   set.seed(338)
   g <- rep(0:1, length.out = n)

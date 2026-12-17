@@ -1,6 +1,8 @@
 # The 'anchors' argument of mofia_model(), the selection of moderation effects in mofia_wald() by item, factor,
 # moderator and type, and the labels of summary() in the Wald print and in tidy().
 
+skip_extended_on_cran()                 # see helper-extended.R
+
 ub4 <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")
 syn4 <- "UB =~ SpiritsGhosts + GnomesElves + Aliens + DevilPossession"
 free <- setdiff(ub4, "SpiritsGhosts")

@@ -1,6 +1,8 @@
 # Unusual input, start values, and the methods' handling of names, aliased tests and plots (code review of main at
 # d9713f6, smaller items).
 
+skip_extended_on_cran()                 # see helper-extended.R
+
 ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession", "Sorcery", "HauntedPlaces")
 cont_data <- function(n = 400, seed = 1) {
   set.seed(seed); x <- stats::rnorm(n); z <- stats::rbinom(n, 1, .5); eta <- stats::rnorm(n, .2 * x)
