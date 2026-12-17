@@ -2,6 +2,8 @@
 # its total residual variance T as the parameter and loads on the residual factor with s sqrt(T / (v + psi)), so that
 # rho = s psi / (v + psi) for every kind of pair (see .rescor_member).
 
+skip_extended_on_cran()                 # see helper-extended.R
+
 # one factor, items y1..y5 of the given types ("c" continuous, "o" ordinal, 4 categories), moderator x; the pair
 # (y1, y2) has a residual dependence through r
 sim_mixed <- function(types, N = 400, seed = 1, r_load = 0.6, miss = 0) {

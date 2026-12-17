@@ -1,6 +1,8 @@
 # Factor scores: EAP (default) and Warm's weighted likelihood estimates (WLE; Bartlett scores with only continuous
 # items), checked against mirt and against an independently specified WLE equation.
 
+skip_extended_on_cran()                 # see helper-extended.R
+
 # category probabilities of a graded item and their first two derivatives in eta, in closed form (checked against
 # numerical derivatives below): P(Y > k) = 1 - F(t_k), t_k = tau_k - shift - lam eta, has derivative lam f(t_k) and
 # second derivative -lam^2 f'(t_k)

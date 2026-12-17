@@ -1,6 +1,8 @@
 # Residual correlations (rescor): specification checks, the bound psi >= 0, the exact score at psi = 0, and the
 # methods that must keep or hide the residual factor.
 
+skip_extended_on_cran()                 # see helper-extended.R
+
 # one factor with p ordinal items (4 categories) and a residual correlation between y1 and y2; simulated by
 # mofia_simulate() from the model with the pair
 sim_rescor <- function(N = 500, p = 5, psi = 1.2, sign = 1, seed = 1, link = "logit") {
