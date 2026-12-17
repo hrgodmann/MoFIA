@@ -1,6 +1,8 @@
 # Regression tests for the pre-CRAN statistical audit of 276c493 (tempAI/statistical-audit-276c493/REPORT.md,
 # findings A1-A5; the data and models are those of its replay.R).
 
+skip_extended_on_cran()                 # see helper-extended.R
+
 quiet_a <- function(expr) suppressMessages(suppressWarnings(expr))
 items_a <- paste0("y", 1:5)
 

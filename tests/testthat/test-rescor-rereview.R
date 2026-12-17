@@ -2,6 +2,8 @@
 # (findings R1, R2, R5 and R6; tempAI/code-rereview-continuous-rescor-20261215/REVIEW.md). R3 and R7 are tested in
 # test-rescor-continuous.R and test-rescor-review.R.
 
+skip_extended_on_cran()                 # see helper-extended.R
+
 quiet2 <- function(expr) suppressMessages(suppressWarnings(expr))
 exact_rows <- function(n, V) {
   X <- scale(matrix(stats::rnorm(n * nrow(V)), n), scale = FALSE)

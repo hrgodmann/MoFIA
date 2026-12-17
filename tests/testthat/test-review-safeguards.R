@@ -1,6 +1,8 @@
 # Regression tests for the final review of the Pfadt review fixes (December 2026): WLE root search, score-test
 # testability, fit status, separation, multistart bookkeeping, LR nesting, predictions and the invariance helper.
 
+skip_extended_on_cran()                 # see helper-extended.R
+
 # a fixed-parameter object for scores (no fitting): the scores need only coefficients, model and link
 fixed_fit <- function(m, cf, link) structure(list(coefficients = cf[m$par$name], model = m, link = link), class = "mofia")
 all_patterns <- function(k) { g <- as.data.frame(expand.grid(rep(list(0:1), k))); names(g) <- paste0("i", 1:k); g }
