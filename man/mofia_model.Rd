@@ -33,7 +33,8 @@ mofia_model(
   cor_mod,
   resvar_mod,
   threshold_spacing = c("constant", "linear", "loglinear"),
-  spacing_moderation = NULL
+  spacing_moderation = NULL,
+  cluster = NULL
 )
 }
 \arguments{
@@ -149,6 +150,28 @@ selected item and moderator contributes one slope for every gap.
 \code{\link[=mofia_invariance]{mofia_invariance()}} has the opposite default: there the anchors' gaps
 vary too, and an anchor keeps only its loading and average threshold
 invariant.}
+
+\item{cluster}{Clustered data (e.g. students in schools): the name of a
+column of \code{data}, or a vector with one value per row of \code{data}, that
+identifies the clusters. The model and its likelihood stay those of
+independent cases, so on the same fitted cases the estimates do not
+change (cases with a missing cluster value are removed, which can change
+the fitted cases). Every case contributes once, so larger clusters weigh
+more; the model does not separate within- and between-cluster structures.
+The robust (MLR) standard errors, the Satorra-Bentler tests of
+\code{\link[=mofia_lrt]{mofia_lrt()}}, and the MLR versions of \code{\link[=mofia_wald]{mofia_wald()}} and
+\code{\link[=mofia_score_test]{mofia_score_test()}} then treat the clusters, not the cases, as
+independent (Muthén & Satorra, 1995; as \code{TYPE = COMPLEX} in Mplus): the
+sandwich uses the covariance of the cluster sums of the per-person scores,
+times \eqn{G/(G-1)} for \eqn{G} clusters. This covariance has rank at most
+\eqn{G-1}, so a joint test of \eqn{q} parameters needs more than \eqn{q}
+clusters (otherwise it is not computed), and with at most as many
+clusters as free parameters a warning is given. With few clusters (fewer
+than about 50) the robust standard errors tend to be too small. ML
+(model-based) standard errors and tests, MLF standard errors (not
+computed) and the unscaled likelihood ratio test assume independent cases,
+as do the factor scores of \code{\link[=predict.mofia]{predict.mofia()}} and the data simulated by
+\code{\link[=mofia_simulate]{mofia_simulate()}}.}
 }
 \value{
 An object of class \code{mofia_model}. Among its components:
@@ -161,9 +184,14 @@ and errors of class \code{"mofia_spacing_error"} carry the diagnostics in
 \verb{$issues}.}
 \item{\code{cases}}{Which input rows were fitted: \code{index} (positions in
 \code{data}, in the order of the fitted cases), \code{names} (their row names),
-\code{n_input} (rows of \code{data}), \code{excluded_moderator} and
-\code{excluded_response} (positions of the cases removed for missing
-moderator values and for having no observed item response).}
+\code{n_input} (rows of \code{data}), \code{excluded_moderator}, \code{excluded_cluster}
+and \code{excluded_response} (positions of the cases removed for missing
+moderator values, for a missing cluster value and for having no
+observed item response).}
+\item{\code{cluster}}{With clustered data: \code{name} (the column, or
+\code{"cluster"} for a vector), \code{id} (the cluster of each fitted case, as
+integers 1 to \code{G}), \code{G} (the number of clusters) and \code{sizes} (the
+number of fitted cases per cluster); otherwise \code{NULL}.}
 \item{\code{rescor}}{For a residual correlation: the items, the sign, the factor
 (\code{on}), the pure anchors and the number of cases that observe both items
 and two pure anchors (\code{n_quartet}); otherwise \code{NULL}.}

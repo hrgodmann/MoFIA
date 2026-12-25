@@ -27,6 +27,10 @@
 #'   `newdata` and `X`, the moderator variables of the model's data are used
 #'   and returned on their original scale. The simulated factor scores are
 #'   attached as attribute `"eta"`, the design matrix used as attribute `"X"`.
+#'   Cases are simulated independently from the fitted model, also for a
+#'   model with clustered data (see `cluster` in [mofia_model()]): no cluster
+#'   effects are generated and the cluster column is not returned, so such
+#'   data do not reproduce the dependence within clusters.
 #' @examples
 #' data(parabelief)
 #' ub <- c("SpiritsGhosts", "GnomesElves", "Aliens", "DevilPossession")

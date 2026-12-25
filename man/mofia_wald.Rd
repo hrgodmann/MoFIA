@@ -27,7 +27,10 @@ mofia_wald(
 \code{"Aliens ~ Male"}, \code{"UB =~ Aliens x Age"}); or (with \code{regex = TRUE}) a
 regular expression matching the names, e.g. \verb{"^beta\\\[DevilPossession,"}.}
 
-\item{se}{Covariance type: \code{"MLR"} (default), \code{"ML"} or \code{"MLF"}.}
+\item{se}{Covariance type: \code{"MLR"} (default), \code{"ML"} or \code{"MLF"}. With
+clustered data (see \code{cluster} in \code{\link[=mofia_model]{mofia_model()}}) MLR is cluster-robust
+and needs more clusters than tested parameters, ML assumes independent
+cases (with a warning), and MLF is not available.}
 
 \item{information}{\code{"default"} (exact), \code{"reduced"} or \code{"exact"}; see \code{\link[=mofia]{mofia()}}.}
 

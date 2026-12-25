@@ -300,6 +300,27 @@
 #'   [mofia_invariance()] has the opposite default: there the anchors' gaps
 #'   vary too, and an anchor keeps only its loading and average threshold
 #'   invariant.
+#' @param cluster Clustered data (e.g. students in schools): the name of a
+#'   column of `data`, or a vector with one value per row of `data`, that
+#'   identifies the clusters. The model and its likelihood stay those of
+#'   independent cases, so on the same fitted cases the estimates do not
+#'   change (cases with a missing cluster value are removed, which can change
+#'   the fitted cases). Every case contributes once, so larger clusters weigh
+#'   more; the model does not separate within- and between-cluster structures.
+#'   The robust (MLR) standard errors, the Satorra-Bentler tests of
+#'   [mofia_lrt()], and the MLR versions of [mofia_wald()] and
+#'   [mofia_score_test()] then treat the clusters, not the cases, as
+#'   independent (Muthén & Satorra, 1995; as `TYPE = COMPLEX` in Mplus): the
+#'   sandwich uses the covariance of the cluster sums of the per-person scores,
+#'   times \eqn{G/(G-1)} for \eqn{G} clusters. This covariance has rank at most
+#'   \eqn{G-1}, so a joint test of \eqn{q} parameters needs more than \eqn{q}
+#'   clusters (otherwise it is not computed), and with at most as many
+#'   clusters as free parameters a warning is given. With few clusters (fewer
+#'   than about 50) the robust standard errors tend to be too small. ML
+#'   (model-based) standard errors and tests, MLF standard errors (not
+#'   computed) and the unscaled likelihood ratio test assume independent cases,
+#'   as do the factor scores of [predict.mofia()] and the data simulated by
+#'   [mofia_simulate()].
 #' @param loading_mod,threshold_mod,mean_mod,var_mod,cor_mod,resvar_mod
 #'   Deprecated names of `loading_moderation`, `threshold_moderation`,
 #'   `mean_moderation`, `var_moderation`, `cor_moderation` and
@@ -315,9 +336,14 @@
 #'       `$issues`.}
 #'     \item{`cases`}{Which input rows were fitted: `index` (positions in
 #'       `data`, in the order of the fitted cases), `names` (their row names),
-#'       `n_input` (rows of `data`), `excluded_moderator` and
-#'       `excluded_response` (positions of the cases removed for missing
-#'       moderator values and for having no observed item response).}
+#'       `n_input` (rows of `data`), `excluded_moderator`, `excluded_cluster`
+#'       and `excluded_response` (positions of the cases removed for missing
+#'       moderator values, for a missing cluster value and for having no
+#'       observed item response).}
+#'     \item{`cluster`}{With clustered data: `name` (the column, or
+#'       `"cluster"` for a vector), `id` (the cluster of each fitted case, as
+#'       integers 1 to `G`), `G` (the number of clusters) and `sizes` (the
+#'       number of fitted cases per cluster); otherwise `NULL`.}
 #'     \item{`rescor`}{For a residual correlation: the items, the sign, the factor
 #'       (`on`), the pure anchors and the number of cases that observe both items
 #'       and two pure anchors (`n_quartet`); otherwise `NULL`.}
@@ -411,7 +437,8 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
                         continuous = NULL, resvar_moderation = NULL, standardize = FALSE,
                         sparse = 5, experimental_cor = FALSE, rescor = NULL, model = NULL, anchors = NULL,
                         loading_mod, threshold_mod, mean_mod, var_mod, cor_mod, resvar_mod,
-                        threshold_spacing = c("constant", "linear", "loglinear"), spacing_moderation = NULL) {
+                        threshold_spacing = c("constant", "linear", "loglinear"), spacing_moderation = NULL,
+                        cluster = NULL) {
   cov_param <- match.arg(cov_param); identification <- match.arg(identification)
   threshold_spacing <- match.arg(threshold_spacing)
   # the names before 0.2 (`threshold_mod` etc.): still accepted, with a deprecation warning
@@ -480,15 +507,22 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
   if (length(miss)) stop("Not in the data: ", paste(miss, collapse = ", "))
   nax <- if (length(mvars)) !stats::complete.cases(data[, mvars, drop = FALSE]) else rep(FALSE, n_input)
   if (any(nax)) warning(sum(nax), " case(s) with missing moderator values removed.", call. = FALSE)
+  cl <- .cluster_values(cluster, data)
+  nacl <- if (is.null(cl)) rep(FALSE, n_input) else !nax & is.na(cl$values)
+  if (any(nacl)) warning(sum(nacl), " case(s) with a missing cluster value removed.", call. = FALSE)
   # cases without any observed item response carry no information
-  empty <- !nax & rowSums(!is.na(as.matrix(data[, items, drop = FALSE]))) == 0
+  empty <- !nax & !nacl & rowSums(!is.na(as.matrix(data[, items, drop = FALSE]))) == 0
   if (any(empty))
     warning(sum(empty), " case(s) without any observed item response removed (they carry no information).", call. = FALSE)
-  keep <- !nax & !empty
-  if (!any(keep)) stop(if (all(nax)) "No cases with complete moderator values." else "No cases with observed item responses.")
+  keep <- !nax & !nacl & !empty
+  if (!any(keep)) stop(if (all(nax)) "No cases with complete moderator values."
+                       else if (all(nax | nacl)) "No cases with a cluster value."
+                       else "No cases with observed item responses.")
   data <- data[keep, , drop = FALSE]
   cases <- list(index = unname(which(keep)), names = input_names[keep], n_input = n_input,
-                excluded_moderator = unname(which(nax)), excluded_response = unname(which(empty)))
+                excluded_moderator = unname(which(nax)), excluded_cluster = unname(which(nacl)),
+                excluded_response = unname(which(empty)))
+  cluster <- .cluster_spec(cl, keep)
 
   # ---- moderators: columns or a formula; standardization ----
   des <- .moderator_design(data, moderators, standardize)
@@ -785,7 +819,8 @@ mofia_model <- function(data, items = NULL, moderators = NULL, loadings = NULL, 
                  cor_mod = cor_mod, pairs = pairs, npair = npair, cov_param = cov_param,
                  identification = identification, markers = mk_idx, cont = cont, resvar_mod = rm_,
                  experimental_cor = isTRUE(experimental_cor), design = des$design, moddata = moddata, par = pt,
-                 cases = cases, identification_issues = id_issues, rescor = rc, separation = separation),
+                 cases = cases, identification_issues = id_issues, rescor = rc, separation = separation,
+                 cluster = cluster),
             class = "mofia_model")
 }
 
@@ -1778,6 +1813,7 @@ mofia_drop <- function(model, drop) {
   k <- names(args) %in% names(dep); names(args)[k] <- dep[names(args)[k]]
   new <- suppressWarnings(do.call(mofia_model, args))
   new$design <- model$design; new$moddata <- model$moddata; new$cases <- model$cases
+  new$cluster <- model$cluster                       # the same fitted cases, so the same clusters
   new
 }
 
@@ -1790,6 +1826,8 @@ print.mofia_model <- function(x, ...) {
               paste(if (is.null(x$rescor)) x$factors else x$factors[-x$rescor$factor], collapse = ", ")))
   cat(sprintf("  moderators: %s\n", if (x$Q) paste(x$moderators, collapse = ", ") else "none"))
   if (length(x$design$scaling)) cat(sprintf("  standardized: %s\n", paste(names(x$design$scaling), collapse = ", ")))
+  if (!is.null(cl <- x$cluster))
+    cat(sprintf("  clustered by %s: %d clusters of %d to %d cases\n", cl$name, cl$G, min(cl$sizes), max(cl$sizes)))
   cat(sprintf("  identification: %s; %d free parameters\n", x$identification, nrow(x$par)))
   if (any(x$spacing_mod)) cat(sprintf("  threshold spacing: %s (centered on the average threshold)\n", x$threshold_spacing))
   if (length(sp <- .spacing_only_items(x)))

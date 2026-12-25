@@ -106,7 +106,12 @@ The calibration study above did not include spacing tests.
 
 Let \eqn{U_a} be the score of the candidate parameters at the restricted
 estimates, \eqn{A} the observed information of the extended model and
-\eqn{B} the outer product of the per-person scores. The model-based statistic
+\eqn{B} the outer product of the per-person scores. With clustered data (see
+\code{cluster} in \code{\link[=mofia_model]{mofia_model()}}) the robust version uses instead the covariance
+of the cluster sums of the scores, and a joint test of \eqn{q} parameters
+needs more than \eqn{q} clusters (otherwise its robust statistic is \code{NA},
+with the reason); which candidates are testable, the model-based statistic
+and the EPC do not depend on the clustering. The model-based statistic
 is \eqn{\tilde U_a' M^{-1} \tilde U_a} with \eqn{M = A_{aa} - A_{a0}A_{00}^{-1}A_{0a}}
 and \eqn{\tilde U_a = U_a - A_{a0}A_{00}^{-1}U_0} (\eqn{U_0 \approx 0}). The robust
 version (Boos, 1992) replaces \eqn{M} by the variance of \eqn{\tilde U_a}

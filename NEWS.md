@@ -1,3 +1,21 @@
+# MoFIA (development version)
+
+## New features
+
+* Clustered data: `mofia_model(cluster = )` takes a column (or a vector) that
+  identifies clusters, e.g. students in schools. On the same fitted cases the
+  estimates do not change (cases with a missing cluster value are removed).
+  The robust (MLR) standard errors, the Satorra-Bentler tests of `mofia_lrt()`
+  (2001 and 2010) and the MLR versions of `mofia_wald()` and
+  `mofia_score_test()` then use the covariance of the cluster sums of the
+  per-person scores, times G/(G - 1), as Mplus does with `TYPE = COMPLEX`
+  (Muthén & Satorra, 1995). A joint cluster-robust test of q parameters needs
+  more than q clusters and is otherwise not computed; a fit with no more
+  clusters than free parameters warns. MLF standard errors are not available,
+  and ML-based tests and the unscaled likelihood ratio test (also in `anova()`
+  and `mofia_invariance()`) warn that they assume independent cases. Both
+  models of a likelihood ratio test need the same clustering.
+
 # MoFIA 0.2.0
 
 ## Statistical audit fixes (pre-CRAN)
