@@ -6,13 +6,14 @@
 # name of 'data' or a vector with one value per row.
 .cluster_values <- function(cluster, data) {
   if (is.null(cluster)) return(NULL)
+  name <- "cluster"
   if (is.character(cluster) && length(cluster) == 1 && nrow(data) != 1) {
     if (!cluster %in% names(data)) stop(sprintf("The cluster variable '%s' is not in the data.", cluster), call. = FALSE)
-    return(list(name = cluster, values = data[[cluster]]))
+    name <- cluster; cluster <- data[[cluster]]
   }
   if (is.list(cluster) || !is.null(dim(cluster)) || length(cluster) != nrow(data))
     stop("'cluster' must be the name of a column of 'data' or a vector with one value per row of 'data'.", call. = FALSE)
-  list(name = "cluster", values = cluster)
+  list(name = name, values = cluster)
 }
 
 # The clustering of the fitted cases ('keep'): name, cluster index per case (1..G, in order of appearance), G and the
@@ -27,8 +28,8 @@
 }
 
 # The meat of the sandwich: the cross-product of the per-person scores S (cases x parameters), or with clustered data
-# the covariance of their cluster sums, centered at their mean, times G/(G - 1) (the survey variance of the total
-# score). Mplus does the same: at a point that is not a maximum, e.g. the restricted estimates of the Satorra-Bentler
+# the cross-product of their cluster sums, centered at their mean, times G/(G - 1) (the survey variance of the total
+# score; G times their sample covariance). Mplus does the same: at a point that is not a maximum, e.g. the restricted estimates of the Satorra-Bentler
 # (2010) test, it centers the cluster sums (TYPE = COMPLEX) but not the per-person scores (TYPE = GENERAL), checked
 # with its zero-iteration evaluation (review of 25 Dec 2026). At a maximum the scores sum to 0 and centering changes
 # nothing. With centering the meat has rank at most G - 1.

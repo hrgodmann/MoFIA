@@ -99,6 +99,22 @@ test_that("joint cluster-robust tests need more clusters than tested parameters;
   expect_true(all(is.na(s1$statistic[big])))
   expect_true(all(grepl("needs more than 2 clusters", s1$reason[big])))
   expect_warning(mofia_score_test(f, se = "ML"), "assume independent cases")
+  # printed as a missing robust statistic, not as separation or an untestable effect
+  out <- capture.output(print(s1, n = Inf))
+  expect_true(any(startsWith(out, "No robust statistic: a joint cluster-robust test of 2 parameters needs more than 2")))
+  expect_false(any(grepl("separation", out, fixed = TRUE)))
+  expect_false(any(startsWith(out, "NA: cannot be tested")))
+})
+
+test_that("clusters with the same score sums give no robust score statistic, not an arbitrarily large one", {
+  d <- sim_clustered(G = 10, m = 8, seed = 10)
+  d <- d[rep(seq_len(nrow(d)), 20), ]; d$school <- rep(1:20, each = 80)   # 20 copies of the same cluster
+  f <- mofia(mofia_model(d, items = paste0("y", 1:5), continuous = TRUE, moderators = "x",
+                         mean_moderation = FALSE, var_moderation = FALSE, cluster = "school"))
+  s <- mofia_score_test(f, candidates = "beta[y5,x]")
+  expect_true(is.na(s$statistic))
+  expect_match(s$reason, "no variation between them", fixed = TRUE)
+  expect_true(is.finite(s$statistic_ML))                      # the model-based statistic does not need it
 })
 
 test_that("anova() and mofia_invariance() warn that the unscaled tests assume independent cases", {
@@ -138,6 +154,8 @@ test_that("a column name and a vector give the same clustering", {
   expect_error(clustered_model(d, cluster = "nope"), "not in the data")
   expect_error(clustered_model(d, cluster = 1:3), "one value per row")
   expect_error(clustered_model(d, cluster = rep(1, nrow(d))), "at least two clusters")
+  d$pair <- cbind(d$school, d$school)                         # a matrix column
+  expect_error(clustered_model(d, cluster = "pair"), "one value per row")
 })
 
 test_that("cases with a missing cluster value are removed", {

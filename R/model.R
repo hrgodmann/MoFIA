@@ -311,10 +311,11 @@
 #'   [mofia_lrt()], and the MLR versions of [mofia_wald()] and
 #'   [mofia_score_test()] then treat the clusters, not the cases, as
 #'   independent (Muthén & Satorra, 1995; as `TYPE = COMPLEX` in Mplus): the
-#'   sandwich uses the covariance of the cluster sums of the per-person scores,
-#'   times \eqn{G/(G-1)} for \eqn{G} clusters. This covariance has rank at most
-#'   \eqn{G-1}, so a joint test of \eqn{q} parameters needs more than \eqn{q}
-#'   clusters (otherwise it is not computed), and with at most as many
+#'   meat of the sandwich is the cross-product of the cluster sums of the
+#'   per-person scores, centered at their mean, times \eqn{G/(G-1)} for \eqn{G}
+#'   clusters. It has rank at most \eqn{G-1}, so a joint Wald or score test of
+#'   \eqn{q} parameters needs more than \eqn{q} clusters (otherwise its robust
+#'   version is not computed), and with at most as many
 #'   clusters as free parameters a warning is given. With few clusters (fewer
 #'   than about 50) the robust standard errors tend to be too small. ML
 #'   (model-based) standard errors and tests, MLF standard errors (not
