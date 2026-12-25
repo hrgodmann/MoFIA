@@ -321,7 +321,9 @@
 #'   (model-based) standard errors and tests, MLF standard errors (not
 #'   computed) and the unscaled likelihood ratio test assume independent cases,
 #'   as do the factor scores of [predict.mofia()] and the data simulated by
-#'   [mofia_simulate()].
+#'   [mofia_simulate()]. AIC and BIC are not adjusted either: they treat the
+#'   cases as independent, and BIC uses the number of cases, not of clusters,
+#'   as its sample size (`print()` and [anova.mofia()] note this).
 #' @param loading_mod,threshold_mod,mean_mod,var_mod,cor_mod,resvar_mod
 #'   Deprecated names of `loading_moderation`, `threshold_moderation`,
 #'   `mean_moderation`, `var_moderation`, `cor_moderation` and

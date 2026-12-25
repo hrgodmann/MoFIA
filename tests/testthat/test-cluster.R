@@ -182,6 +182,20 @@ test_that("likelihood ratio tests use the clusters and need the same clustering 
   expect_true(attr(t_cl, "clustered")); expect_false(attr(t_ind, "clustered"))
 })
 
+test_that("AIC and BIC are not adjusted for the clustering, and print() and anova() say so", {
+  d <- sim_clustered(seed = 5)
+  small <- function(...) mofia_model(d, loadings = list(f = paste0("y", 1:5)), moderators = c("x", "w"),
+                                     threshold_moderation = list(y3 = c("x", "w")), continuous = TRUE, ...)
+  f0 <- mofia(small()); f1 <- mofia(clustered_model(d))
+  g0 <- mofia(small(cluster = "school")); g1 <- mofia(clustered_model(d, cluster = "school"))
+  expect_equal(c(AIC(g1), BIC(g1)), c(AIC(f1), BIC(f1)))
+  expect_equal(BIC(g1), -2 * g1$loglik + g1$npar * log(nrow(d)))     # the number of cases, not of clusters
+  expect_output(print(g1), "AIC and BIC ignore the clustering by school")
+  expect_false(any(grepl("ignore the clustering", capture.output(print(f1)))))
+  expect_true(any(grepl("AIC and BIC ignore the clustering", capture.output(print(anova(g0, g1))))))
+  expect_false(any(grepl("ignore the clustering", capture.output(print(anova(f0, f1))))))
+})
+
 test_that("a non-positive 2001 scaling points to the 2010 test, not the unscaled one, with clustered data", {
   ind <- MoFIA:::.cd_note(100, 1, 1.5, 1.4, -2)
   cl <- MoFIA:::.cd_note(100, 1, 1.5, 1.4, -2, clustered = TRUE)

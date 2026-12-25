@@ -15,7 +15,9 @@
   clusters than free parameters warns. MLF standard errors are not available,
   and ML-based tests and the unscaled likelihood ratio test (also in `anova()`
   and `mofia_invariance()`) warn that they assume independent cases. Both
-  models of a likelihood ratio test need the same clustering.
+  models of a likelihood ratio test need the same clustering. AIC and BIC are
+  not adjusted (they treat the cases as independent, and BIC uses the number
+  of cases as its sample size); `print()` and `anova()` note this.
 
 # MoFIA 0.2.0
 

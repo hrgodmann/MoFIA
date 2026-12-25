@@ -172,7 +172,9 @@ than about 50) the robust standard errors tend to be too small. ML
 (model-based) standard errors and tests, MLF standard errors (not
 computed) and the unscaled likelihood ratio test assume independent cases,
 as do the factor scores of \code{\link[=predict.mofia]{predict.mofia()}} and the data simulated by
-\code{\link[=mofia_simulate]{mofia_simulate()}}.}
+\code{\link[=mofia_simulate]{mofia_simulate()}}. AIC and BIC are not adjusted either: they treat the
+cases as independent, and BIC uses the number of cases, not of clusters,
+as its sample size (\code{print()} and \code{\link[=anova.mofia]{anova.mofia()}} note this).}
 }
 \value{
 An object of class \code{mofia_model}. Among its components:
