@@ -7,7 +7,9 @@
 #' what to set and what to do about the result, see [mofia()].
 #'
 #' @section Standard errors:
-#' Three kinds are computed: `"ML"` (inverse observed information), `"MLR"`
+#' Three kinds are computed (with clustered data, see `cluster` in
+#' [mofia_model()], MLR is cluster-robust and MLF is not computed): `"ML"`
+#' (inverse observed information), `"MLR"`
 #' (robust sandwich, the default in [summary.mofia()]) and `"MLF"` (outer
 #' product of the per-person scores, valid only for a correctly specified
 #' model). ML and MLR use the observed information, by default the full
@@ -729,6 +731,8 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
                         paste(.heywood_label(res), collapse = ", "),
                         paste(res$heywood_parameters$parameter, collapse = ", "),
                         if (nrow(res$heywood_parameters) == 1) "has" else "have"), call. = FALSE)
+      # the warnings of the first fit were kept back: the boundary fit's own count of free parameters decides
+      if (identical(outcome, "boundary")) .cluster_warning(model, res$npar_free)
       fit <- res
     }
   }
@@ -1952,7 +1956,7 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   if (!is.null(Ti)) { H <- t(Ti) %*% H %*% Ti; Cc <- t(Ti) %*% Cc %*% Ti; S <- S %*% Ti }
   pad <- function(V) { V <- back(V); if (is.null(V)) return(NULL); if (np_free == np) return(V)
                        F <- matrix(0, np, np, dimnames = dn_all); F[free, free] <- V; F }
-  B <- crossprod(S); dimnames(B) <- dn
+  B <- .meat(S, model); dimnames(B) <- dn            # cluster sums of the scores with clustered data (see .meat)
   I_exact <- -H
   I_red <- -H + Cc
   g <- colSums(S)
@@ -2074,9 +2078,11 @@ mofia <- function(model, link = c("logit", "probit"), nq = NULL, start = NULL, c
   red <- .info_inverse(I_red[use, use, drop = FALSE], scale = sqrt(abs(diag(I_exact)))[use])
   fit$vcov <- list(exact = list(ML = pad(sub(ex$inverse)), MLR = pad(sub(sandwich(ex)))),
                    reduced = if (is.null(red$inverse)) NULL else list(ML = pad(sub(red$inverse)), MLR = pad(sub(sandwich(red)))),
-                   MLF = pad(sub(.info_inverse(Bu)$inverse)))
+                   # the outer product of the scores estimates the information only for independent cases
+                   MLF = if (is.null(model$cluster)) pad(sub(.info_inverse(Bu)$inverse)))
   fit$scaling <- c(exact = trace_AB(ex), reduced = trace_AB(red))
   fit$npar_free <- length(use)               # scaling * npar_free = trace over the free parameters (for SB tests)
+  if (check) .cluster_warning(model, length(use))
   fit$information <- "exact"
   fit$se_conditional <- if (length(held)) hw_pars
   fit$newton_decrement <- if (is.null(ex$inverse)) NA_real_ else { gs <- g[use] / ex$s; 0.5 * sum(gs * (ex$Cinv %*% gs)) }

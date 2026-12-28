@@ -10,7 +10,9 @@ what to set and what to do about the result, see \code{\link[=mofia]{mofia()}}.
 }
 \section{Standard errors}{
 
-Three kinds are computed: \code{"ML"} (inverse observed information), \code{"MLR"}
+Three kinds are computed (with clustered data, see \code{cluster} in
+\code{\link[=mofia_model]{mofia_model()}}, MLR is cluster-robust and MLF is not computed): \code{"ML"}
+(inverse observed information), \code{"MLR"}
 (robust sandwich, the default in \code{\link[=summary.mofia]{summary.mofia()}}) and \code{"MLF"} (outer
 product of the per-person scores, valid only for a correctly specified
 model). ML and MLR use the observed information, by default the full

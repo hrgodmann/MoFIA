@@ -311,8 +311,9 @@
   th <- map$full(ff$phi); nm <- names(th)
   I <- -.face_hess_fine(ff$phi, map, m, ff$hess); info <- .info_inverse(I, tol = .zero_tol)   # ff$hess: at ff$phi
   S <- .face_grad(ff$phi, map, m, per_person = TRUE); colnames(S) <- names(ff$phi)
-  B <- crossprod(S); g <- colSums(S)
-  Vphi <- list(ML = info$inverse, MLR = info$inverse %*% B %*% info$inverse, MLF = .info_inverse(B)$inverse)
+  B <- .meat(S, m); g <- colSums(S)                   # cluster sums of the scores with clustered data
+  Vphi <- list(ML = info$inverse, MLR = info$inverse %*% B %*% info$inverse,
+               MLF = if (is.null(m$cluster)) .info_inverse(B)$inverse)
   # the parameters at the boundary, and the free coordinate that a parameter equals (omega0 of an item whose other
   # group is coded 0 is that group's log variance)
   hp <- NULL; same <- stats::setNames(map$free, map$free)

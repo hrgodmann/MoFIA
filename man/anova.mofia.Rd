@@ -44,7 +44,9 @@ be in the larger one, with the same identification, markers and every
 loading of the smaller model also in the larger one; otherwise the
 comparison stops (see \code{check_nested}). The test is only valid for truly
 nested models. A pair whose larger model has a clearly lower
-log-likelihood gets no test and a warning.
+log-likelihood gets no test and a warning. With clustered data (\code{cluster}
+in \code{\link[=mofia_model]{mofia_model()}}), AIC and BIC treat the cases as independent, and BIC
+uses the number of cases as its sample size; a note says so.
 The scaling of the scaled test (column \code{Scaling}, \code{cd} of \code{\link[=mofia_lrt]{mofia_lrt()}})
 can be small or negative when the restricted model fits much worse (far
 from the null hypothesis): the scaled statistic is then inflated, or it

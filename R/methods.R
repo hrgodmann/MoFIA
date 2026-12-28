@@ -42,6 +42,8 @@ vcov.mofia <- function(object, se = c("MLR", "ML", "MLF"), information = c("defa
   se <- match.arg(se)
   if (is.null(object$vcov))
     stop("No standard errors available: ", object$se_note %||% "the model was fitted with compute_se = FALSE", ".", call. = FALSE)
+  if (se == "MLF" && !is.null(object$model$cluster))
+    stop("MLF standard errors assume independent cases; with clustered data, use se = \"MLR\".", call. = FALSE)
   info <- if (se == "MLF") "MLF" else .info_choice(object, information)
   V <- if (se == "MLF") object$vcov$MLF else object$vcov[[info]][[se]]
   if (is.null(V) && info == "reduced" && !is.null(object$boundary))
@@ -84,7 +86,8 @@ print.mofia <- function(x, digits = 3, ...) {
   if (any(m$par$block == "gap"))
     cat(sprintf("  Threshold spacing varies by moderator (%s) for %s.\n", m$threshold_spacing,
                 paste(m$items[rowSums(m$spacing_mod) > 0], collapse = ", ")))
-  cat(sprintf("  logLik = %.3f, AIC = %.2f, BIC = %.2f\n", x$loglik, stats::AIC(x), stats::BIC(x)))
+  cat(sprintf("  logLik = %.3f, AIC = %.2f, BIC = %.2f%s\n", x$loglik, stats::AIC(x), stats::BIC(x),
+              if (!is.null(m$cluster)) sprintf(" (AIC and BIC ignore the clustering by %s)", m$cluster$name) else ""))
   status <- x$status %||% "ok"
   cat(sprintf("  %s%s\n", if (isTRUE(x$converged)) "Converged" else "NOT converged",
               if (status == "saddle") ": saddle point (information matrix not positive definite)"
@@ -209,6 +212,8 @@ print.mofia <- function(x, digits = 3, ...) {
 #' @export
 summary.mofia <- function(object, se = c("MLR", "ML", "MLF"), information = c("default", "reduced", "exact"), ...) {
   se <- match.arg(se)
+  if (se == "MLF" && !is.null(object$model$cluster))
+    stop("MLF standard errors assume independent cases; with clustered data, use se = \"MLR\".", call. = FALSE)
   th <- object$coefficients
   V <- if (is.null(object$vcov)) NULL else tryCatch(vcov(object, se, information), error = function(e) NULL)
   s <- if (is.null(V)) rep(NA_real_, length(th)) else .se_from_vcov(V)
@@ -244,8 +249,12 @@ summary.mofia <- function(object, se = c("MLR", "ML", "MLF"), information = c("d
 #' @export
 print.summary.mofia <- function(x, digits = 3, ...) {
   print(x$fit)
-  cat(sprintf("\nStandard errors: %s%s\n", x$se_type,
-              if (!is.na(x$information)) sprintf(" (%s information)", x$information) else ""))
+  cl <- x$fit$model$cluster
+  cat(sprintf("\nStandard errors: %s%s%s\n", x$se_type,
+              if (!is.na(x$information)) sprintf(" (%s information)", x$information) else "",
+              if (is.null(cl)) ""
+              else if (x$se_type == "MLR") sprintf(", cluster-robust (%d clusters of %s)", cl$G, cl$name)
+              else sprintf("; they ignore the clustering by %s", cl$name)))
   if (!is.null(x$fit$scaling) && !is.na(x$information))
     cat(sprintf("Robust scaling correction factor: %.4f\n", x$fit$scaling[[x$information]]))
   if (!is.null(x$fit$vcov) && !isTRUE(x$fit$converged))
@@ -444,7 +453,9 @@ print.summary.mofia <- function(x, digits = 3, ...) {
 #'   loading of the smaller model also in the larger one; otherwise the
 #'   comparison stops (see `check_nested`). The test is only valid for truly
 #'   nested models. A pair whose larger model has a clearly lower
-#'   log-likelihood gets no test and a warning.
+#'   log-likelihood gets no test and a warning. With clustered data (`cluster`
+#'   in [mofia_model()]), AIC and BIC treat the cases as independent, and BIC
+#'   uses the number of cases as its sample size; a note says so.
 #'   The scaling of the scaled test (column `Scaling`, `cd` of [mofia_lrt()])
 #'   can be small or negative when the restricted model fits much worse (far
 #'   from the null hypothesis): the scaled statistic is then inflated, or it
@@ -483,6 +494,12 @@ anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "
                     Chisq = NA_real_, Df = NA_real_, Scaling = NA_real_, `Pr(>Chisq)` = NA_real_,
                     row.names = nm, check.names = FALSE)
   notes <- character(0); used10 <- FALSE
+  clustered <- any(vapply(fits, function(f) !is.null(f$model$cluster), TRUE))
+  # the per-test warning of mofia_lrt() is suppressed below, so it is given here once, and kept in the notes
+  if (!scaled && clustered) {
+    msg <- "The unscaled likelihood ratio tests assume independent cases; with clustered data, use scaled = TRUE."
+    warning(msg, call. = FALSE); notes <- c(notes, paste0("Note: ", msg, "\n"))
+  }
   for (i in seq_len(n)[-1]) {
     .lrt_check(fits[[i - 1]], fits[[i]], nm[c(i - 1, i)], warn_separation = c(i == 2, TRUE))   # once per model
     .nest_stop(.nest_why(fits[[i - 1]], fits[[i]]), nm[c(i - 1, i)], check_nested)   # names and structure (audit A2)
@@ -500,7 +517,9 @@ anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "
     if (!is.null(bt)) notes <- c(notes, sprintf("Note ('%s' vs '%s'): %s\n", nm[i - 1], nm[i], bt))
     if (scaled) {
       out$Scaling[i] <- tst$cd
-      note <- if (is.null(tst$reason)) .cd_note(tst$LR, tst$df, tst$c0, tst$c1, tst$cd)
+      note <- if (is.null(tst$reason)) .cd_note(tst$LR, tst$df, tst$c0, tst$c1, tst$cd,
+                                                clustered = !is.null(fits[[i]]$model$cluster),
+                                                sb2010 = !isFALSE(attr(tst, "sb2010_available")))
       if (!is.null(note)) notes <- c(notes, sprintf("Note ('%s' vs '%s'): %s.\n", nm[i - 1], nm[i], note))
       ro <- attr(tst, "rescor_one")       # residual correlation at its bound in one model only: SB2010 (audit A1)
       if (!is.null(ro)) {
@@ -511,6 +530,9 @@ anova.mofia <- function(object, ..., scaled = TRUE, information = c("default", "
     }
   }
   if (!scaled) out$Scaling <- NULL
+  if (clustered)
+    notes <- c(notes, paste("Note: AIC and BIC ignore the clustering: they treat the cases as independent, and BIC",
+                            "uses the number of cases as its sample size.\n"))
   bnd <- nm[vapply(fits, function(f) length(f$at_bound) > 0, TRUE)]
   structure(out, heading = c(if (scaled) sprintf("Scaled likelihood-ratio tests (Satorra-Bentler 2001, MLR%s)\n",
                                                  if (used10) "; 2010 where noted" else "")

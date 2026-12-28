@@ -15,8 +15,10 @@ mofia_scores(object, method = c("EAP", "WLE"))
 A data frame with one row per fitted case (in the order of the
 fitted data) and, per factor, its score and its standard error
 (\verb{<factor>_sd}: the posterior SD for EAP, \eqn{1/\sqrt{I}} for WLE).
-Cases removed by \code{\link[=mofia_model]{mofia_model()}} (missing moderator values, no observed
-response) have no row. The row names are those of the
+Cases removed by \code{\link[=mofia_model]{mofia_model()}} (missing moderator values, a missing
+cluster value, no observed response) have no row. Scores and their
+standard errors are per person, also with clustered data (the clustering
+does not enter them). The row names are those of the
 fitted rows of the original data, and attribute \code{"row_index"} gives their
 positions in it (\code{model$cases}), so scores can be matched to the data by
 index rather than by position. Start from a full-length column of \code{NA}

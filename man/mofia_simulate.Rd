@@ -42,6 +42,10 @@ original coding of the model's data) and the moderators. Without
 \code{newdata} and \code{X}, the moderator variables of the model's data are used
 and returned on their original scale. The simulated factor scores are
 attached as attribute \code{"eta"}, the design matrix used as attribute \code{"X"}.
+Cases are simulated independently from the fitted model, also for a
+model with clustered data (see \code{cluster} in \code{\link[=mofia_model]{mofia_model()}}): no cluster
+effects are generated and the cluster column is not returned, so such
+data do not reproduce the dependence within clusters.
 }
 \description{
 Draws item responses from a model at given parameter values, e.g. for power

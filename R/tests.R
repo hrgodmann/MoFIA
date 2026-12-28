@@ -141,6 +141,9 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
   # calibration is not established and the p-value is withheld (column 'reason')
   breason <- .boundary_reason(fit0, fit1)
   if (!scaled) {
+    if (!is.null(fit1$model$cluster))
+      warning("The unscaled likelihood ratio test assumes independent cases; with clustered data, use scaled = TRUE.",
+              call. = FALSE)
     out <- data.frame(test = "Likelihood ratio", LR = LR, df = df, statistic = LR,
                       p_value = stats::pchisq(LR, df, lower.tail = FALSE))
     if (!is.null(fit1$model$rescor)) out$psi_at_bound <- .bound_label(fit0, fit1)
@@ -222,7 +225,8 @@ mofia_lrt <- function(fit0, fit1, scaled = TRUE, information = c("default", "red
     rownames(out) <- NULL
   }
   structure(out, class = c("mofia_lrt", "data.frame"), boundary = .boundary_text(fit0, fit1), note = note,
-            rescor_one = if (one_bound) list(at = at, available = avail10, why = why10))
+            rescor_one = if (one_bound) list(at = at, available = avail10, why = why10),
+            clustered = !is.null(fit1$model$cluster), sb2010_available = .sb2010_available(fit0, fit1))
 }
 
 # Why the model of 'fit0' cannot be represented in that of 'fit1' (statistical audit, A2), or NULL. Parameter names
@@ -342,7 +346,8 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
   .print_rows(x$test, cols)
   if (scaled) for (i in seq_len(nrow(x))) {
     if ("reason" %in% names(x) && !is.na(x$reason[i])) next      # no p-value for another reason (see below)
-    note <- .cd_note(x$LR[i], x$df[i], x$c0[i], x$c1[i], x$cd[i])
+    note <- .cd_note(x$LR[i], x$df[i], x$c0[i], x$c1[i], x$cd[i], clustered = isTRUE(attr(x, "clustered")),
+                     sb2010 = !isFALSE(attr(x, "sb2010_available")))
     if (!is.null(note)) cat(sprintf("%s: %s.\n", x$test[i], note))
   }
   bt <- attr(x, "boundary")
@@ -350,7 +355,7 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
   nt <- attr(x, "note")                # e.g. the residual correlation at its bound in one model only (audit A1)
   if (!is.null(nt)) cat(nt, "\n", sep = "")
   if (scaled && any(!is.finite(x$cd) | x$cd <= 0) && !any(x$test == "Satorra-Bentler (2010)") &&
-      !any(c("boundary_differs", "boundary_tested") %in% x$reason))
+      !any(c("boundary_differs", "boundary_tested") %in% x$reason) && !isFALSE(attr(x, "sb2010_available")))
     cat("The strictly positive Satorra-Bentler (2010) version is available with sb2010 = TRUE (see ?mofia_lrt).\n")
   invisible(x)
 }
@@ -359,18 +364,29 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
 # large numbers. Far from the null hypothesis (a restricted model that fits much worse) c0 moves, and cd can become
 # small or negative: the scaled statistic is then inflated or has no p-value, although the comparison is a clear
 # rejection. A note with the unscaled test is given when cd is not positive or below half of the smaller of the two
-# scaling factors (a heuristic threshold); NULL otherwise.
-.cd_note <- function(LR, df, c0, c1, cd) {
+# scaling factors (a heuristic threshold); NULL otherwise. With clustered data the unscaled test is not valid (it
+# assumes independent cases), so the note points to the 2010 version instead, or, when that is not available for
+# these fits ('sb2010' FALSE), says that no valid alternative is available.
+.cd_note <- function(LR, df, c0, c1, cd, clustered = FALSE, sb2010 = TRUE) {
   if (!all(is.finite(c(LR, c0, c1)))) return(NULL)
   low <- !is.finite(cd) || cd <= 0
   if (!low && cd >= min(c0, c1) / 2) return(NULL)
-  sprintf(paste0("the scaling cd (%s) is %s the scaling factors of the two models (%.3f and %.3f), as when the ",
-                 "restricted model fits much worse; the scaled statistic is %s. The unscaled likelihood-ratio test ",
-                 "gives LR = %.2f, df = %d, p %s"),
-          if (is.finite(cd)) sprintf("%.3f", cd) else "not finite", if (low) "not positive, unlike" else "far below",
-          c0, c1, if (low) "not defined" else "inflated", LR, as.integer(df),
+  head <- sprintf(paste0("the scaling cd (%s) is %s the scaling factors of the two models (%.3f and %.3f), as when ",
+                         "the restricted model fits much worse; the scaled statistic is %s"),
+                  if (is.finite(cd)) sprintf("%.3f", cd) else "not finite",
+                  if (low) "not positive, unlike" else "far below", c0, c1, if (low) "not defined" else "inflated")
+  if (clustered)
+    return(paste0(head, ". The unscaled likelihood-ratio test assumes independent cases",
+                  if (sb2010) "; with clustered data, use the Satorra-Bentler (2010) version (sb2010 = TRUE)"
+                  else paste0(", and the Satorra-Bentler (2010) version is not available for these fits (a residual ",
+                              "variance at a verified boundary, or nesting not verified), so no valid test is available")))
+  sprintf("%s. The unscaled likelihood-ratio test gives LR = %.2f, df = %d, p %s", head, LR, as.integer(df),
           { p <- stats::pchisq(LR, df, lower.tail = FALSE); if (p < 1e-4) "< 1e-4" else sprintf("= %.3g", p) })
 }
+
+# Whether the Satorra-Bentler (2010) test can be computed for these two fits (see mofia_lrt()): not for a fit with a
+# residual variance at a verified boundary, and only with a verified mapping of the restricted estimates.
+.sb2010_available <- function(fit0, fit1) is.null(fit0$boundary) && is.null(fit1$boundary) && is.null(.nest_why(fit0, fit1))
 
 # which of two fits with a residual correlation have its variance at the bound 0 ("none", "fit0", "fit1", "both"):
 # such comparisons are data-selected; see ?mofia_lrt
@@ -407,6 +423,8 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
   }
   if (is.null(why) && any(!m1$cont) && !identical(fit0$link, fit1$link))
     why <- "they use different links, so their likelihoods are not nested"
+  if (is.null(why) && !identical(m0$cluster$id, m1$cluster$id))
+    why <- "they use different clusters (give both models the same 'cluster', or none)"
   # Names alone cannot detect a change of gap link. At *no* free gap slopes
   # the two forms give identical cutpoints, including for older model objects.
   if (is.null(why) && any(m0$par$block == "gap") &&
@@ -490,7 +508,10 @@ print.mofia_lrt <- function(x, digits = 3, ...) {
 #'   `"beta[Aliens,Male]"`) or as labelled in [summary.mofia()] (e.g.
 #'   `"Aliens ~ Male"`, `"UB =~ Aliens x Age"`); or (with `regex = TRUE`) a
 #'   regular expression matching the names, e.g. `"^beta\\[DevilPossession,"`.
-#' @param se Covariance type: `"MLR"` (default), `"ML"` or `"MLF"`.
+#' @param se Covariance type: `"MLR"` (default), `"ML"` or `"MLF"`. With
+#'   clustered data (see `cluster` in [mofia_model()]) MLR is cluster-robust
+#'   and needs more clusters than tested parameters, ML assumes independent
+#'   cases (with a warning), and MLF is not available.
 #' @param information `"default"` (exact), `"reduced"` or `"exact"`; see [mofia()].
 #' @param regex Treat `params` as a regular expression? It matches anywhere in
 #'   the names: `"^lambda1\\[y1"` also matches items `y10`, `y11`, ...; end the
@@ -574,6 +595,10 @@ mofia_wald <- function(fit, params = NULL, se = c("MLR", "ML", "MLF"), informati
                  if (.heywood_verified(fit)) ", verified by the likelihood at 0" else ", not verified",
                  if (length(bnd) == 1) "it has" else "they have"), call. = FALSE)
   .inference_notes(fit, nms[idx], "Wald tests")
+  if (se == "MLR" && !is.null(why <- .cluster_too_few(fit$model, length(idx))))
+    stop("No Wald test: ", why, ".", call. = FALSE)
+  if (se == "ML" && !is.null(fit$model$cluster))
+    warning("ML standard errors assume independent cases; with clustered data, use se = \"MLR\".", call. = FALSE)
   V <- vcov(fit, se, information)
   th <- fit$coefficients[idx]
   Vs <- V[idx, idx, drop = FALSE]

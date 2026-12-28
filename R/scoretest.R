@@ -12,7 +12,14 @@
 #' @section Statistics:
 #' Let \eqn{U_a} be the score of the candidate parameters at the restricted
 #' estimates, \eqn{A} the observed information of the extended model and
-#' \eqn{B} the outer product of the per-person scores. The model-based statistic
+#' \eqn{B} the outer product of the per-person scores. With clustered data (see
+#' `cluster` in [mofia_model()]) the robust version uses instead the
+#' cross-product of the centered cluster sums of the scores, times
+#' \eqn{G/(G-1)}, and a joint test of \eqn{q} parameters needs more than
+#' \eqn{q} clusters (otherwise its robust statistic is `NA`, with the reason,
+#' as when the clusters do not vary in these scores); which candidates are
+#' testable, the model-based statistic
+#' and the EPC do not depend on the clustering. The model-based statistic
 #' is \eqn{\tilde U_a' M^{-1} \tilde U_a} with \eqn{M = A_{aa} - A_{a0}A_{00}^{-1}A_{0a}}
 #' and \eqn{\tilde U_a = U_a - A_{a0}A_{00}^{-1}U_0} (\eqn{U_0 \approx 0}). The robust
 #' version (Boos, 1992) replaces \eqn{M} by the variance of \eqn{\tilde U_a}
@@ -225,7 +232,12 @@ mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item")
   }
   A00inv <- fit$vcov$exact$ML[p0, p0]
   Aa0 <- -t(H[p0, , drop = FALSE]); Aaa <- -H[candidates, , drop = FALSE]; Aaa <- (Aaa + t(Aaa)) / 2
+  # B from the per-person scores decides which candidates are testable (identification and support do not depend on
+  # clustering); with clustered data the robust statistic uses the cluster meat Bc instead (see .meat)
   B <- crossprod(S)
+  Bc <- if (is.null(model$cluster)) B else .meat(S, model)
+  if (se == "ML" && !is.null(model$cluster))
+    warning("ML score tests assume independent cases; with clustered data, use se = \"MLR\".", call. = FALSE)
 
   # each candidate's score variance after removing its own baseline parameters, if they are in the model (thresholds
   # or intercept for threshold moderation, the baseline loading for loading moderation, the baseline log residual
@@ -264,7 +276,8 @@ mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item")
     Ut <- U[a] - drop(K %*% U[p0])
     Dm <- cbind(-K, diag(length(a)))
     V <- Dm %*% B[c(p0, a), c(p0, a)] %*% t(Dm)
-    na <- list(df = length(a), MLR = NA_real_, ML = NA_real_, epc = NA_real_, not_tested = "", indefinite = FALSE)
+    na <- list(df = length(a), MLR = NA_real_, ML = NA_real_, epc = NA_real_, not_tested = "", indefinite = FALSE,
+               robust_why = "")
     if (!all(is.finite(V)) || !all(is.finite(M))) return(na)
     # Testability from the per-person scores, not from the observed curvature (which can be indefinite at the
     # restricted estimates of a misspecified model): a candidate aliased with the fitted parameters, or without any
@@ -282,13 +295,33 @@ mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item")
     if (min(eigen(Vs, symmetric = TRUE, only.values = TRUE)$values) <= 1e-8) {   # only jointly not testable
       na$df <- 0; na$not_tested <- paste(a, collapse = ", "); return(na)
     }
-    T_r <- tryCatch(drop(t(Us) %*% solve(Vs, Us)), error = function(e) NA_real_)
+    robust_why <- ""
+    if (is.null(model$cluster)) {
+      T_r <- tryCatch(drop(t(Us) %*% solve(Vs, Us)), error = function(e) NA_real_)
+    } else {
+      # cluster-robust: the covariance of the efficient cluster score sums, which needs enough independent clusters.
+      # Singular relative to its own scale (rank), or relative to the per-person version Vs: the eigenvalues of
+      # Vs^-1/2 Vc Vs^-1/2 are design effects, and one near 0 (e.g. clusters with the same score sums) is rounding
+      # residue, which would give an arbitrarily large statistic; a check of Vc alone cannot see this for one parameter
+      Vc <- Dm %*% Bc[c(p0, a), c(p0, a)] %*% t(Dm); Vc <- Vc / ss; Vc <- (Vc + t(Vc)) / 2
+      deff <- function() {
+        Ri <- backsolve(chol(Vs), diag(length(a)))
+        min(eigen(crossprod(Ri, Vc %*% Ri), symmetric = TRUE, only.values = TRUE)$values)
+      }
+      robust_why <- .cluster_too_few(model, length(a)) %||%
+        (if (!all(is.finite(Vc)) || min(eigen(Vc, symmetric = TRUE, only.values = TRUE)$values) <= 1e-8 *
+             max(abs(diag(Vc))) || tryCatch(deff(), error = function(e) 0) <= 1e-8)
+           "the cluster-robust covariance of these scores is singular (too few independent clusters, or no variation between them)"
+         else "")
+      T_r <- if (nzchar(robust_why)) NA_real_ else tryCatch(drop(t(Us) %*% solve(Vc, Us)), error = function(e) NA_real_)
+    }
     # the model-based statistic and the EPC need the observed efficient information M to be positive definite
     Ms <- M / ss; Ms <- (Ms + t(Ms)) / 2
     pd <- min(eigen(Ms, symmetric = TRUE, only.values = TRUE)$values) > 1e-8
     T_ml <- if (pd) tryCatch(drop(t(Us) %*% solve(Ms, Us)), error = function(e) NA_real_) else NA_real_
     epc <- if (pd && length(a) == 1) tryCatch(drop(solve(Ms, Us)) / sb, error = function(e) NA_real_) else NA_real_
-    list(df = length(a), MLR = unname(T_r), ML = unname(T_ml), epc = unname(epc), not_tested = "", indefinite = !pd)
+    list(df = length(a), MLR = unname(T_r), ML = unname(T_ml), epc = unname(epc), not_tested = "", indefinite = !pd,
+         robust_why = robust_why)
   }
   res <- lapply(groups, function(a) {
     sr <- if (any(ext$spacing_mod)) .candidate_spacing_support(model, ext, a)
@@ -319,7 +352,9 @@ mofia_score_test <- function(fit, candidates = NULL, by = c("parameter", "item")
   out <- data.frame(test = lab, parameters = vapply(groups, paste, "", collapse = ", "),
                     df = vapply(res, `[[`, 1, "df"), statistic = vapply(res, `[[`, 1, se),
                     statistic_ML = vapply(res, `[[`, 1, "ML"), epc = vapply(res, `[[`, 1, "epc"),
-                    not_tested = vapply(res, `[[`, "", "not_tested"), reason = vapply(res, `[[`, "", "reason"),
+                    not_tested = vapply(res, `[[`, "", "not_tested"),
+                    reason = vapply(res, function(r) paste(Filter(nzchar, c(r$reason, if (se == "MLR") r$robust_why)),
+                                                           collapse = "; "), ""),
                     stringsAsFactors = FALSE)
   out$p <- stats::pchisq(out$statistic, out$df, lower.tail = FALSE)
   out$p_adj <- stats::p.adjust(out$p, method = adjust)
@@ -377,14 +412,26 @@ print.mofia_score_test <- function(x, n = 20, digits = 3, ...) {
   if ("epc" %in% names(x)) cols$epc <- formatC(x$epc, digits = digits, format = "f")
   if (length(k)) .print_rows(lab[k], cols[k, , drop = FALSE])
   if (nrow(x) > length(k)) cat(sprintf("... %d more; print(x, n = Inf) shows all\n", nrow(x) - length(k)))
+  # a row's reason: why (some of) its parameters were not tested (spacing support, separation) and, appended after
+  # "; ", why its cluster-robust statistic was not computed (the ML statistic was); reported separately
+  rs <- if ("reason" %in% names(x)) x$reason[k] else rep("", length(k))
+  rs[is.na(rs)] <- ""
+  parts <- strsplit(rs, "; ", fixed = TRUE)
+  is_cl <- function(p) grepl("cluster-robust", p, fixed = TRUE)
+  other <- vapply(parts, function(p) paste(p[!is_cl(p)], collapse = "; "), "")
+  robust_row <- vapply(parts, function(p) any(is_cl(p)), NA)
+  robust <- unique(unlist(lapply(parts, function(p) p[is_cl(p)])))
   nt <- if (item) x$not_tested[k][!is.na(x$not_tested[k]) & nzchar(x$not_tested[k])] else character(0)
-  sep_rows <- if ("reason" %in% names(x)) x$reason[k][!is.na(x$reason[k]) & nzchar(x$reason[k])] else character(0)
-  nt <- setdiff(nt, nt[nt %in% x$not_tested[k][!is.na(x$reason[k]) & nzchar(x$reason[k])]])
+  sep_rows <- other[nzchar(other)]
+  nt <- setdiff(nt, nt[nt %in% x$not_tested[k][nzchar(other)]])
   if (length(nt)) cat("Not tested, as not identified on their own: ", paste(nt, collapse = ", "), "\n", sep = "")
   spacing <- startsWith(sep_rows, "spacing block")
   if (any(spacing)) cat("Insufficient support for ", paste(sep_rows[spacing], collapse = "; "), "\n", sep = "")
   if (any(!spacing)) cat("Not tested because of separation in the data: ", paste(sep_rows[!spacing], collapse = "; "), "\n", sep = "")
-  if (any(is.na(x$statistic[k]) & !is.na(x$test[k]))) cat("NA: cannot be tested in this model, e.g. the effects of an anchor item, or a factor-mean or -variance",
+  if (length(robust))
+    cat("No robust statistic: ", paste(robust, collapse = "; "), ". The model-based statistic (statistic_ML) is ",
+        "still computed, but assumes independent cases.\n", sep = "")
+  if (any(is.na(x$statistic[k]) & !is.na(x$test[k]) & !robust_row)) cat("NA: cannot be tested in this model, e.g. the effects of an anchor item, or a factor-mean or -variance",
       "effect of a moderator far from 0 (center it); see ?mofia_score_test.\n")
   more <- c(parameters = "the parameter names (column parameters)", statistic_ML = "the ML statistic (statistic_ML)")
   more <- more[names(more) %in% names(x)]
